@@ -448,6 +448,8 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             width: 100%;
             max-width: 100%;
             box-shadow: none;
+            print-color-adjust: exact;
+            -webkit-print-color-adjust: exact;
           }
           @page { size: A4; margin: 8mm; }
         }
