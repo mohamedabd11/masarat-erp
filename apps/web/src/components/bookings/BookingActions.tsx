@@ -18,6 +18,7 @@ interface BookingActionsProps {
   grandTotalHalalas: number;
   paidHalalas: number;
   onPaidChange?: (paidHalalas: number) => void;
+  onInvoiceCreated?: (invoiceId: string, invoiceNumber: string) => void;
 }
 
 export function BookingActions({
@@ -28,6 +29,7 @@ export function BookingActions({
   grandTotalHalalas,
   paidHalalas,
   onPaidChange,
+  onInvoiceCreated,
 }: BookingActionsProps) {
   const locale = useLocale();
   const isAr = locale === 'ar';
@@ -49,8 +51,9 @@ export function BookingActions({
   const isFullyPaid = remaining <= 0;
   const isCancelled = bookingStatus === 'cancelled';
 
-  function handleInvoiceCreated(newInvoiceId: string) {
+  function handleInvoiceCreated(newInvoiceId: string, invoiceNumber: string) {
     setInvoiceId(newInvoiceId);
+    onInvoiceCreated?.(newInvoiceId, invoiceNumber);
   }
 
   return (
@@ -66,7 +69,7 @@ export function BookingActions({
                 bookingStatus={bookingStatus}
                 existingInvoiceId={invoiceId}
                 grandTotalHalalas={grandTotalHalalas}
-                onSuccess={(id) => handleInvoiceCreated(id)}
+                onSuccess={handleInvoiceCreated}
               />
             )}
 

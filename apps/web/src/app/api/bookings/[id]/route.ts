@@ -122,20 +122,6 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       if (body['status'] !== undefined && body['status'] !== existing.status) {
         const prevStatus = existing.status;
         const newStatus  = body['status'] as string;
-        const ALLOWED_TRANSITIONS: Record<string, string[]> = {
-          draft:     ['confirmed', 'cancelled'],
-          confirmed: ['completed', 'cancelled'],
-          completed: [],
-          cancelled: [],
-        };
-        const allowed = ALLOWED_TRANSITIONS[prevStatus] ?? [];
-        if (!allowed.includes(newStatus)) {
-          return NextResponse.json(
-            { error: `Cannot transition booking from '${prevStatus}' to '${newStatus}'` },
-            { status: 422 },
-          );
-        }
-
         // Block cancelling a booking that still has a live (non-cancelled) invoice.
         // Cancelling here would leave the invoice + its revenue journal posted while
         // the booking reads 'cancelled' (operational/ledger divergence). The proper
@@ -153,11 +139,25 @@ export async function PATCH(request: Request, { params }: { params: { id: string
             .limit(1);
           if (liveInvoice) {
             return NextResponse.json(
-              { error: 'لا يمكن إلغاء حجز له فاتورة سارية — استخدم الاسترداد أو أصدر إشعاراً دائناً أولاً' },
+              { error: 'لا يمكن إلغاء حجز مفوتر مباشرة. افتح الفاتورة لإصدار إشعار دائن أو معالجة الاسترداد.', code: 'BOOKING_INVOICED' },
               { status: 422 },
             );
           }
           cascadeCancelLines = true;
+        }
+
+        const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+          draft:     ['confirmed', 'cancelled'],
+          confirmed: ['completed', 'cancelled'],
+          completed: [],
+          cancelled: [],
+        };
+        const allowed = ALLOWED_TRANSITIONS[prevStatus] ?? [];
+        if (!allowed.includes(newStatus)) {
+          return NextResponse.json(
+            { error: `Cannot transition booking from '${prevStatus}' to '${newStatus}'` },
+            { status: 422 },
+          );
         }
       }
 

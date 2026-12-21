@@ -359,8 +359,16 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
       )}
       {showBookingCancel && (
         <BookingCancellationDialog isAr={isAr} onClose={() => setShowBookingCancel(false)} onConfirm={async cancellationReason => {
-          await apiFetch(`/api/bookings/${bookingId}`, { method: 'PATCH', body: JSON.stringify({ status: 'cancelled', cancellationReason }) });
-          setBooking(current => current ? { ...current, status: 'cancelled' } : current);
+          try {
+            await apiFetch(`/api/bookings/${bookingId}`, { method: 'PATCH', body: JSON.stringify({ status: 'cancelled', cancellationReason }) });
+            setBooking(current => current ? { ...current, status: 'cancelled' } : current);
+          } catch (error) {
+            if (!(error instanceof ApiError) || error.code !== 'BOOKING_INVOICED') throw error;
+            // Another tab may have issued the invoice after this page loaded.
+            setBooking(current => current ? { ...current, hasInvoice: true } : current);
+            setShowBookingCancel(false);
+            setTick(value => value + 1);
+          }
         }} />
       )}
 
@@ -627,6 +635,13 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
               existingInvoiceId={existingInvoiceId}
               grandTotalHalalas={grandTotalHalalas}
               paidHalalas={paidHalalas}
+              onInvoiceCreated={(invoiceId, invoiceNumber) => {
+                setShowBookingCancel(false);
+                setBooking(current => current?.id === bookingId ? {
+                  ...current, hasInvoice: true, status: 'completed', invoiceNumber,
+                  invoiceIds: [invoiceId, ...(current.invoiceIds ?? []).filter((id: string) => id !== invoiceId)],
+                } : current);
+              }}
               onPaidChange={(newPaid) => {
                 setBooking((current) => current ? { ...current, paidHalalas: newPaid, invoicePaidHalalas: newPaid } : current);
               }}

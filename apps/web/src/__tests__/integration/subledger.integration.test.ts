@@ -345,15 +345,15 @@ describe.skipIf(SKIP_IF_NO_DB)('posted sales and control accounts', () => {
     expect(await ok(documentSettings(get('?view=document')))).toMatchObject({ agency: { logoUrl } });
   });
 
-  it('rejects direct cancellation of an invoiced booking without changing its ledger or balances', async () => {
+  it.each(['confirmed', 'completed'])('rejects direct cancellation of a %s invoiced booking without changing its ledger or balances', async status => {
     await sale(); await collect(20000); await note(5000);
-    await getTestDb().update(bookings).set({ status: 'confirmed' }).where(eq(bookings.id, bookingId));
+    await getTestDb().update(bookings).set({ status }).where(eq(bookings.id, bookingId));
     const before = await posted();
     const result = await updateBooking(post({ status: 'cancelled', cancellationReason: 'اختبار رفض المسار المباشر' }, 'PATCH'), ctx(bookingId));
     expect(result.status).toBe(422);
-    expect(await result.json()).toMatchObject({ error: expect.stringContaining('فاتورة سارية') });
+    expect(await result.json()).toMatchObject({ code: 'BOOKING_INVOICED', error: expect.stringContaining('افتح الفاتورة') });
     expect(await posted()).toEqual(before);
-    expect((await getTestDb().select().from(bookings).where(eq(bookings.id, bookingId)))[0].status).not.toBe('cancelled');
+    expect((await getTestDb().select().from(bookings).where(eq(bookings.id, bookingId)))[0].status).toBe(status);
   });
 
   it('bridges gross aging to net trade AP when a legacy voucher has no supplier', async () => {
