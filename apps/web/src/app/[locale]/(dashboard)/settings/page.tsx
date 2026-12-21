@@ -340,7 +340,8 @@ function AgencySettings() {
     isComplianceMode: boolean;
   };
   const [zatcaStatusData,    setZatcaStatusData]    = useState<ZatcaStatus | null>(null);
-  const [loadingZatca,       setLoadingZatca]       = useState(false);
+  const [loadingZatca,       setLoadingZatca]       = useState(true);
+  const [zatcaStatusError, setZatcaStatusError] = useState('');
   const [zatcaOtp,           setZatcaOtp]           = useState('');
   const [zatcaVatNumber,     setZatcaVatNumber]     = useState('');
   const [zatcaCrNumber,      setZatcaCrNumber]      = useState('');
@@ -574,15 +575,17 @@ function AgencySettings() {
   async function loadZatcaStatus() {
     if (!agencyId) return;
     setLoadingZatca(true);
+    setZatcaStatusError('');
     try {
       const { apiFetch } = await import('@/lib/api-client');
-      const data = await apiFetch<ZatcaStatus>('/api/agencies/zatca/status');
+      const data = await apiFetch<ZatcaStatus>('/api/agencies/zatca/status', {cache: 'no-store'});
       setZatcaStatusData(data);
       // Pre-fill form fields from agency data if available
       if (data.vatNumber) setZatcaVatNumber(data.vatNumber);
       setZatcaEnv(data.environment === 'production' ? 'production' : 'simulation');
-    } catch {
-      // Status load failure is non-fatal — show form anyway
+    } catch (error) {
+      setZatcaStatusData(null);
+      setZatcaStatusError(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل حالة الفوترة الإلكترونية' : 'Unable to load e-invoicing status'));
     } finally {
       setLoadingZatca(false);
     }
@@ -934,7 +937,7 @@ function AgencySettings() {
         <nav className="lg:w-52 flex-shrink-0">
           <Card padding="sm">
             <ul className="space-y-0.5">
-              {ALL_TABS.filter(t => !t.vatOnly || isVatRegistered || developerZatcaAvailable).map(tab => (
+              {ALL_TABS.filter(t => !t.vatOnly || isVatRegistered || developerZatcaAvailable || (t.key === 'zatca' && isAdmin)).map(tab => (
                 <li key={tab.key}>
                   <button
                     onClick={() => setActiveTab(tab.key)}
@@ -1919,7 +1922,11 @@ function AgencySettings() {
           {/* ── Electronic invoicing ───────────────────────────────────── */}
           {activeTab === 'zatca' && (
             <div className="space-y-5">
-              {developerZatcaAvailable && <DeveloperDocuments locale={locale} />}
+              <DeveloperDocuments key={agencyId} locale={locale} />
+              {zatcaStatusError && <div role="alert" className="rounded-lg border border-red-200 p-3 text-sm text-red-700">
+                <p>{isAr ? 'تعذر تحميل حالة المحاكاة والإنتاج: ' : 'Unable to load simulation/production status: '}{zatcaStatusError}</p>
+                <Button type="button" variant="outline" onClick={() => void loadZatcaStatus()} disabled={loadingZatca}>{isAr ? 'إعادة تحميل حالة الفوترة' : 'Reload e-invoicing status'}</Button>
+              </div>}
               {isVatRegistered && <>
 
               {/* ── Status card ── */}
@@ -1935,7 +1942,7 @@ function AgencySettings() {
                     ) : zatcaStatusData ? (
                       <ZatcaStatusBadge s={zatcaStatusData.status} />
                     ) : (
-                      <Badge variant="neutral">{isAr ? 'غير متصل' : 'Not Connected'}</Badge>
+                      <Badge variant="neutral">{isAr ? 'الحالة غير متاحة' : 'Status unavailable'}</Badge>
                     )}
                     <button
                       onClick={() => void loadZatcaStatus()}
@@ -2033,7 +2040,7 @@ function AgencySettings() {
               </Card>
 
               {/* ── Onboarding form — shown when not connected or error ── */}
-              {(!zatcaStatusData || zatcaStatusData.status === 'not_started' || zatcaStatusData.status === 'error') && (
+              {zatcaStatusData && (zatcaStatusData.status === 'not_started' || zatcaStatusData.status === 'error') && (
                 <Card>
                   <CardHeader>
                     <CardTitle>{isAr ? 'ربط الفوترة الإلكترونية' : 'Connect E-Invoicing'}</CardTitle>
