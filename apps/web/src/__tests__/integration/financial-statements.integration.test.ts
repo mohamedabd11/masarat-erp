@@ -1,6 +1,8 @@
 import { POST as undo } from '@/app/api/supplier-payments/reverse/route';
 import { POST as manual } from '@/app/api/accounting/journal/route';
+import { POST as reverseJournal } from '@/app/api/accounting/journal/[id]/reverse/route';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { closeTestDb, getTestDb, SKIP_IF_NO_DB, sql } from './test-db';
 import { agencies, bankAccounts, bookings, bookingLines, customers, suppliers, chartOfAccounts,
   journalEntries, journalLines, supplierPayments } from '@/lib/schema';
@@ -158,6 +160,19 @@ describe.skipIf(SKIP_IF_NO_DB)('five financial statements on PostgreSQL', () => 
   it('cancels both sides of a same-period supplier reversal', async () => {
     await reverse((await funded()).id);
     expect(await ok(vat(range()))).toMatchObject({ purchases: { netAmount: 0, vatAmount: 0 }, summary: { netVatDue: 3000 } });
+  });
+
+  it('shows both posted sides of a manual reversal as gross trial-balance activity', async () => {
+    await entry('1500', '3200', 1200);
+    const [original] = await getTestDb().select({ id: journalEntries.id }).from(journalEntries)
+      .where(eq(journalEntries.agencyId, agencyId));
+    await ok(reverseJournal(post({ reason: 'تصحيح القيد' }), { params: { id: original!.id } }));
+    await entry('1500', '3200', 900, today, 'Unposted', false);
+    await entry('1500', '3200', 500, '2024-12-30');
+    const report = await ok(trial(get(`from=${today}&asOf=${today}`)));
+    expect(report).toMatchObject({ grandPeriodDebit: 2400, grandPeriodCredit: 2400,
+      grandTotalDebit: 2900, grandTotalCredit: 2900, isBalanced: true });
+    expect(find(report.rows, '1500')).toMatchObject({ periodDebit: 1200, periodCredit: 1200, openDebit: 500, balance: 500 });
   });
 
   it('keeps the original base in December and subtracts it in January', async () => {

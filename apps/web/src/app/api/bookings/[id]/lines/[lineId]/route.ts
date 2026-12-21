@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { auditLog, bookings, bookingLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { lockBookingForLineChange, syncBookingTotalsFromLines } from '@/lib/booking-financials';
+import { lockActiveSupplier, parseSupplierId } from '@/lib/supplier-link';
 
 type RouteCtx = { params: { id: string; lineId: string } };
 
@@ -48,6 +49,28 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
         });
       });
       return NextResponse.json({ success: true });
+    }
+
+    if (action === 'linkSupplier') {
+      assertRole(role, [...ROLES_AGENT_UP]);
+      const supplierId = parseSupplierId(body['supplierId']);
+      if (!supplierId) throw new BusinessError('اختر مورداً من سجل الموردين', 422);
+      const line = await db.transaction(async tx => {
+        await lockBookingForLineChange(tx, bookingId, agencyId, 'supplier');
+        const supplier = await lockActiveSupplier(tx, agencyId, supplierId);
+        const [updated] = await tx.update(bookingLines)
+          .set({ supplierId, supplierName: supplier.nameAr, updatedAt: new Date() })
+          .where(and(eq(bookingLines.id, lineId), eq(bookingLines.bookingId, bookingId),
+            eq(bookingLines.agencyId, agencyId), eq(bookingLines.status, 'active'), eq(bookingLines.isLegacy, false)))
+          .returning();
+        if (!updated) throw new BusinessError('بند الحجز النشط غير موجود', 404);
+        await tx.insert(auditLog).values({
+          id: crypto.randomUUID(), agencyId, userId: uid, action: 'update', resource: 'booking_line', resourceId: lineId,
+          after: { bookingId, supplierId, supplierName: supplier.nameAr },
+        });
+        return updated;
+      });
+      return NextResponse.json({ line });
     }
 
     const [booking] = await db.select({ id: bookings.id, status: bookings.status })

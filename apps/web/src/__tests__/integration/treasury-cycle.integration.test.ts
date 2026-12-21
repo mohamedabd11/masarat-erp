@@ -27,6 +27,11 @@ import { GET as trial } from '@/app/api/accounting/trial-balance/route';
 import { GET as profit } from '@/app/api/reports/pl/route';
 import { GET as flow } from '@/app/api/reports/cash-flow/route';
 import { GET as sheet } from '@/app/api/reports/balance-sheet/route';
+import { POST as createBooking } from '@/app/api/bookings/create/route';
+import { GET as readBooking } from '@/app/api/bookings/[id]/route';
+import { PATCH as linkBookingLine } from '@/app/api/bookings/[id]/lines/[lineId]/route';
+import { POST as invoiceBooking } from '@/app/api/invoices/create/route';
+import { GET as supplierStatement } from '@/app/api/suppliers/[id]/statement/route';
 
 vi.mock('@/lib/db', () => ({ get db() { return getTestDb(); } }));
 vi.mock('@/lib/api-auth', async load => ({
@@ -206,10 +211,41 @@ describe.skipIf(SKIP_IF_NO_DB)('treasury route and ledger integrity',()=>{
     const [advanced] = await getTestDb().select().from(suppliers).where(eq(suppliers.id, agencyId));
     expect(advanced?.balanceHalalas).toBe(-2500);
     expect(await balance()).toBe(7500);
+    expect(await gl('2000')).toBe(2500);
+    const [voucher] = await getTestDb().select().from(supplierPayments).where(eq(supplierPayments.agencyId, agencyId));
+    expect(voucher).toMatchObject({ supplierId: agencyId, amountHalalas: 2500, method: 'check' });
     await ok(update(id, 'bounced', { reason: 'مرتجع' }));
     const [returned] = await getTestDb().select().from(suppliers).where(eq(suppliers.id, agencyId));
     expect(returned?.balanceHalalas).toBe(0);
     expect(await balance()).toBe(10000);
+    expect(await gl('2000')).toBe(0);
+  });
+
+  it.each([false, true])('posts and settles a linked booking cost (link after creation: %s)', async linkAfterCreation => {
+    await deposit();
+    await getTestDb().update(suppliers).set({ balanceHalalas: 0 }).where(eq(suppliers.id, agencyId));
+    const { bookingId } = await ok(createBooking(req({
+      type: 'hotel', customerId: agencyId, customerName: 'عميل', supplierName: 'اسم نصي',
+      ...(linkAfterCreation ? {} : { supplierId: agencyId }),
+      pricing: { revenueModel: 'principal', totalCost: 5000, totalAmount: 7000 },
+    })));
+    const [line] = await getTestDb().select().from(bookingLines).where(eq(bookingLines.bookingId, bookingId));
+    const selectSupplier = () => linkBookingLine(req({ action: 'linkSupplier', supplierId: agencyId }), {
+      params: { id: bookingId, lineId: line!.id },
+    });
+    if (linkAfterCreation) await ok(selectSupplier());
+    expect((await ok(readBooking(read(), { params: { id: bookingId } }))).booking)
+      .toMatchObject({ supplierId: agencyId, supplierName: 'مورد' });
+    await ok(invoiceBooking(req({ bookingId })));
+    expect((await selectSupplier()).status).toBe(422);
+    expect((await spend({ bookingId, expenseCategory: 'supplier', bankAccountId: bank })).status).toBe(422);
+    const { id } = await ok(spend({ bookingId, expenseCategory: 'supplier', supplierId: agencyId, bankAccountId: bank }));
+    const [voucher] = await getTestDb().select().from(supplierPayments).where(eq(supplierPayments.id, id));
+    expect(voucher).toMatchObject({ bookingId, supplierId: agencyId, supplierName: 'مورد' });
+    expect(await ok(supplierStatement(read(), { params: { id: agencyId } }))).toMatchObject({
+      supplier: { balanceHalalas: 2000 }, documentedHalalas: 2000, differenceHalalas: 0,
+    });
+    expect(await gl('2000')).toBe(-2000);
   });
 
   it('allocates an evidenced legacy cash balance exactly once with no GL posting, then posts owner funding', async () => {

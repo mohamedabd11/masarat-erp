@@ -6,6 +6,7 @@ import { bookings, bookingLines } from '@/lib/schema';
 import type { VatCategory } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { lockBookingForLineChange, syncBookingTotalsFromLines } from '@/lib/booking-financials';
+import { lockActiveSupplier, parseSupplierId } from '@/lib/supplier-link';
 
 const VALID_SERVICE_TYPES = new Set([
   'flight', 'hotel', 'package', 'umrah', 'hajj',
@@ -122,14 +123,16 @@ export async function POST(
       }
 
       const id = crypto.randomUUID();
+      const supplierId = parseSupplierId(body.supplierId);
+      const supplier = supplierId ? await lockActiveSupplier(tx, agencyId, supplierId) : null;
       await tx.insert(bookingLines).values({
         id,
         bookingId:                 params.id,
         agencyId,
         serviceType:               body.serviceType,
         description:               body.description.trim(),
-        supplierId:                body.supplierId   ?? null,
-        supplierName:              body.supplierName ?? null,
+        supplierId,
+        supplierName:              supplier?.nameAr ?? body.supplierName ?? null,
         quantity,
         unitCostHalalas:           unitCost,
         totalCostHalalas:          totalCost,

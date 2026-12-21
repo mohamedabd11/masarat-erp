@@ -22,7 +22,7 @@ vi.mock('drizzle-orm', () => ({
   and: vi.fn((...args: unknown[]) => ({ op: 'and', args })),
 }));
 vi.mock('@/lib/schema', () => ({
-  agencies: { id: 'agencies.id', isActive: 'agencies.isActive', subscriptionStatus: 'agencies.subscriptionStatus' },
+  agencies: { id: 'agencies.id', isActive: 'agencies.isActive', subscriptionStatus: 'agencies.subscriptionStatus', enabledModules: 'agencies.enabledModules' },
   users: { id: 'users.id', agencyId: 'users.agencyId', permissions: 'users.permissions', isActive: 'users.isActive' },
 }));
 vi.mock('@/lib/db-context', () => ({
@@ -86,6 +86,15 @@ describe('verifyAuth — fail-closed account and permission checks', () => {
     );
 
     await expect(verifyAuth(request())).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('denies finance API access to an owner when the agency disables accounting', async () => {
+    mockVerifyIdToken.mockResolvedValue({ uid: 'user-1', agencyId: 'agency-1', role: 'owner' });
+    selectOutcomes.push(
+      [{ isActive: true, subscriptionStatus: 'active', enabledModules: '{"enabled":["bookings","customers"]}' }],
+      [{ agencyId: 'agency-1', permissions: null, isActive: true }],
+    );
+    await expect(verifyAuth(request('/api/payments'))).rejects.toMatchObject({ status: 403 });
   });
 
   it('blocks access when the account-status lookup fails', async () => {

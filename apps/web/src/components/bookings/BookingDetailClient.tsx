@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, ApiError } from '@/lib/api-client';
 import { Button } from '@/components/ui/Button';
 import { BookingStatusBadge } from '@/components/ui/StatusBadge';
 import { Spinner } from '@/components/ui/Spinner';
@@ -26,7 +26,7 @@ import {
 
 // ─── Booking Progress Stepper ─────────────────────────────────────────────────
 
-type StepStatus = 'done' | 'current' | 'partial' | 'pending';
+type StepStatus = 'done' | 'current' | 'partial' | 'pending' | 'closed';
 
 interface Step {
   labelAr: string;
@@ -49,17 +49,16 @@ function BookingProgressStepper({
           status === 'done'    ? 'bg-emerald-500 border-emerald-500 text-white' :
           status === 'partial' ? 'bg-amber-400   border-amber-400   text-white' :
           status === 'current' ? 'bg-brand-600   border-brand-600   text-white' :
+          status === 'closed'  ? 'bg-rose-50 border-rose-300 text-rose-700' :
                                  'bg-white        border-slate-200   text-slate-400';
 
-        const lineClass =
-          status === 'done' || (idx > 0 && steps[idx - 1]?.status === 'done')
-            ? 'bg-emerald-400'
-            : 'bg-slate-200';
+        const lineClass = status === 'done' ? 'bg-emerald-400' : 'bg-slate-200';
 
         const labelClass =
           status === 'done'    ? 'text-emerald-700 font-semibold' :
           status === 'partial' ? 'text-amber-600 font-semibold' :
           status === 'current' ? 'text-brand-700 font-semibold' :
+          status === 'closed'  ? 'text-rose-700 font-semibold' :
                                  'text-slate-400';
 
         const Icon =
@@ -72,17 +71,13 @@ function BookingProgressStepper({
           <div key={idx} className="flex-1 flex flex-col items-center relative">
             {/* Connector line (before circle) */}
             {idx > 0 && (
-              <div className={`absolute top-4 h-0.5 w-full -translate-x-1/2 ${
+              <div className={`absolute start-0 top-4 h-0.5 w-1/2 ${
                 steps[idx - 1]?.status === 'done' ? 'bg-emerald-400' : 'bg-slate-200'
-              }`}
-                style={{ left: 0, right: '50%', width: '50%' }}
-              />
+              }`} />
             )}
             {/* Connector line (after circle) */}
             {!isLast && (
-              <div className={`absolute top-4 h-0.5 ${lineClass}`}
-                style={{ left: '50%', right: 0, width: '50%' }}
-              />
+              <div className={`absolute end-0 top-4 h-0.5 w-1/2 ${lineClass}`} />
             )}
 
             {/* Circle */}
@@ -97,7 +92,7 @@ function BookingProgressStepper({
               </p>
               {(step.subAr || step.subEn) && (
                 <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">
-                  {isAr ? step.subAr : step.subEn}
+                  <bdi>{isAr ? step.subAr : step.subEn}</bdi>
                 </p>
               )}
             </div>
@@ -151,6 +146,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
   const [booking, setBooking] = useState<BookingData | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>([]);
   const [tick, setTick] = useState(0);
   const [showBookingCancel, setShowBookingCancel] = useState(false);
@@ -161,12 +157,17 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
     let cancelled = false;
 
     async function fetchBooking() {
+      setLoading(true);
+      setNotFound(false);
+      setLoadError(false);
       try {
         const data = await apiFetch<{ booking: BookingData }>(`/api/bookings/${bookingId}`);
         if (cancelled) return;
         setBooking(data.booking);
-      } catch {
-        if (!cancelled) setNotFound(true);
+      } catch (error) {
+        if (cancelled) return;
+        if (error instanceof ApiError && error.status === 404) setNotFound(true);
+        else setLoadError(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -200,6 +201,13 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
         <Spinner size="lg" />
       </div>
     );
+  }
+
+  if (loadError) {
+    return <div className="space-y-4 py-16 text-center">
+      <p role="alert">{isAr ? 'تعذّر تحميل الحجز' : 'Unable to load the booking'}</p>
+      <Button variant="outline" onClick={() => setTick(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button>
+    </div>;
   }
 
   if (notFound || !booking) {
@@ -248,21 +256,24 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
   const isSettledWithCredit = isPaid && creditedHalalas > 0 && !isCancelled;
   const isPartial   = paidHalalas + creditedHalalas > 0 && !isPaid;
   const hasInvoice  = booking.hasInvoice ?? !!existingInvoiceId;
+  const isClosed = isCancelled || booking.status === 'refunded';
 
   const progressSteps: Step[] = [
     {
-      labelAr: 'تم الحجز',
-      labelEn: 'Booked',
+      labelAr: booking.status === 'draft' ? 'مسودة' : 'تم الحجز',
+      labelEn: booking.status === 'draft' ? 'Draft' : 'Booked',
       status:  'done',
       subAr:   booking.bookingNumber ?? undefined,
       subEn:   booking.bookingNumber ?? undefined,
     },
-    ...(canViewInvoices ? [
+    ...(canViewInvoices && (!isClosed || hasInvoice) ? [
     {
       labelAr: 'إصدار فاتورة',
       labelEn: 'Invoiced',
       status:  hasInvoice ? 'done' : 'current',
     },
+    ] as Step[] : []),
+    ...(canViewInvoices && !isClosed ? [
     {
       labelAr: isSettledWithCredit ? 'تمت التسوية' : isPaid ? 'مدفوع بالكامل' : isPartial ? 'دفع جزئي' : 'الدفع',
       labelEn: isSettledWithCredit ? 'Settled'      : isPaid ? 'Fully Paid'    : isPartial ? 'Partial'   : 'Payment',
@@ -275,7 +286,11 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
         : undefined,
     },
     ] as Step[] : []),
-    {
+    isClosed ? {
+      labelAr: wasRefunded ? 'مسترد' : 'ملغى',
+      labelEn: wasRefunded ? 'Refunded' : 'Cancelled',
+      status: 'closed',
+    } : {
       labelAr: 'مكتمل',
       labelEn: 'Completed',
       status:  isCompleted ? 'done' : isPaid ? 'current' : 'pending',
@@ -303,7 +318,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-xl font-bold text-slate-900 font-mono">
-                {booking.bookingNumber ?? booking.id}
+                <bdi dir="ltr">{booking.bookingNumber ?? booking.id}</bdi>
               </h1>
               <BookingStatusBadge status={booking.status} locale={locale} />
             </div>
@@ -638,7 +653,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
                   </p>
                 </div>
               </div>
-              {booking.status === 'confirmed' && (
+              {(booking.confirmedAt || booking.status === 'confirmed') && (
                 <div className="flex items-start gap-3">
                   <div className="w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0 bg-emerald-500" />
                   <div>
@@ -659,6 +674,14 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
                       {isAr ? 'تم إصدار الفاتورة' : 'Invoice Issued'}
                     </p>
                   </div>
+                </div>
+              )}
+              {isClosed && (
+                <div className="flex items-start gap-3">
+                  <div className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-rose-500" />
+                  <p className="text-sm font-medium text-slate-700">
+                    {wasRefunded ? (isAr ? 'تم الاسترداد' : 'Refunded') : (isAr ? 'تم إلغاء الحجز' : 'Booking cancelled')}
+                  </p>
                 </div>
               )}
             </div>

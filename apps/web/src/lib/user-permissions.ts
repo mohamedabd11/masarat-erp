@@ -236,6 +236,7 @@ export const AGENCY_MODULES: AgencyModule[] = [
   { id: 'insurance' },
   { id: 'visas' },
   { id: 'transfers' },
+  { id: 'accounting' },
 ];
 
 const MODULE_IDS = new Set(AGENCY_MODULES.map(m => m.id));
@@ -244,9 +245,11 @@ const CORE_MODULE_IDS = new Set(AGENCY_MODULES.filter(m => m.core).map(m => m.id
 export function parseEnabledModules(raw: string | null | undefined): string[] | null {
   if (raw == null) return null;
   try {
-    const arr = JSON.parse(raw) as unknown;
-    if (!Array.isArray(arr)) return null;
-    return arr.filter((k): k is string => typeof k === 'string' && MODULE_IDS.has(k));
+    const stored = JSON.parse(raw) as { enabled?: unknown } | null;
+    // Older arrays were saved before accounting was a real module setting.
+    const ids = Array.isArray(stored) ? [...stored, 'accounting'] : stored?.enabled;
+    if (!Array.isArray(ids)) return null;
+    return [...new Set(ids.filter((k): k is string => typeof k === 'string' && MODULE_IDS.has(k)))];
   } catch {
     return null;
   }
@@ -266,6 +269,15 @@ export function moduleEnabled(enabled: string[] | null, id: string): boolean {
   if (CORE_MODULE_IDS.has(id)) return true;
   if (enabled === null) return true;
   return enabled.includes(id);
+}
+
+const ACCOUNTING_MODULE_FEATURES = new Set<FeatureKey>([
+  'invoices', 'payments', 'receipt_vouchers', 'supplier_payments', 'cheques', 'banking',
+  'accounting', 'journal_entries', 'chart_of_accounts', 'financial_reports', 'reports',
+]);
+
+export function agencyModuleAllowsFeature(enabled: string[] | null, feature: FeatureKey): boolean {
+  return !ACCOUNTING_MODULE_FEATURES.has(feature) || moduleEnabled(enabled, 'accounting');
 }
 
 // Re-export for convenience.

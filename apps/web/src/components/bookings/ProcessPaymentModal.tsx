@@ -3,7 +3,7 @@
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 
 import { useState, useMemo } from 'react';
-import { useForm } from 'react-hook-form';
+import { type SubmitHandler, useController, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useProcessPayment, type ProcessPaymentResponse } from '@/hooks/useCloudFunctions';
@@ -53,24 +53,32 @@ export function ProcessPaymentModal({
   const [receiptNumber, setReceiptNumber] = useState<string | null>(null);
 
   const {
+    control,
     register,
     handleSubmit,
+    setError,
     watch,
     formState: { errors },
   } = useForm<PaymentFormData>({
     resolver: zodResolver(paymentSchema),
     defaultValues: {
       amountSAR: remainingDueHalalas / 100,
-      paymentMethod: 'bank_transfer',
     },
   });
+  const { field: methodField } = useController({ control, name: 'paymentMethod' });
+  const paymentMethod = methodField.value ?? '';
 
   const amountSAR = watch('amountSAR') || 0;
   const amountHalalas = Math.round(amountSAR * 100);
 
-  const treasury = useTreasuryAccount(watch('paymentMethod'), isAr);
+  const treasury = useTreasuryAccount(paymentMethod, isAr);
 
-  async function onSubmit(data: PaymentFormData) {
+  const onSubmit: SubmitHandler<PaymentFormData> = async (data, event) => {
+    if (new FormData(event?.target).get('paymentMethod') !== data.paymentMethod) {
+      setError('paymentMethod', { message: isAr ? 'أعد اختيار طريقة الدفع' : 'Select the payment method again' });
+      return;
+    }
+
     try {
       const result = await processPayment({
         bookingId,
@@ -89,7 +97,7 @@ export function ProcessPaymentModal({
     } catch {
       // error state handled by hook
     }
-  }
+  };
 
   const paymentMethodOptions = [
     { value: 'cash',           label: isAr ? 'نقداً' : 'Cash' },
@@ -193,11 +201,13 @@ export function ProcessPaymentModal({
             />
 
             <Select
+              {...methodField}
+              value={paymentMethod}
               label={isAr ? 'طريقة الدفع' : 'Payment Method'}
+              placeholder={isAr ? 'اختر طريقة الدفع' : 'Select a payment method'}
               required
               options={paymentMethodOptions}
               error={errors.paymentMethod?.message}
-              {...register('paymentMethod')}
             />
             {treasury.field}
 

@@ -43,26 +43,27 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen]     = useState(false);
   const [searchQuery, setSearchQuery]   = useState('');
-  const [searchResult, setSearchResult] = useState<{ query: string; matches: SearchResult[]; error?: boolean } | null>(null);
+  const [searchResult, setSearchResult] = useState<{ identity: string; query: string; matches: SearchResult[]; error?: boolean } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapRef  = useRef<HTMLDivElement>(null);
 
   const displayName = user?.displayName ?? user?.email?.split('@')[0] ?? '';
   const router      = useRouter();
   const query = searchQuery.trim();
-  const result = searchResult?.query === query ? searchResult : null;
+  const identity = JSON.stringify([user?.agencyId, user?.uid]);
+  const result = searchResult?.identity === identity && searchResult.query === query ? searchResult : null;
   const isAr = locale === 'ar';
 
   useEffect(() => {
     if (!searchOpen || query.length < 2) return;
-    let current = true;
+    const controller = new AbortController();
     const delay = setTimeout(() => {
-      apiFetch<{ results: SearchResult[] }>(`/api/search?q=${encodeURIComponent(query)}`)
-        .then(data => { if (current) setSearchResult({ query, matches: data.results }); })
-        .catch(() => { if (current) setSearchResult({ query, matches: [], error: true }); });
+      apiFetch<{ results: SearchResult[] }>(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        .then(data => { if (!controller.signal.aborted) setSearchResult({ identity, query, matches: data.results }); })
+        .catch(() => { if (!controller.signal.aborted) setSearchResult({ identity, query, matches: [], error: true }); });
     }, 200);
-    return () => { current = false; clearTimeout(delay); };
-  }, [searchOpen, query, user?.agencyId, user?.uid]);
+    return () => { controller.abort(); clearTimeout(delay); };
+  }, [searchOpen, query, identity]);
 
   function resultPath(match: SearchResult) {
     const id = encodeURIComponent(match.id);
@@ -165,7 +166,10 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
                 ref={inputRef}
                 type="text"
                 value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
+                onChange={e => {
+                  if (e.target.value.trim() !== query) setSearchResult(null);
+                  setSearchQuery(e.target.value);
+                }}
                 maxLength={100}
                 aria-label={isAr ? 'البحث في مسارات' : 'Search Masarat'}
                 placeholder={isAr ? 'اسم أو رقم مستند' : 'Name or document number'}

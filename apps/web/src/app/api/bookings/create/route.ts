@@ -8,6 +8,7 @@ import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP } f
 import { getNextBookingNumber } from '@/lib/invoice-counter';
 import { logAudit } from '@/lib/audit';
 import { checkRateLimit, getClientIp, rateLimitHeaders } from '@/lib/rate-limit';
+import { lockActiveSupplier, parseSupplierId } from '@/lib/supplier-link';
 
 const VALID_SERVICE_TYPES = new Set([
   'flight', 'hotel', 'flight_hotel', 'package', 'umrah', 'hajj',
@@ -107,7 +108,7 @@ function prepareLineInput(
   return {
     serviceType,
     description,
-    supplierId:               String(raw['supplierId']   ?? '') || null,
+    supplierId:               parseSupplierId(raw['supplierId']),
     supplierName:             String(raw['supplierName'] ?? '') || null,
     quantity,
     unitCostHalalas:          unitCost,
@@ -174,6 +175,7 @@ export async function POST(request: Request) {
       pricing['vatRateBps'] ?? (vatCategoryFromPricing === 'S' ? agencyVatRateBps : VAT_RATE_BPS[vatCategoryFromPricing]),
     );
     const serviceDetails = (body['details'] ?? {}) as Record<string, unknown>;
+    const supplierId     = parseSupplierId(body['supplierId']);
     const supplierName   = String(body['supplierName'] ?? '').trim() || null;
     const supplierRef    = String(body['supplierRef']  ?? '').trim() || null;
     const destination    = String(body['destination']  ?? '').trim() || null;
@@ -201,6 +203,7 @@ export async function POST(request: Request) {
     let preparedLines: PreparedLine[];
 
     if (rawLines && rawLines.length > 0) {
+      if (supplierId) throw new BusinessError('حدد المورد في كل بند عند إرسال بنود الحجز', 400);
       // Explicit lines provided — validate each one
       const results = rawLines.map((r, i) => prepareLineInput(r, serviceType, revenueModel, i));
       for (const r of results) {
@@ -225,7 +228,7 @@ export async function POST(request: Request) {
       preparedLines = [{
         serviceType,
         description:              destination ?? SERVICE_LABEL_AR[serviceType] ?? serviceType,
-        supplierId:               null,
+        supplierId,
         supplierName,
         quantity:                 1,
         unitCostHalalas:          totalCost,
@@ -319,6 +322,12 @@ export async function POST(request: Request) {
 
       const bookingNumber = await getNextBookingNumber(agencyId, year, tx);
       const bookingId = crypto.randomUUID();
+      const supplierNames = new Map<string, string>();
+      const supplierIds = [...new Set(preparedLines.flatMap(line => line.supplierId ? [line.supplierId] : []))].sort();
+      for (const id of supplierIds) {
+        const supplier = await lockActiveSupplier(tx, agencyId, id);
+        supplierNames.set(id, supplier.nameAr);
+      }
 
       const cn = body['customerName'] as Record<string, string> | string | undefined;
       const customerNameAr = typeof cn === 'object' ? (cn?.['ar'] ?? '') : (cn ?? '');
@@ -330,7 +339,7 @@ export async function POST(request: Request) {
         destination,
         departureDate,
         returnDate,
-        supplierName,
+        supplierName: (supplierId && supplierNames.get(supplierId)) || supplierName,
         supplierRef,
         revenueModel,
         serviceFee:  derivedAgentFee,
@@ -369,7 +378,7 @@ export async function POST(request: Request) {
           serviceType:                l.serviceType,
           description:                l.description,
           supplierId:                 l.supplierId,
-          supplierName:               l.supplierName,
+          supplierName:               l.supplierId ? supplierNames.get(l.supplierId)! : l.supplierName,
           quantity:                   l.quantity,
           unitCostHalalas:            l.unitCostHalalas,
           totalCostHalalas:           l.totalCostHalalas,

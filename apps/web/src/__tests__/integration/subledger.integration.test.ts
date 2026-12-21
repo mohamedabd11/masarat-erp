@@ -7,7 +7,8 @@ import { GET as voucherDetail } from '@/app/api/supplier-payments/[id]/route';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { closeTestDb, getTestDb, SKIP_IF_NO_DB, sql } from './test-db';
-import { agencies, bookings, bookingLines, customers, invoices, suppliers, supplierPayments, chartOfAccounts } from '@/lib/schema';
+import { agencies, bookings, bookingLines, customers, invoices, suppliers, supplierPayments, chartOfAccounts,
+  journalEntries, journalLines, payments, quotes, receiptVouchers } from '@/lib/schema';
 import { POST as create } from '@/app/api/invoices/create/route';
 import { PATCH as cancel } from '@/app/api/invoices/[id]/route';
 import { POST as credit } from '@/app/api/invoices/credit-note/route';
@@ -92,7 +93,7 @@ describe.skipIf(SKIP_IF_NO_DB)('posted sales and control accounts', () => {
   });
   afterEach(async () => {
     for (const table of ['idempotency_keys', 'audit_log', 'supplier_payments', 'payments', 'receipt_vouchers', 'invoices',
-      'journal_lines', 'journal_entries', 'booking_lines', 'bookings', 'customers', 'suppliers', 'chart_of_accounts', 'agency_counters']) {
+      'journal_lines', 'journal_entries', 'booking_lines', 'quotes', 'bookings', 'customers', 'suppliers', 'chart_of_accounts', 'agency_counters']) {
       await sql(`DELETE FROM ${table} WHERE agency_id = '${agencyId}'`);
     }
     await sql(`DELETE FROM agencies WHERE id = '${agencyId}'`);
@@ -194,6 +195,47 @@ describe.skipIf(SKIP_IF_NO_DB)('posted sales and control accounts', () => {
     expect((await ar()).reconciliation.reconciled).toBe(true);
   });
 
+  it('uses converted quote and invoice links in both statement entries and totals', async () => {
+    const db = getTestDb();
+    const otherCustomer = agencyId + '-other';
+    const convertedInvoice = agencyId + '-converted';
+    const mirrorEntryId = agencyId + '-mirror';
+    const issueDate = '2024-01-10';
+    await db.insert(customers).values({ id: otherCustomer, agencyId, nameAr: 'عميل' });
+    await db.update(bookings).set({ customerId: null }).where(eq(bookings.id, bookingId));
+    await db.insert(quotes).values({ id: agencyId + '-quote', agencyId, customerId, quoteNumber: 'Q1',
+      status: 'converted', convertedToBookingId: bookingId });
+    await db.insert(invoices).values([
+      { id: convertedInvoice, agencyId, bookingId, issueDate, invoiceNumber: 'I1', totalHalalas: 10000, paidHalalas: 2000 },
+      { id: agencyId + '-note', agencyId, originalInvoiceId: convertedInvoice, issueDate,
+        invoiceNumber: 'C1', type: '381', totalHalalas: 1000 },
+      { id: agencyId + '-other-invoice', agencyId, bookingId, customerId: otherCustomer, issueDate,
+        invoiceNumber: 'D1', type: '383', totalHalalas: 5000 },
+    ]);
+    await db.insert(journalEntries).values({ id: mirrorEntryId, agencyId, entryNumber: 'J-MIRROR', date: issueDate,
+      source: 'payment', isPosted: false, totalDebitHalalas: 0, totalCreditHalalas: 0 });
+    await db.insert(receiptVouchers).values([
+      { id: agencyId + '-applied', agencyId, invoiceId: convertedInvoice, voucherNumber: 'R1',
+        amountHalalas: 2000, date: issueDate, method: 'cash' },
+      { id: agencyId + '-deposit', agencyId, customerId, voucherNumber: 'R2',
+        amountHalalas: 3000, date: issueDate, method: 'cash' },
+      { id: agencyId + '-mirrored', agencyId, customerId, voucherNumber: 'R3', journalEntryId: mirrorEntryId,
+        amountHalalas: 500, date: issueDate, method: 'cash' },
+      { id: agencyId + '-walkin', agencyId, customerName: 'عميل', voucherNumber: 'R4',
+        amountHalalas: 9000, date: issueDate, method: 'cash' },
+    ]);
+    await db.insert(payments).values({ id: agencyId + '-payment', agencyId, customerId,
+      voucherNumber: 'R3', journalEntryId: mirrorEntryId, amountHalalas: 500, date: issueDate, method: 'cash' });
+
+    const statement = await detail();
+    expect(statement.statement).toMatchObject({ totalInvoiced: 9000, totalPaid: 5500,
+      unappliedReceiptHalalas: 3000, netBalanceHalalas: 3500 });
+    expect(statement.recentInvoices.map((row: { invoiceNumber: string }) => row.invoiceNumber).sort()).toEqual(['C1', 'I1']);
+    expect(statement.recentReceipts.map((row: { voucherNumber: string }) => row.voucherNumber).sort()).toEqual(['R1', 'R2']);
+    expect(statement.recentPayments).toHaveLength(1);
+    expect(statement.statementTruncated).toBe(false);
+  });
+
   it('reconciles deposits through application and reversal without name matching', async () => {
     await sale();
     const { id } = await collect(3000, false);
@@ -262,6 +304,31 @@ describe.skipIf(SKIP_IF_NO_DB)('posted sales and control accounts', () => {
     await getTestDb().update(suppliers).set({ balanceHalalas: -400 }).where(eq(suppliers.id, supplierId));
     expect((await ap()).reconciliation).toMatchObject({ supplierBalanceTotal: -400, recoverableHalalas: 400, difference: 400 });
     expect((await ok(supplierAging(get('?asOf=2020-01-01')))).reconciliation.difference).toBeNull();
+  });
+
+  it('bridges gross aging to net trade AP when a legacy voucher has no supplier', async () => {
+    const db = getTestDb();
+    const date = new Date().toISOString().slice(0, 10);
+    const voucherId = agencyId + '-voucher';
+    const entryId = agencyId + '-entry';
+    await db.update(suppliers).set({ balanceHalalas: 143334 }).where(eq(suppliers.id, supplierId));
+    await db.insert(chartOfAccounts).values({ id: agencyId + '-ap', agencyId, code: '2000',
+      nameAr: 'ذمم', type: 'liability', openingBalanceHalalas: 143334 });
+    await db.insert(journalEntries).values({ id: entryId, agencyId, entryNumber: 'J1', date, source: 'payment',
+      sourceId: voucherId, totalDebitHalalas: 61400, totalCreditHalalas: 61400 });
+    await db.insert(supplierPayments).values({ id: voucherId, agencyId, voucherNumber: 'PV1',
+      amountHalalas: 61400, method: 'cash', date, journalEntryId: entryId });
+    await db.insert(journalLines).values([
+      { id: entryId + '-d', entryId, agencyId, accountCode: '2000', debitHalalas: 61400 },
+      { id: entryId + '-c', entryId, agencyId, accountCode: '1100', creditHalalas: 61400 },
+    ]);
+    expect(await ap()).toMatchObject({ totals: { total: 143334, unallocated: 143334 }, reconciliation: {
+      grossPayablesHalalas: 143334, supplierBalanceTotal: 143334, apGlBalance: 81934,
+      difference: -61400, unlinkedVoucherNetHalalas: -61400, unexplainedDifference: 0,
+    } });
+    expect(await ok(supplierAging(get('?asOf=2020-01-01')))).toMatchObject({ rows: [], reconciliation: {
+      apGlBalance: 143334, historicalSnapshotAvailable: false, difference: null,
+    } });
   });
 
   it('includes the refund credit and net receipts in customer and invoice summaries', async () => {

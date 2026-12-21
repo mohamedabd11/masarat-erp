@@ -1,21 +1,25 @@
 import { unreversedReceipt, customerDocument, refundableCreditAmount } from '@/lib/customer-deposits';
 import { NextResponse } from 'next/server';
-import { eq, and, desc, count, inArray, ne, or, sql } from 'drizzle-orm';
+import { eq, and, desc, count, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import { BUYER_ADDRESS_ERROR_AR, readBuyerAddress } from '@/lib/buyer-address';
 import { db, type Tx } from '@/lib/db';
-import { auditLog, customers, invoices, bookings, payments, receiptVouchers } from '@/lib/schema';
-import { userHasFeature } from '@/lib/user-permissions';
+import { auditLog, customers, invoices, bookings, payments, quotes, receiptVouchers } from '@/lib/schema';
+import { agencyModuleAllowsFeature, userHasFeature } from '@/lib/user-permissions';
 import { readForAgency, withAgencyContext } from '@/lib/db-context';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP, ROLES_AGENT_UP } from '@/lib/api-auth';
+
+const STATEMENT_LIMIT = 50;
 
 export async function GET(
   request: Request,
   { params }: { params: { id: string } },
 ) {
   try {
-    const { agencyId, role, permissions } = await verifyAuth(request);
+    const { agencyId, role, permissions, enabledModules = null } = await verifyAuth(request);
     if (new URL(request.url).searchParams.get('view') === 'billing') {
-      if (!userHasFeature(role, permissions, 'invoices')) throw new ApiAuthError('ليس لديك صلاحية الوصول للفواتير', 403);
+      if (!agencyModuleAllowsFeature(enabledModules, 'invoices') || !userHasFeature(role, permissions, 'invoices')) {
+        throw new ApiAuthError('ليس لديك صلاحية الوصول للفواتير', 403);
+      }
       return await readForAgency(agencyId, async tx => {
         const [customer] = await tx.select({
           nameAr: customers.nameAr, nameEn: customers.nameEn, phone: customers.phone,
@@ -24,7 +28,8 @@ export async function GET(
         return customer ? NextResponse.json({ customer }) : NextResponse.json({ error: 'العميل غير موجود' }, { status: 404 });
       });
     }
-    const canReadStatement = userHasFeature(role, permissions, 'invoices') && userHasFeature(role, permissions, 'payments');
+    const canReadStatement = agencyModuleAllowsFeature(enabledModules, 'invoices') &&
+      userHasFeature(role, permissions, 'invoices') && userHasFeature(role, permissions, 'payments');
     return await readForAgency(agencyId, tx => readCustomer(tx, agencyId, params.id, canReadStatement));
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
@@ -47,7 +52,24 @@ async function readCustomer(db: Tx, agencyId: string, id: string, canReadStateme
     return NextResponse.json({ customer: profile });
   }
 
-  // Customer statement: aggregate invoices + recent bookings
+  // Older converted bookings and invoices can lack a customer ID. Follow only
+  // durable links within the agency, giving a recorded customer ID precedence.
+  const convertedBookings = db.select({ id: quotes.convertedToBookingId }).from(quotes)
+    .where(and(eq(quotes.agencyId, agencyId), eq(quotes.customerId, id)));
+  const customerBookings = or(eq(bookings.customerId, id),
+    and(isNull(bookings.customerId), inArray(bookings.id, convertedBookings)));
+  const customerBookingIds = db.select({ id: bookings.id }).from(bookings)
+    .where(and(eq(bookings.agencyId, agencyId), customerBookings));
+  const viaBooking = and(isNull(invoices.customerId), inArray(invoices.bookingId, customerBookingIds));
+  const originalInvoiceIds = db.select({ id: invoices.id }).from(invoices).where(and(
+    eq(invoices.agencyId, agencyId), inArray(invoices.type, ['380', '388']), or(eq(invoices.customerId, id), viaBooking),
+  ));
+  const customerInvoices = or(
+    eq(invoices.customerId, id),
+    and(isNull(invoices.customerId), inArray(invoices.type, ['381', '383']), inArray(invoices.originalInvoiceId, originalInvoiceIds)),
+    and(isNull(invoices.originalInvoiceId), viaBooking),
+  );
+  const statementInvoices = and(customerInvoices, notInArray(invoices.status, ['cancelled', 'draft']));
   const [invoiceSummary] = await db
     .select({
       totalInvoiced: sql<number>`cast(coalesce(sum(case
@@ -61,10 +83,11 @@ async function readCustomer(db: Tx, agencyId: string, id: string, canReadStateme
         else greatest(${invoices.totalHalalas} - ${invoices.paidHalalas} - ${invoices.creditedHalalas}, 0)
       end), 0) as double precision)`,
       refundableCredit: sql<number>`cast(coalesce(sum(${refundableCreditAmount}), 0) as double precision)`,
-      invoiceCount:  count(invoices.id),
+      invoiceCount: count(invoices.id),
+      statementCount: sql<string>`count(*) filter (where ${invoices.status} not in ('cancelled', 'draft'))`,
     })
     .from(invoices)
-    .where(and(customerDocument(agencyId, id), eq(invoices.agencyId, agencyId)));
+    .where(and(eq(invoices.agencyId, agencyId), customerInvoices));
 
   const recentInvoices = await db
     .select({
@@ -76,35 +99,57 @@ async function readCustomer(db: Tx, agencyId: string, id: string, canReadStateme
       type:          invoices.type,
       status:        invoices.status,
       issueDate:     invoices.issueDate,
+      createdAt:     invoices.createdAt,
     })
     .from(invoices)
-    .where(and(customerDocument(agencyId, id), eq(invoices.agencyId, agencyId)))
-    .orderBy(desc(invoices.createdAt))
-    .limit(10);
+    .where(and(eq(invoices.agencyId, agencyId), statementInvoices))
+    .orderBy(desc(invoices.issueDate), desc(invoices.createdAt), desc(invoices.id))
+    .limit(STATEMENT_LIMIT);
 
   const customerInvoiceIds = db
     .select({ id: invoices.id })
     .from(invoices)
-    .where(and(customerDocument(agencyId, id), eq(invoices.agencyId, agencyId)));
+    .where(and(eq(invoices.agencyId, agencyId), customerInvoices));
+  const customerPayments = or(
+    eq(payments.customerId, id),
+    and(isNull(payments.customerId), or(inArray(payments.invoiceId, customerInvoiceIds),
+      and(isNull(payments.invoiceId), inArray(payments.bookingId, customerBookingIds)))),
+  );
   const [paymentSummary] = await db
     .select({
       totalPaid: sql<number>`cast(coalesce(sum(${payments.amountHalalas}), 0) as double precision)`,
+      count: count(),
     })
     .from(payments)
-    .where(and(
-      eq(payments.agencyId, agencyId),
-      or(eq(payments.customerId, id), inArray(payments.invoiceId, customerInvoiceIds)),
-    ));
+    .where(and(eq(payments.agencyId, agencyId), customerPayments));
+  const recentPayments = await db.select({
+    id: payments.id, amountHalalas: payments.amountHalalas, date: payments.date, createdAt: payments.createdAt,
+    method: payments.method, voucherNumber: payments.voucherNumber,
+  }).from(payments).where(and(eq(payments.agencyId, agencyId), customerPayments))
+    .orderBy(desc(payments.date), desc(payments.createdAt), desc(payments.id))
+    .limit(STATEMENT_LIMIT);
 
-  const linkedReceipts = and(unreversedReceipt(agencyId), inArray(receiptVouchers.invoiceId, customerInvoiceIds));
+  // Include a customer's unapplied receipts as deposits. A mirrored payment
+  // with the same voucher and journal already contributes to the statement.
+  const customerReceipts = and(unreversedReceipt(agencyId), or(
+    eq(receiptVouchers.customerId, id),
+    and(isNull(receiptVouchers.customerId), or(inArray(receiptVouchers.invoiceId, customerInvoiceIds),
+      and(isNull(receiptVouchers.invoiceId), inArray(receiptVouchers.bookingId, customerBookingIds)))),
+  ), sql`not exists (select 1 from ${payments} where ${payments.agencyId} = ${agencyId} and ${customerPayments}
+    and ${payments.voucherNumber} = ${receiptVouchers.voucherNumber}
+    and ${payments.journalEntryId} = ${receiptVouchers.journalEntryId})`);
   const [receiptSummary] = await db.select({
-    total: sql<string>`sum(${receiptVouchers.amountHalalas})`, count: count(),
-  }).from(receiptVouchers).where(and(eq(receiptVouchers.agencyId, agencyId), linkedReceipts));
-  const appliedReceipts = await db.select({
+    total: sql<string>`sum(${receiptVouchers.amountHalalas})`,
+    unapplied: sql<string>`sum(${receiptVouchers.amountHalalas}) filter (where ${receiptVouchers.invoiceId} is null)`,
+    count: count(),
+  }).from(receiptVouchers).where(and(eq(receiptVouchers.agencyId, agencyId), customerReceipts));
+  const recentReceipts = await db.select({
     id: receiptVouchers.id, amountHalalas: receiptVouchers.amountHalalas,
     date: receiptVouchers.date, createdAt: receiptVouchers.createdAt,
     method: receiptVouchers.method, voucherNumber: receiptVouchers.voucherNumber,
-  }).from(receiptVouchers).where(and(eq(receiptVouchers.agencyId, agencyId), linkedReceipts)).orderBy(desc(receiptVouchers.createdAt)).limit(50);
+    unapplied: sql<boolean>`${receiptVouchers.invoiceId} is null`,
+  }).from(receiptVouchers).where(and(eq(receiptVouchers.agencyId, agencyId), customerReceipts))
+    .orderBy(desc(receiptVouchers.date), desc(receiptVouchers.createdAt), desc(receiptVouchers.id)).limit(STATEMENT_LIMIT);
 
   const recentBookings = await db
     .select({
@@ -117,7 +162,7 @@ async function readCustomer(db: Tx, agencyId: string, id: string, canReadStateme
       createdAt:         bookings.createdAt,
     })
     .from(bookings)
-    .where(and(eq(bookings.customerId, id), eq(bookings.agencyId, agencyId)))
+    .where(and(eq(bookings.agencyId, agencyId), customerBookings))
     .orderBy(desc(bookings.createdAt))
     .limit(10);
 
@@ -129,14 +174,20 @@ async function readCustomer(db: Tx, agencyId: string, id: string, canReadStateme
     statement: {
       totalInvoiced,
       totalPaid,
+      unappliedReceiptHalalas: Number(receiptSummary?.unapplied ?? 0),
       openingBalanceHalalas: customer.openingBalanceHalalas,
       outstanding: customer.openingBalanceHalalas + Number(invoiceSummary?.outstanding ?? 0),
       refundableCreditHalalas: Number(invoiceSummary?.refundableCredit ?? 0),
       netBalanceHalalas: customer.openingBalanceHalalas + totalInvoiced - totalPaid,
       invoiceCount: Number(invoiceSummary?.invoiceCount ?? 0),
     },
-    appliedReceipts,
-    receiptsTruncated: Number(receiptSummary?.count ?? 0) > appliedReceipts.length,
+    appliedReceipts: recentReceipts.filter(receipt => !receipt.unapplied),
+    recentReceipts,
+    receiptsTruncated: Number(receiptSummary?.count ?? 0) > recentReceipts.length,
+    statementTruncated: Number(invoiceSummary?.statementCount ?? 0) > recentInvoices.length
+      || Number(paymentSummary?.count ?? 0) > recentPayments.length
+      || Number(receiptSummary?.count ?? 0) > recentReceipts.length,
+    recentPayments,
     recentInvoices,
     recentBookings,
   });
@@ -147,7 +198,7 @@ export async function PATCH(
   { params }: { params: { id: string } },
 ) {
   try {
-    const { agencyId, role, uid, permissions } = await verifyAuth(request);
+    const { agencyId, role, uid, permissions, enabledModules = null } = await verifyAuth(request);
     assertRole(role, [...ROLES_AGENT_UP]);
     const { id } = params;
 
@@ -157,7 +208,7 @@ export async function PATCH(
       dateOfBirth: string; notes: string; isActive: boolean;
       openingBalanceHalalas: number; vatNumber: string | null; nationalAddress: unknown;
     }>;
-    const canManageBalance = userHasFeature(role, permissions, 'accounting');
+    const canManageBalance = agencyModuleAllowsFeature(enabledModules, 'accounting') && userHasFeature(role, permissions, 'accounting');
     if (body.openingBalanceHalalas !== undefined && !canManageBalance) {
       return NextResponse.json({ error: 'لا تملك صلاحية تعديل الرصيد الافتتاحي' }, { status: 403 });
     }

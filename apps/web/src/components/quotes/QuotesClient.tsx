@@ -3,8 +3,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@masarat/firebase';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, ApiError } from '@/lib/api-client';
 import type { PresentedQuote as Quote, QuoteItem, QuoteStatus } from '@/lib/quote-presentation';
+import { CustomerSearch, type CustomerRecord } from '@/components/customers/CustomerSearch';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -628,6 +629,9 @@ export function QuotesClient({ locale }: QuotesClientProps) {
   const [search, setSearch]         = useState('');
   const [statusFilter, setStatusFilter] = useState<QuoteStatus | 'all'>('all');
   const [showModal, setShowModal]   = useState(false);
+  const [quoteToLink, setQuoteToLink] = useState<Quote | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerRecord | null>(null);
+  const [converting, setConverting] = useState(false);
 
   const agencyId = user?.agencyId ?? '';
 
@@ -666,13 +670,27 @@ export function QuotesClient({ locale }: QuotesClientProps) {
     }
   }
 
-  async function handleConvert(id: string) {
+  async function handleConvert(id: string, customerId?: string) {
+    if (converting) return;
+    setConverting(true);
     setActionError('');
     try {
-      const result = await apiFetch<{ bookingId: string }>(`/api/quotes/${id}/convert`, { method: 'POST' });
+      const result = await apiFetch<{ bookingId: string }>(`/api/quotes/${id}/convert`, {
+        method: 'POST',
+        body: customerId ? JSON.stringify({ customerId }) : undefined,
+      });
+      setQuoteToLink(null);
       router.push(`/${locale}/bookings/${result.bookingId}`);
     } catch (err) {
+      const quote = quotes.find(q => q.id === id);
+      if (quote && err instanceof ApiError && err.code === 'QUOTE_CUSTOMER_REQUIRED') {
+        setSelectedCustomer(null);
+        setQuoteToLink(quote);
+        return;
+      }
       setActionError(err instanceof Error ? err.message : (isAr ? 'تعذّر تحويل العرض إلى حجز' : 'Could not convert quote'));
+    } finally {
+      setConverting(false);
     }
   }
 
@@ -850,6 +868,40 @@ export function QuotesClient({ locale }: QuotesClientProps) {
       {/* Modal */}
       {showModal && (
         <NewQuoteModal isAr={isAr} onClose={() => setShowModal(false)} onSave={handleSave} />
+      )}
+      {quoteToLink && (
+        <dialog ref={node => { if (node && !node.open) node.showModal(); }}
+          aria-labelledby="quote-customer-title"
+          onCancel={event => {
+            event.preventDefault();
+            if (!converting) { setQuoteToLink(null); setActionError(''); }
+          }}
+          className="m-auto w-[calc(100%-2rem)] max-w-md space-y-4 overflow-visible rounded-2xl bg-white p-5 shadow-xl backdrop:bg-black/50">
+          <h2 id="quote-customer-title" className="font-semibold text-slate-900">
+            {isAr ? 'اختر العميل لتحويل العرض' : 'Select a customer to convert the quote'}
+          </h2>
+          <p className="text-sm text-slate-600">
+            {[quoteToLink.quoteNumber, isAr ? quoteToLink.customerNameAr : quoteToLink.customerNameEn,
+              quoteToLink.customerPhone, quoteToLink.customerEmail].filter(Boolean).join(' · ')}
+          </p>
+          <CustomerSearch agencyId={agencyId} onSelect={setSelectedCustomer} />
+          {selectedCustomer && (
+            <p className="text-sm font-medium text-slate-800">
+              {[isAr ? selectedCustomer.nameAr : selectedCustomer.nameEn || selectedCustomer.nameAr,
+                selectedCustomer.phone].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" disabled={converting} onClick={() => { setQuoteToLink(null); setActionError(''); }}>
+              {isAr ? 'إلغاء' : 'Cancel'}
+            </Button>
+            <Button disabled={!selectedCustomer || converting} loading={converting}
+              onClick={() => { if (selectedCustomer) void handleConvert(quoteToLink.id, selectedCustomer.id); }}>
+              {isAr ? 'تحويل إلى حجز' : 'Convert to booking'}
+            </Button>
+          </div>
+        </dialog>
       )}
     </div>
   );

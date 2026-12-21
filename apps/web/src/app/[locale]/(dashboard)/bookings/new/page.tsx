@@ -21,6 +21,7 @@ import {
   X, Check, Search, UserPlus, FileText,
 } from 'lucide-react';
 import { CustomerSearch } from '@/components/customers/CustomerSearch';
+import { SupplierPicker } from '@/components/suppliers/SupplierPicker';
 import { COUNTRIES } from '@/lib/countries';
 import { calculateBookingPricing } from '@/lib/booking-pricing';
 
@@ -109,6 +110,7 @@ const formSchema = z.object({
   visaEntries:    z.string().optional(),
 
   // Supplier
+  supplierId:   z.string().optional(),
   supplierName: z.string().optional(),
   supplierRef:  z.string().optional(),
 
@@ -505,6 +507,8 @@ function NewBookingContent() {
   });
 
   const { fields: travFields, append, remove } = useFieldArray({ control, name: 'travelers' });
+  const supplierId = watch('supplierId');
+  const supplierName = watch('supplierName');
 
   useEffect(() => {
     if (!draftKey) return;
@@ -721,6 +725,7 @@ function NewBookingContent() {
             vatCategory: agencyIsVatRegistered ? 'S' : 'O',
             vatRateBps: agencyIsVatRegistered ? Math.round(agencyVatRate * 100) : 0,
           },
+          supplierId:    data.supplierId || undefined,
           supplierName:  data.supplierName ?? '',
           supplierRef:   data.supplierRef  ?? '',
           destination:   data.destination  ?? data.visaCountry ?? data.toCity ?? '',
@@ -1062,8 +1067,15 @@ function NewBookingContent() {
               </CardHeader>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">{isAr ? 'اسم المورد' : 'Supplier Name'}</label>
-                  <input className={IC} placeholder={isAr ? 'شركة الطيران، الفندق...' : 'Airline, hotel...'} {...register('supplierName')} />
+                  <SupplierPicker isAr={isAr} scope="bookings"
+                    value={supplierId ? { id: supplierId, nameAr: supplierName || supplierId } : null}
+                    onChange={supplier => {
+                      setValue('supplierId', supplier?.id ?? '', { shouldDirty: true });
+                      setValue('supplierName', supplier?.nameAr ?? '', { shouldDirty: true });
+                    }} />
+                  {!supplierId && supplierName && (
+                    <p className="text-xs text-slate-500">{isAr ? 'اسم المورد في المسودة' : 'Supplier name in draft'} · {supplierName}</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">{isAr ? 'رقم مرجع المورد' : 'Supplier Ref.'}</label>

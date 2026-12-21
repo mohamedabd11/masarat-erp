@@ -73,7 +73,8 @@ vi.mock('@/lib/fx', () => ({
 vi.mock('@/lib/schema', () => ({
   agencies: { id: 'agency_id', isVatRegistered: 'is_vat_registered' },
   bookings: { id: 'booking_id', agencyId: 'booking_agency_id' },
-  suppliers: { id: 'supplier_id', agencyId: 'supplier_agency_id', balanceHalalas: 'balance', updatedAt: 'updated_at' },
+  suppliers: { id: 'supplier_id', agencyId: 'supplier_agency_id', isActive: 'supplier_active', nameAr: 'supplier_name',
+    balanceHalalas: 'balance', updatedAt: 'updated_at' },
   supplierPayments: { table: 'supplier_payments' },
   journalEntries: { table: 'journal_entries' },
   journalLines: { table: 'journal_lines' },
@@ -88,7 +89,7 @@ vi.mock('drizzle-orm', () => ({
 const makeSelectChain = (rows: unknown[]) => {
   const chain: Record<string, unknown> = {};
   const promise = Promise.resolve(rows);
-  for (const method of ['from', 'where', 'limit']) chain[method] = vi.fn().mockReturnValue(chain);
+  for (const method of ['from', 'where', 'limit', 'for']) chain[method] = vi.fn().mockReturnValue(chain);
   chain['then'] = promise.then.bind(promise);
   chain['catch'] = promise.catch.bind(promise);
   return chain;
@@ -112,6 +113,7 @@ import { POST } from '@/app/api/supplier-payments/create/route';
 
 const validBody = {
   payeeName: 'مورد تجريبي',
+  supplierId: 'supplier-1',
   expenseCategory: 'supplier',
   amountHalalas: 115_000,
   paymentMethod: 'bank_transfer',
@@ -169,8 +171,16 @@ describe('POST /api/supplier-payments/create — business input integrity', () =
   });
 
   it('accepts a valid VAT payment for a VAT-registered agency', async () => {
-    selectResults.push([{ isVatRegistered: true }]);
+    selectResults.push([{ isVatRegistered: true }], [{ id: 'supplier-1', nameAr: 'المورد الرسمي' }]);
     const response = await POST(request({ ...validBody, vatAmountHalalas: 15_000 }));
     expect(response.status).toBe(200);
+    expect(inserted[0]?.values).toMatchObject({ supplierId: 'supplier-1', supplierName: 'المورد الرسمي', payeeName: 'المورد الرسمي' });
+    expect(tx.update).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a new AP voucher with only a typed supplier name', async () => {
+    const response = await POST(request({ ...validBody, supplierId: undefined }));
+    expect(response.status).toBe(422);
+    expect(inserted).toHaveLength(0);
   });
 });

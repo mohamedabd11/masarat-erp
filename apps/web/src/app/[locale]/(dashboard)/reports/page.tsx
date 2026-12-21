@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, type ReactNode } from 'react';
+import { Fragment, useState, useEffect, useMemo, type ReactNode } from 'react';
 import { useLocale } from 'next-intl';
 import { useAuth } from '@masarat/firebase';
 import { Card } from '@/components/ui/Card';
@@ -1617,10 +1617,12 @@ interface AgingTotals {
 
 interface SupplierAgingReconciliation {
   supplierBalanceTotal: number;
+  grossPayablesHalalas: number;
   recoverableHalalas: number;
+  unlinkedVoucherNetHalalas: number;
   apGlBalance: number;
   difference: number | null;
-  reconciled: boolean;
+  unexplainedDifference: number | null;
   balanceSnapshotDate: string;
   historicalSnapshotAvailable: boolean;
 }
@@ -1637,6 +1639,9 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
   function load() {
     setLoading(true);
     setErr('');
+    setRows([]);
+    setTotals(null);
+    setReconciliation(null);
     apiFetch<{ rows: SupplierAgingRow[]; totals: AgingTotals; reconciliation: SupplierAgingReconciliation; error?: string }>(`/api/reports/supplier-aging?asOf=${asOf}`)
       .then((d) => {
         if (d.error) throw new Error(d.error);
@@ -1649,6 +1654,8 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
   }
 
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const explained = reconciliation?.unexplainedDifference === 0;
 
   return (
     <div className="space-y-5">
@@ -1670,36 +1677,43 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
       {loading && <LoadingPane />}
 
       {!loading && reconciliation && (
-        <div className={`flex items-start gap-3 px-4 py-3 rounded-xl border text-sm ${reconciliation.reconciled ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
-          {reconciliation.reconciled ? <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={18} className="mt-0.5 flex-shrink-0" />}
+        <div className={`flex items-start gap-3 px-4 py-3 rounded-xl border text-sm ${explained ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
+          {explained ? <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={18} className="mt-0.5 flex-shrink-0" />}
           <div>
             <p className="font-bold">
               {!reconciliation.historicalSnapshotAvailable
                 ? (isAr ? 'المطابقة التاريخية غير متاحة' : 'Historical reconciliation unavailable')
-                : reconciliation.reconciled
-                ? (isAr ? 'تفاصيل الموردين مطابقة لدفتر الحسابات' : 'Supplier detail reconciles to the general ledger')
+                : explained
+                ? (isAr ? 'تمت مطابقة الذمم الدائنة مع دفتر الأستاذ' : 'Trade AP reconciled to the general ledger')
                 : (isAr ? 'يوجد فرق يحتاج مراجعة في ذمم الموردين' : 'Supplier payables require reconciliation review')}
             </p>
-            <p className="text-xs mt-0.5">
-              {isAr ? 'رصيد الحساب 2000: ' : 'GL 2000 balance: '}{formatCurrency(reconciliation.apGlBalance, fmtLocale)}
-              {reconciliation.difference !== null && <>
-                {' · '}{isAr ? 'المسترد من الموردين: ' : 'Recoverable: '}{formatCurrency(reconciliation.recoverableHalalas, fmtLocale)}
-                {' · '}{isAr ? 'صافي الموردين: ' : 'Net suppliers: '}{formatCurrency(reconciliation.supplierBalanceTotal, fmtLocale)}
-                {' · '}{isAr ? 'الفرق: ' : 'Difference: '}{formatCurrency(reconciliation.difference, fmtLocale)}
-              </>}
-            </p>
+            <dl className="text-xs mt-2 grid grid-cols-[auto_auto] gap-x-5 gap-y-1">
+              {(reconciliation.historicalSnapshotAvailable ? [
+                [isAr ? 'إجمالي الذمم في تقرير الأعمار' : 'Gross aged supplier payables', reconciliation.grossPayablesHalalas],
+                [isAr ? 'طرح الأرصدة المستردة من الموردين' : 'Less supplier recoverables', reconciliation.recoverableHalalas],
+                [isAr ? 'صافي أرصدة الموردين' : 'Net supplier balances', reconciliation.supplierBalanceTotal],
+                [isAr ? 'صافي قيود سندات الصرف بلا مورد مرتبط' : 'Net GL postings for vouchers without a supplier', reconciliation.unlinkedVoucherNetHalalas],
+                [isAr ? 'فرق غير مفسر' : 'Unexplained difference', reconciliation.unexplainedDifference ?? 0],
+              ] as const : []).map(([label, amount]) => (
+                <Fragment key={label}>
+                  <dt>{label}</dt><dd className="text-end tabular-nums">{formatCurrency(amount, fmtLocale)}</dd>
+                </Fragment>
+              ))}
+              <dt className="font-semibold">{isAr ? 'صافي الذمم التجارية (حساب 2000)' : 'Net trade AP (GL 2000)'}</dt>
+              <dd className="text-end tabular-nums font-semibold">{formatCurrency(reconciliation.apGlBalance, fmtLocale)}</dd>
+            </dl>
             {!reconciliation.historicalSnapshotAvailable && (
               <p className="text-xs mt-1 font-semibold">
                 {isAr
-                  ? `أرصدة الموردين التفصيلية محفوظة بتاريخ ${reconciliation.balanceSnapshotDate}؛ التاريخ السابق تقريبي حتى إضافة سجل تاريخي للمورد.`
-                  : `Supplier detail is snapshotted at ${reconciliation.balanceSnapshotDate}; prior-date detail is approximate until supplier history is added.`}
+                  ? `أعمار الذمم التفصيلية متاحة بتاريخ ${reconciliation.balanceSnapshotDate}. يعرض هذا التاريخ رصيد دفتر الأستاذ فقط.`
+                  : `Supplier aging detail is available as of ${reconciliation.balanceSnapshotDate}. The selected date shows the general ledger balance only.`}
               </p>
             )}
           </div>
         </div>
       )}
 
-      {!loading && rows.length === 0 && !err && (
+      {!loading && reconciliation?.historicalSnapshotAvailable && rows.length === 0 && !err && (
         <Card><p className="text-sm text-slate-400 text-center py-10">{isAr ? 'لا توجد ذمم دائنة مستحقة' : 'No outstanding AP balances'}</p></Card>
       )}
 
@@ -1715,7 +1729,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
                   <th className="py-3 px-3 text-end">{isAr ? '61-90 يوم' : '61-90 days'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? '+90 يوم' : '90+ days'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'غير موزع' : 'Unallocated'}</th>
-                  <th className="py-3 ps-3 text-end">{isAr ? 'الإجمالي' : 'Total'}</th>
+                  <th className="py-3 ps-3 text-end">{isAr ? 'إجمالي الذمم' : 'Gross Payable'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">

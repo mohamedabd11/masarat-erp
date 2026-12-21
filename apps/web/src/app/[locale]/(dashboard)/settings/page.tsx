@@ -306,6 +306,8 @@ function AgencySettings() {
 
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   const [modules, setModules] = useState<Module[]>(INITIAL_MODULES);
+  const [savingModule, setSavingModule] = useState(false);
+  const [moduleError, setModuleError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -782,11 +784,13 @@ function AgencySettings() {
 
   async function toggleModule(id: string) {
     const target = modules.find(m => m.id === id);
-    if (!target || target.core) return;
+    if (!target || target.core || savingModule) return;
 
     const prev = modules;
     const next = modules.map(m => (m.id === id ? { ...m, enabled: !m.enabled } : m));
     setModules(next);   // optimistic
+    setSavingModule(true);
+    setModuleError('');
 
     try {
       const enabledIds = next.filter(m => m.enabled || m.core).map(m => m.id);
@@ -794,6 +798,9 @@ function AgencySettings() {
       await apiFetch('/api/settings', { method: 'PATCH', body: JSON.stringify({ enabledModules: enabledIds }) });
     } catch {
       setModules(prev);   // revert on failure
+      setModuleError(isAr ? 'تعذّر حفظ إعداد الوحدات. أعد المحاولة.' : 'Unable to save modules. Try again.');
+    } finally {
+      setSavingModule(false);
     }
   }
 
@@ -1524,6 +1531,7 @@ function AgencySettings() {
                 </p>
               </Card>
 
+              {moduleError && <p role="alert" className="text-sm text-red-700">{moduleError}</p>}
               {/* Module grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {modules.map((mod: Module) => (
@@ -1568,7 +1576,7 @@ function AgencySettings() {
                       {/* Toggle */}
                       <ToggleSwitch
                         checked={mod.enabled}
-                        disabled={mod.core}
+                        disabled={mod.core || savingModule || !agencyLoaded}
                         onChange={() => toggleModule(mod.id)}
                         label={`Toggle ${mod.en}`}
                       />

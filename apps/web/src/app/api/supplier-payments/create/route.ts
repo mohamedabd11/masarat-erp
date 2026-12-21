@@ -11,10 +11,11 @@ import { logAudit } from '@/lib/audit';
 import { lookupFxRate, fxToHalalas } from '@/lib/fx';
 import { SUPPLIER_PAYMENT_EXPENSE_ACCOUNT, PAYMENT_METHOD_ACCOUNT } from '@/lib/gl-accounts';
 import { buildSupplierPaymentJournalLines, apClearedHalalas } from '@/lib/supplier-payment-journal';
+import { lockActiveSupplier, parseSupplierId } from '@/lib/supplier-link';
 
 interface SupplierPaymentBody {
   bankAccountId?: string;
-  payeeName:          string;
+  payeeName?:         string;
   expenseCategory:    string;
   // SAR amount in halalas. If 0 or omitted AND foreignCurrency+foreignAmountMinor
   // are provided, the system auto-looks up the rate and computes it.
@@ -50,12 +51,14 @@ export async function POST(request: Request) {
     if (ack) return ack;
 
     const body = await request.json() as SupplierPaymentBody;
-    const { payeeName, expenseCategory, amountHalalas, paymentMethod, reference, notes,
-            bookingId, bookingNumber, supplierId,
+    const { expenseCategory, amountHalalas, paymentMethod, reference,
+            bookingId, bookingNumber,
             foreignCurrency, foreignAmountMinor, fxOriginalHalalas } = body;
+    const supplierId = parseSupplierId(body.supplierId);
+    const enteredPayee = typeof body.payeeName === 'string' ? body.payeeName.trim() : '';
     const vatAmount = body.vatAmountHalalas ?? 0;
 
-    if (!payeeName || !expenseCategory || !paymentMethod) {
+    if ((!enteredPayee && !supplierId && expenseCategory !== 'supplier') || !expenseCategory || !paymentMethod) {
       return NextResponse.json({ error: 'بيانات مطلوبة ناقصة' }, { status: 400 });
     }
     if (!VALID_EXPENSE_CATEGORIES.has(expenseCategory)) {
@@ -106,6 +109,7 @@ export async function POST(request: Request) {
     // Preserve keyless clients. Only a caller-supplied key can link separate requests.
     const intent = { ...body, idempotencyKey: body.idempotencyKey ?? crypto.randomUUID() };
     const { result, replayed, delivery } = await postOnce(agencyId, 'supplierPayment', intent, async tx => {
+      if (expenseCategory === 'supplier' && !supplierId) throw new BusinessError('اختر مورداً من سجل الموردين', 422);
       // A committed retry must not depend on today's rate still being available.
       let resolvedAmountHalalas = amountHalalas;
       let appliedFxRate: number | null = null;
@@ -132,13 +136,6 @@ export async function POST(request: Request) {
         throw new BusinessError('لا يمكن المطالبة بضريبة مدخلات لمنشأة غير مسجلة ضريبياً', 422);
       }
 
-      if (supplierId) {
-        const [supplier] = await tx.select({ id: suppliers.id }).from(suppliers).where(and(
-          eq(suppliers.id, supplierId), eq(suppliers.agencyId, agencyId),
-        ));
-        if (!supplier) throw new BusinessError('المورد غير موجود في هذه الوكالة', 404);
-      }
-
       let trustedBookingNumber = bookingNumber ?? null;
       if (bookingId) {
         const [booking] = await tx.select({ id: bookings.id, bookingNumber: bookings.bookingNumber })
@@ -154,10 +151,12 @@ export async function POST(request: Request) {
 
       const treasury = await treasuryAccount(tx, agencyId, paymentMethod, body.bankAccountId);
       const spId          = crypto.randomUUID();
-      await moveFunds(tx, treasury, -resolvedAmountHalalas, today, 'supplier_payment', spId, 'سند صرف');
       const voucherNumber = await getNextPaymentVoucherNumber(agencyId, year, tx);
       const jeNumber      = await getNextJournalNumber(agencyId, year, tx);
       const jeId          = crypto.randomUUID();
+      const supplier = supplierId ? await lockActiveSupplier(tx, agencyId, supplierId, 'update') : null;
+      const payeeName = supplier?.nameAr ?? enteredPayee;
+      await moveFunds(tx, treasury, -resolvedAmountHalalas, today, 'supplier_payment', spId, 'سند صرف');
 
       const expenseAc = SUPPLIER_PAYMENT_EXPENSE_ACCOUNT[expenseCategory] ?? SUPPLIER_PAYMENT_EXPENSE_ACCOUNT['other']!;
       const paymentAc = PAYMENT_METHOD_ACCOUNT[paymentMethod]             ?? PAYMENT_METHOD_ACCOUNT['cash']!;
@@ -240,21 +239,23 @@ export async function POST(request: Request) {
         }
       }
 
-      return { id: spId, voucherNumber, resolvedAmountHalalas, appliedFxRate, appliedFxRateDate };
+      return { id: spId, voucherNumber, resolvedAmountHalalas, appliedFxRate, appliedFxRateDate, payeeName };
     }, deliveryUser(request, uid));
 
     // Audit trail (HIGH-6): supplier disbursements were previously untraceable.
     if (!replayed) await logAudit({
       agencyId, userId: uid, action: 'create', resource: 'supplier_payment',
       resourceId: result.id,
-      after: { voucherNumber: result.voucherNumber, amountHalalas: result.resolvedAmountHalalas, payeeName, expenseCategory, paymentMethod },
+      after: { voucherNumber: result.voucherNumber, amountHalalas: result.resolvedAmountHalalas,
+        supplierId, payeeName: result.payeeName, expenseCategory, paymentMethod },
     });
 
-    const { resolvedAmountHalalas: computedAmount, appliedFxRate: fxRate, appliedFxRateDate: fxRateDate, ...rest } = result;
+    const { resolvedAmountHalalas: computedAmount, appliedFxRate: fxRate, appliedFxRateDate: fxRateDate } = result;
     return NextResponse.json({
       success: true,
       ...delivery,
-      ...rest,
+      id: result.id,
+      voucherNumber: result.voucherNumber,
       amountHalalas: computedAmount,
       ...(fxRate !== null ? { appliedFxRate: fxRate, appliedFxRateDate: fxRateDate } : {}),
     });

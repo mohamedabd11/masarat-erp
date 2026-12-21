@@ -180,11 +180,14 @@ function AddChequeForm({
   const treasury = useTreasuryAccount('bank_transfer', isAr);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
 
-  const [query, setQuery] = useState('');
-  const [targets, setTargets] = useState<Target[]>([]);
-  const [fetching, setFetching] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [search, setSearch] = useState({ query: '' });
+  const [result, setResult] = useState<{ search: typeof search; direction: ChequeDirection; targets: Target[] | null }>();
+  const current = result?.search === search && result.direction === form.direction ? result : undefined;
+  const targets = current?.targets ?? [];
+  const fetching = !current;
+  const failed = current?.targets === null;
   const incoming = form.direction === 'incoming';
+  const maxAmount = form.target && (incoming || form.target.amount > 0) ? form.target.amount / 100 : undefined;
   const [parts, setParts] = useState<{ target: Target; value: string }[]>([]);
   const split = parts.length > 0;
   const halalas = (value: string) => Math.round(Number(value) * 100);
@@ -197,24 +200,21 @@ function AddChequeForm({
   function appendTarget(target: Target) {
     const value = Math.min(target.amount, Math.max(remaining, 0));
     setParts(previous => [...previous, { target, value: value ? (value / 100).toFixed(2) : '' }]);
-    setQuery('');
+    setSearch({ query: '' });
     setForm(prev => ({ ...prev, target: undefined }));
   }
   const label = incoming ? (isAr ? 'فاتورة العميل' : 'Customer invoice') : (isAr ? 'المورد' : 'Supplier');
 
   useEffect(() => {
-    let live = true;
-    setTargets([]);
-    setFetching(true);
-    setFailed(false);
+    const controller = new AbortController();
+    const direction = form.direction;
     const timer = setTimeout(() => {
-      apiFetch<{ targets: Target[] }>('/api/cheques?targets=' + form.direction + '&q=' + encodeURIComponent(query))
-        .then(data => { if (live) setTargets(data.targets); })
-        .catch(() => { if (live) setFailed(true); })
-        .finally(() => { if (live) setFetching(false); });
+      apiFetch<{ targets: Target[] }>('/api/cheques?targets=' + direction + '&q=' + encodeURIComponent(search.query), { signal: controller.signal })
+        .then(data => { if (!controller.signal.aborted) setResult({ search, direction, targets: data.targets }); })
+        .catch(() => { if (!controller.signal.aborted) setResult({ search, direction, targets: null }); });
     }, 200);
-    return () => { live = false; clearTimeout(timer); };
-  }, [query, form.direction]);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [search, form.direction]);
 
   function set(field: Exclude<keyof FormState, 'target'>, value: string) {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -258,7 +258,7 @@ function AddChequeForm({
                   checked={form.direction === d}
                   onChange={() => {
                     setParts([]);
-                    setQuery('');
+                    setSearch({ query: '' });
                     setForm(prev => ({ ...prev, direction: d, target: undefined }));
                   }}
                   className="accent-brand-600 w-4 h-4"
@@ -307,7 +307,7 @@ function AddChequeForm({
               type="number"
               min="0.01"
               step="0.01"
-              max={form.target ? form.target.amount / 100 : undefined}
+              max={maxAmount}
               value={form.amount}
               onChange={e => set('amount', e.target.value)}
               className={inputCls}
@@ -343,11 +343,11 @@ function AddChequeForm({
 
           <div className="sm:col-span-2 min-w-0 space-y-2">
             <label htmlFor="cheque-search" className={labelCls}>{isAr ? 'بحث' : 'Search'}</label>
-            <input id="cheque-search" type="search" className={inputCls} value={query} maxLength={80}
+            <input id="cheque-search" type="search" className={inputCls} value={search.query} maxLength={80}
               placeholder={incoming ? (isAr ? 'رقم الفاتورة أو اسم العميل' : 'Invoice number or customer name')
                 : (isAr ? 'اسم المورد أو معرّفه' : 'Supplier name or ID')}
               onChange={e => {
-                setQuery(e.target.value);
+                setSearch({ query: e.target.value });
                 setForm(prev => ({ ...prev, target: undefined }));
               }} />
             <label className={labelCls} htmlFor="cheque-target">{label}</label>
@@ -361,7 +361,8 @@ function AddChequeForm({
                 : failed ? (isAr ? 'تعذر التحميل' : 'Unable to load')
                 : choices.length ? (split ? (isAr ? 'أضف فاتورة أخرى' : 'Add another invoice') : (isAr ? 'اختر من القائمة' : 'Select an item'))
                 : split ? (isAr ? 'لا توجد فواتير أخرى ضمن النتائج' : 'No other invoices in these results')
-                : (isAr ? 'لا توجد ذمم مطابقة' : 'No matching outstanding balances')}</option>
+                : incoming ? (isAr ? 'لا توجد ذمم مطابقة' : 'No matching outstanding balances')
+                : (isAr ? 'لا يوجد موردون مطابقون' : 'No matching suppliers')}</option>
               {choices.map(row => <option key={row.id} value={row.id}>
                 {row.number ? `${row.number} · ` : ''}{row.name} · {!incoming && row.amount <= 0 ? (isAr ? 'دفعة مقدمة' : 'Advance') : formatCurrency(row.amount, isAr ? 'ar-SA' : 'en-SA')}
               </option>)}

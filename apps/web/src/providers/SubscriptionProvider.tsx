@@ -2,9 +2,10 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { REPORT_DENIED } from '@/lib/report-session';
+import { onDataChange } from '@/lib/data-refresh';
 import { useAuth } from '@masarat/firebase';
 import type { FeatureKey } from '@/lib/plan-features';
-import { userHasFeature, parsePermissions, parseEnabledModules, moduleEnabled as moduleEnabledFn } from '@/lib/user-permissions';
+import { agencyModuleAllowsFeature, userHasFeature, parsePermissions, parseEnabledModules, moduleEnabled as moduleEnabledFn } from '@/lib/user-permissions';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -179,9 +180,15 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     }
     const agencyId = user?.agencyId as string | undefined;
     if (!agencyId || !identity) { setIsLoading(false); return; }
-    const controller = new AbortController();
-    void load(identity, controller.signal);
-    return () => controller.abort();
+    let controller: AbortController;
+    const refresh = () => {
+      controller?.abort();
+      controller = new AbortController();
+      void load(identity, controller.signal);
+    };
+    refresh();
+    const unsubscribe = onDataChange('settings', refresh);
+    return () => { unsubscribe(); controller.abort(); };
   }, [user?.agencyId, identity, isSuperAdmin, authLoading, load]);
 
   const isLifetime = status === 'lifetime';
@@ -189,6 +196,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
 
   const reportRole = user?.claims?.role ?? '';
   const financialReportsAvailable = !denied.has('session') && !authLoading && !isLoading && !isExpired && !!user?.agencyId &&
+    (isSuperAdmin || agencyModuleAllowsFeature(enabledModules, 'reports')) &&
     (isSuperAdmin || (identity !== null && reportIdentity === identity)) &&
     ['owner', 'admin', 'manager', 'accountant'].includes(reportRole) &&
     !revokedSet.has('reports') && !revokedSet.has('financial_reports');
@@ -203,6 +211,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     }
     if (isLoading || isSuperAdmin) return true;
     if (isExpired) return false;
+    if (!agencyModuleAllowsFeature(enabledModules, feature)) return false;
     // Admin-disabled feature for this agency
     if (revokedSet.has(feature)) return false;
     // Section-level permission for this specific user

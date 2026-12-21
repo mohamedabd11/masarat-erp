@@ -8,11 +8,15 @@ import { formatCurrency } from '@/lib/utils';
 import { Layers, CheckCircle2, Clock, Ticket, XCircle, Plane } from 'lucide-react';
 import { useAuth } from '@masarat/firebase';
 import { BookingCancellationDialog } from './BookingCancellationDialog';
+import { SupplierPicker, type SupplierOption } from '@/components/suppliers/SupplierPicker';
+import Link from 'next/link';
 
 interface BookingLine {
   id: string;
   serviceType: string;
   description: string;
+  supplierId: string | null;
+  supplierName: string | null;
   quantity: number;
   totalCostHalalas: number;
   totalPriceExclVatHalalas: number;
@@ -74,6 +78,10 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [supplierLineId, setSupplierLineId] = useState<string | null>(null);
+  const [supplier, setSupplier] = useState<SupplierOption | null>(null);
+  const [supplierError, setSupplierError] = useState('');
+  const [savingSupplier, setSavingSupplier] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -98,6 +106,24 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
     onChanged();
   }
 
+  async function linkSupplier(lineId: string) {
+    if (!supplier) return;
+    setSavingSupplier(true);
+    setSupplierError('');
+    try {
+      const { line } = await apiFetch<{ line: BookingLine }>(`/api/bookings/${bookingId}/lines/${lineId}`, {
+        method: 'PATCH', body: JSON.stringify({ action: 'linkSupplier', supplierId: supplier.id }),
+      });
+      setLines(previous => previous.map(item => item.id === lineId ? line : item));
+      setSupplierLineId(null);
+      onChanged();
+    } catch (err) {
+      setSupplierError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingSupplier(false);
+    }
+  }
+
   const nonLegacyLines = lines.filter((l) => !l.isLegacy);
 
   if (nonLegacyLines.length === 0 && !loading) return null;
@@ -107,7 +133,9 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
     .reduce((s, l) => s + l.totalPriceExclVatHalalas + l.vatHalalas, 0);
 
   const fmt = isAr ? 'ar-SA' : 'en-SA';
-  const canCancelLine = !isCancelled && !hasInvoice && ['owner', 'admin', 'manager'].includes(user?.claims.role ?? '');
+  const role = user?.claims.role ?? '';
+  const canCancelLine = !isCancelled && !hasInvoice && ['owner', 'admin', 'manager'].includes(role);
+  const canLinkSupplier = !isCancelled && !hasInvoice && ['owner', 'admin', 'manager', 'accountant', 'staff', 'agent'].includes(role);
 
   return (
     <Card>
@@ -180,6 +208,38 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
 
                     {/* Description */}
                     <p className="text-sm text-slate-700">{line.description}</p>
+                    {line.supplierName && <p className="text-xs text-slate-600">
+                      {isAr ? 'المورد' : 'Supplier'} · {line.supplierId ? (
+                        <Link className="text-brand-700 underline" href={`/${locale}/suppliers/${encodeURIComponent(line.supplierId)}`}>
+                          {line.supplierName}
+                        </Link>
+                      ) : line.supplierName}
+                    </p>}
+
+                    {canLinkSupplier && line.status === 'active' && (
+                      supplierLineId === line.id ? (
+                        <div className="space-y-2">
+                          <SupplierPicker isAr={isAr} scope="bookings" value={supplier} onChange={setSupplier}
+                            required disabled={savingSupplier} error={supplierError || undefined} />
+                          <div className="flex gap-3 text-xs">
+                            <button type="button" className="font-semibold text-brand-700 disabled:opacity-50"
+                              disabled={!supplier || savingSupplier} onClick={() => void linkSupplier(line.id)}>
+                              {isAr ? 'حفظ المورد' : 'Save supplier'}
+                            </button>
+                            <button type="button" disabled={savingSupplier} onClick={() => setSupplierLineId(null)}>
+                              {isAr ? 'رجوع' : 'Back'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : <button type="button" className="text-xs text-brand-700 underline" disabled={savingSupplier}
+                        onClick={() => {
+                          setSupplierLineId(line.id);
+                          setSupplier(line.supplierId ? { id: line.supplierId, nameAr: line.supplierName || line.supplierId } : null);
+                          setSupplierError('');
+                        }}>
+                        {line.supplierId ? (isAr ? 'تغيير المورد' : 'Change supplier') : (isAr ? 'ربط مورد' : 'Link supplier')}
+                      </button>
+                    )}
 
                     {/* Sub-details */}
                     <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap">

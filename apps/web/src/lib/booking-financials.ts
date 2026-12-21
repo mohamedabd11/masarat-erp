@@ -21,7 +21,7 @@ type Tx = Parameters<Parameters<typeof DbType.transaction>[0]>[0];
 // Check invoices in a separate statement after waiting, so READ COMMITTED
 // sees any invoice committed by the preceding holder (including drafts).
 export async function lockBookingForLineChange(
-  tx: Tx, bookingId: string, agencyId: string, action: 'add' | 'cancel',
+  tx: Tx, bookingId: string, agencyId: string, action: 'add' | 'cancel' | 'supplier',
 ) {
   const [booking] = await tx.select({
     gross: bookings.totalPriceHalalas, cost: bookings.costPriceHalalas, profit: bookings.profitHalalas,
@@ -38,6 +38,7 @@ export async function lockBookingForLineChange(
     .where(and(eq(invoices.bookingId, bookingId), eq(invoices.agencyId, agencyId),
       ne(invoices.status, 'cancelled'))).limit(1);
   if (live) {
+    if (action === 'supplier') throw new BusinessError('لا يمكن تغيير مورد بند له فاتورة سارية', 422);
     throw new BusinessError(action === 'add'
       ? 'لا يمكن إضافة خدمات بعد إصدار الفاتورة — استخدم إشعاراً مديناً لإضافة رسوم'
       : 'لا يمكن إلغاء سطر حجز له فاتورة سارية — استخدم الاسترداد أو أصدر إشعاراً دائناً أولاً', 422);

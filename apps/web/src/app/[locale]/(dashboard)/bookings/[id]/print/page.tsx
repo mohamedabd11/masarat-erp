@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Printer } from 'lucide-react';
 import { useAuth } from '@masarat/firebase';
 import { Button } from '@/components/ui/Button';
+import { MasaratLogo } from '@/components/ui/MasaratLogo';
 import { BookingStatusBadge } from '@/components/ui/StatusBadge';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { apiFetch } from '@/lib/api-client';
@@ -82,10 +83,13 @@ export default function PrintBookingPage({ params }: { params: { locale: string;
       <Button variant="outline" onClick={() => setRetry(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button>
     </div> : !booking || !totals || !document ? <p role="status">{isAr ? 'جارٍ تحميل سند الحجز…' : 'Loading booking voucher…'}</p> : (
       <article className="space-y-6 rounded-xl border bg-white p-5 text-black sm:p-8 print:rounded-none print:border-0">
-        <header className="space-y-1 border-b border-slate-300 pb-4">
-          <p>{agencyName}</p>
-          <h1 className="text-2xl font-bold">{isAr ? 'سند الحجز' : 'Booking voucher'} <bdi>{booking.bookingNumber}</bdi></h1>
-          <BookingStatusBadge status={booking.status} locale={locale} />
+        <header className="flex items-start justify-between gap-4 border-b border-slate-300 pb-4">
+          <div className="space-y-1">
+            <p>{agencyName}</p>
+            <h1 className="text-2xl font-bold">{isAr ? 'سند الحجز' : 'Booking voucher'} <bdi dir="ltr">{booking.bookingNumber}</bdi></h1>
+            <BookingStatusBadge status={booking.status} locale={locale} />
+          </div>
+          <MasaratLogo size={52} tone="mono" alt={isAr ? 'مسارات' : 'Masarat'} />
         </header>
         <dl className="grid grid-cols-2 gap-4">
           {fields.map(([label, value]) => typeof value === 'string' && value ? (

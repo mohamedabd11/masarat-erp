@@ -1,6 +1,6 @@
 import { ensureAdminApp } from './firebase-admin';
 import { setTenantContext } from './tenant-context';
-import { featureForPath, userHasFeature, parsePermissions, type FeatureKey } from './user-permissions';
+import { agencyModuleAllowsFeature, featureForPath, userHasFeature, parseEnabledModules, parsePermissions, type FeatureKey } from './user-permissions';
 
 export interface AuthClaims {
   uid: string;
@@ -8,6 +8,7 @@ export interface AuthClaims {
   role: string;
   /** Section-level grants. null = role preset for legacy users; admins bypass. */
   permissions: FeatureKey[] | null;
+  enabledModules?: string[] | null;
 }
 
 export class ApiAuthError extends Error {
@@ -77,16 +78,17 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
   // account, the request is rejected with 503 instead of receiving legacy full
   // access. Super-admin remains exempt from tenant account lookups.
   let permissions: FeatureKey[] | null = null;
+  let enabledModules: string[] | null = null;
 
   if (agencyId && !isSuperAdmin) {
-    let ag: { isActive: boolean | null; subscriptionStatus: string | null } | undefined;
+    let ag: { isActive: boolean | null; subscriptionStatus: string | null; enabledModules: string | null } | undefined;
     let userRow: { agencyId: string; permissions: string | null; isActive: boolean | null } | undefined;
     try {
       const { readForAgency } = await import('./db-context');
       const { agencies, users } = await import('./schema');
       const { and, eq } = await import('drizzle-orm');
       const [agRes, userRes] = await readForAgency(agencyId, async tx => {
-        const agencyRows = await tx.select({ isActive: agencies.isActive, subscriptionStatus: agencies.subscriptionStatus })
+        const agencyRows = await tx.select({ isActive: agencies.isActive, subscriptionStatus: agencies.subscriptionStatus, enabledModules: agencies.enabledModules })
           .from(agencies).where(eq(agencies.id, agencyId)).limit(1);
         const userRows = await tx.select({ agencyId: users.agencyId, permissions: users.permissions, isActive: users.isActive })
           .from(users)
@@ -115,6 +117,7 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
       throw new ApiAuthError('تم تعطيل حسابك — يرجى التواصل مع مدير الوكالة', 403);
     }
     permissions = parsePermissions(userRow.permissions);
+    enabledModules = parseEnabledModules(ag.enabledModules);
   }
 
   // Retained for this async chain. Callers must explicitly scope their own work.
@@ -131,6 +134,9 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
     const { feature } = featureForPath(new URL(request.url).pathname);
     if (feature && !userHasFeature(role, permissions, feature)) {
       throw new ApiAuthError('ليس لديك صلاحية للوصول لهذا القسم', 403);
+    }
+    if (feature && !agencyModuleAllowsFeature(enabledModules, feature)) {
+      throw new ApiAuthError('وحدة المحاسبة معطّلة لهذه الوكالة', 403);
     }
   }
 
@@ -155,6 +161,7 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
     agencyId: agencyId ?? '',
     role,
     permissions,
+    enabledModules,
   };
 }
 

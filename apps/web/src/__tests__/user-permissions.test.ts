@@ -9,6 +9,7 @@ import {
   moduleEnabled,
   parseEnabledModules,
   sanitizeEnabledModules,
+  agencyModuleAllowsFeature,
 } from '@/lib/user-permissions';
 
 describe('userHasFeature', () => {
@@ -124,7 +125,15 @@ describe('agency modules', () => {
     expect(s).toContain('flights');
   });
   it('parse drops unknown module ids', () => {
-    expect(parseEnabledModules('["flights","__x__"]')).toEqual(['flights']);
+    expect(parseEnabledModules('["flights","__x__"]')).toEqual(['flights', 'accounting']);
     expect(parseEnabledModules(null)).toBeNull();
+  });
+  it('distinguishes an explicit accounting opt-out from an old module list', () => {
+    const legacy = parseEnabledModules('["flights"]');
+    const disabled = parseEnabledModules('{"enabled":["flights"]}');
+    expect(agencyModuleAllowsFeature(legacy, 'invoices')).toBe(true);
+    expect(agencyModuleAllowsFeature(disabled, 'invoices')).toBe(false);
+    expect(agencyModuleAllowsFeature(disabled, 'reports')).toBe(false);
+    expect(agencyModuleAllowsFeature(disabled, 'bookings')).toBe(true);
   });
 });

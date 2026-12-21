@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useLocale } from 'next-intl';
 import { Search, UserPlus, Clock, X, Check, Phone, ChevronRight, Loader2 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api-client';
@@ -54,17 +54,17 @@ const NATIONALITY_FLAGS: Record<string, string> = {
 
 // ─── Recent customers helpers ─────────────────────────────────────────────────
 
-function getRecent(): CustomerRecord[] {
+function getRecent(agencyId: string): CustomerRecord[] {
   try {
-    const raw = localStorage.getItem(RECENT_KEY);
+    const raw = localStorage.getItem(`${RECENT_KEY}:${agencyId}`);
     return raw ? (JSON.parse(raw) as CustomerRecord[]) : [];
   } catch { return []; }
 }
 
-function saveRecent(c: CustomerRecord) {
+function saveRecent(agencyId: string, c: CustomerRecord) {
   try {
-    const list = [c, ...getRecent().filter(r => r.id !== c.id)].slice(0, MAX_RECENT);
-    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+    const list = [c, ...getRecent(agencyId).filter(r => r.id !== c.id)].slice(0, MAX_RECENT);
+    localStorage.setItem(`${RECENT_KEY}:${agencyId}`, JSON.stringify(list));
   } catch { /* ignore */ }
 }
 
@@ -127,7 +127,7 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
         id: data.id, nameAr: nameAr.trim(), phone: phone.trim(),
         email: email.trim() || undefined, nationality: nat, tier: 'standard',
       };
-      saveRecent(created);
+      saveRecent(agencyId, created);
       onCreated(created);
     } catch (err) {
       setErrors({ submit: err instanceof ApiError && err.code === 'CUSTOMER_DUPLICATE'
@@ -276,17 +276,16 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
   const isAr    = locale === 'ar';
 
   const [query,     setQuery]     = useState('');
-  const [results,   setResults]   = useState<CustomerRecord[]>([]);
-  const [loading,   setLoading]   = useState(false);
+  const [answer, setAnswer] = useState<{ agencyId: string; term: string; rows: CustomerRecord[] | null }>();
   const [open,      setOpen]      = useState(false);
-  const [recent,    setRecent]    = useState<CustomerRecord[]>([]);
+  const [recent, setRecent] = useState<{ agencyId: string; rows: CustomerRecord[] }>();
   const [showModal, setShowModal] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Load recent customers on mount
   useEffect(() => {
-    if (typeof window !== 'undefined') setRecent(getRecent());
-  }, []);
+    setRecent({ agencyId, rows: getRecent(agencyId) });
+  }, [agencyId]);
 
   // Close on outside click
   useEffect(() => {
@@ -297,63 +296,47 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const allCustomersRef = useRef<CustomerRecord[] | null>(null);
-
-  const search = useCallback(async (q: string) => {
-    if (!q.trim() || q.trim().length < 2) { setResults([]); setLoading(false); return; }
-    setLoading(true);
-    try {
-      if (!allCustomersRef.current) {
-        const data = await apiFetch<{ customers: Array<{ id: string; nameAr: string; nameEn?: string | null; phone?: string | null; email?: string | null; vatNumber?: string | null; nationality?: string | null; tier?: string | null }> }>('/api/customers');
-        allCustomersRef.current = data.customers.map(c => ({
-          id:          c.id,
-          nameAr:      c.nameAr,
-          nameEn:      c.nameEn ?? undefined,
-          phone:       c.phone ?? '',
-          vatNumber:   c.vatNumber ?? undefined,
-          email:       c.email ?? undefined,
-          nationality: c.nationality ?? undefined,
-          tier:        (c.tier as CustomerRecord['tier']) ?? 'standard',
-        }));
-      }
-      const lower = q.toLowerCase();
-      const filtered = allCustomersRef.current
-        .filter(c =>
-          c.nameAr.toLowerCase().includes(lower) ||
-          (c.nameEn ?? '').toLowerCase().includes(lower) ||
-          (c.phone ?? '').includes(lower)
-        )
-        .slice(0, 8);
-      setResults(filtered);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  const term = query.trim();
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    const t = setTimeout(() => void search(query), 250);
-    return () => clearTimeout(t);
-  }, [query, search]);
+    if (term.length < 2) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q: term, limit: '8' });
+        const { customers } = await apiFetch<{ customers: CustomerRecord[] }>(`/api/customers?${params}`, { signal: controller.signal });
+        if (!controller.signal.aborted) setAnswer({ agencyId, term, rows: customers.map(c => ({ ...c, phone: c.phone ?? '' })) });
+      } catch {
+        if (!controller.signal.aborted) setAnswer({ agencyId, term, rows: null });
+      }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [agencyId, term, retry]);
 
   function handleSelect(c: CustomerRecord) {
-    saveRecent(c);
-    setRecent(getRecent());
+    saveRecent(agencyId, c);
+    setRecent({ agencyId, rows: getRecent(agencyId) });
     onSelect(c);
     setQuery('');
     setOpen(false);
   }
 
   function handleCreated(c: CustomerRecord) {
-    setRecent(getRecent());
+    setRecent({ agencyId, rows: getRecent(agencyId) });
     onSelect(c);
     setShowModal(false);
     setOpen(false);
   }
 
-  const showRecent  = !query && recent.length > 0;
-  const showResults = !!query && query.trim().length >= 2;
-  const noResults   = showResults && !loading && results.length === 0;
-  const dropdownVisible = open && (showRecent || showResults || noResults);
+  const recentRows = recent?.agencyId === agencyId ? recent.rows : [];
+  const showRecent = !term && recentRows.length > 0;
+  const showResults = term.length >= 2;
+  const currentAnswer = answer?.agencyId === agencyId && answer.term === term ? answer : undefined;
+  const loading = showResults && !currentAnswer;
+  const results = currentAnswer?.rows ?? [];
+  const failed = showResults && currentAnswer?.rows === null;
+  const noResults = showResults && !!currentAnswer?.rows && results.length === 0;
+  const dropdownVisible = open && (showRecent || showResults);
 
   return (
     <>
@@ -365,7 +348,11 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
             type="text"
             value={query}
             onFocus={() => setOpen(true)}
-            onChange={e => { setQuery(e.target.value); setOpen(true); }}
+            onChange={e => {
+              if (e.target.value.trim() !== term) setAnswer(undefined);
+              setQuery(e.target.value);
+              setOpen(true);
+            }}
             placeholder={placeholder ?? (isAr ? 'ابحث بالاسم أو رقم الجوال...' : 'Search by name or phone...')}
             className="w-full rounded-xl border border-slate-200 bg-white ps-9 pe-10 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent transition-colors"
           />
@@ -374,7 +361,7 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
             {query && !loading && (
               <button
                 type="button"
-                onClick={() => { setQuery(''); setResults([]); }}
+                onClick={() => { setQuery(''); setAnswer(undefined); }}
                 className="text-slate-400 hover:text-slate-600 transition-colors"
               >
                 <X size={13} />
@@ -396,7 +383,7 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
                     {isAr ? 'آخر العملاء' : 'Recent'}
                   </span>
                 </div>
-                {recent.map(c => (
+                {recentRows.map(c => (
                   <CustomerRow key={c.id} c={c} isAr={isAr} onSelect={() => handleSelect(c)} />
                 ))}
                 <div className="mx-3 my-1.5 border-t border-slate-100" />
@@ -404,6 +391,13 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
             )}
 
             {/* Search results */}
+            {loading && <p role="status" className="px-4 py-3 text-sm text-slate-600">{isAr ? 'جارٍ البحث عن العملاء…' : 'Searching customers…'}</p>}
+            {failed && <div className="flex items-center justify-between gap-2 px-4 py-3 text-sm">
+              <p role="alert">{isAr ? 'تعذّر البحث عن العملاء' : 'Unable to search customers'}</p>
+              <button type="button" className="text-brand-700 underline" onClick={() => { setAnswer(undefined); setRetry(value => value + 1); }}>
+                {isAr ? 'إعادة المحاولة' : 'Retry'}
+              </button>
+            </div>}
             {showResults && results.length > 0 && (
               <>
                 <div className="flex items-center gap-2 px-4 pt-3 pb-1.5">

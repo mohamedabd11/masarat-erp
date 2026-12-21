@@ -153,7 +153,8 @@ export async function PATCH(request: Request) {
     // Business-line modules — validated against the known catalog (core modules
     // are always kept). Stored as a JSON string.
     if (body.enabledModules !== undefined) {
-      patch['enabledModules'] = JSON.stringify(sanitizeEnabledModules(body.enabledModules));
+      if (!Array.isArray(body.enabledModules)) return NextResponse.json({ error: 'قائمة الوحدات غير صالحة' }, { status: 422 });
+      patch['enabledModules'] = JSON.stringify({ enabled: sanitizeEnabledModules(body.enabledModules) });
     }
 
     // Encrypt the SMTP password at rest (AES-256-GCM). Empty string clears it.

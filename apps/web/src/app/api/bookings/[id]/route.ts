@@ -43,13 +43,20 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
     // Reconstruct pricing object from stored details + numeric columns
     const det = (booking.details ?? {}) as Record<string, unknown>;
+    const costSuppliers = await db.selectDistinct({ id: bookingLines.supplierId, name: bookingLines.supplierName })
+      .from(bookingLines).where(and(eq(bookingLines.agencyId, agencyId), eq(bookingLines.bookingId, booking.id),
+        eq(bookingLines.status, 'active'), eq(bookingLines.isLegacy, false), sql`${bookingLines.totalCostHalalas} > 0`));
+    const supplierId = costSuppliers[0]?.id ?? null;
+    const singleSupplier = supplierId && costSuppliers.every(supplier => supplier.id === supplierId)
+      ? costSuppliers[0] : null;
     const enriched = {
       ...booking,
       customerName: {
         ar: booking.customerNameAr ?? '',
         en: booking.customerNameEn ?? booking.customerNameAr ?? '',
       },
-      supplierName: String(det['supplierName'] ?? '') || null,
+      supplierId: singleSupplier?.id ?? null,
+      supplierName: singleSupplier?.name ?? (String(det['supplierName'] ?? '') || null),
       supplierRef:  String(det['supplierRef']  ?? '') || null,
       hasInvoice: !!liveInvoice,
       paidHalalas: canViewInvoices ? booking.paidHalalas : undefined,
