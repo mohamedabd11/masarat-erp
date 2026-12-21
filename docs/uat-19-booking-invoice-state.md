@@ -22,4 +22,19 @@
 
 ## النشر
 
-المستودع والفرع والمشروع هي نفسها: `mohamedabd11/masarat-erp`، و`codex/uat12-zatca-visibility`، و`masarat-projects/masarat-erp-preview-1339`. تضاف بيانات المعاينة بعد نجاح البناء والتحقق.
+المستودع والفرع والمشروع هي نفسها: `mohamedabd11/masarat-erp`، و`codex/uat12-zatca-visibility`، و`masarat-projects/masarat-erp-preview-1339`.
+
+| البند | القيمة |
+| --- | --- |
+| مصدر النشر | `62d376017afb7a68c605fd51abdef49b739ac504` |
+| معرّف البناء | `uat19-erp-62d37601` |
+| معرّف النشر | `dpl_HYZxnR1i7n6e2jgHi5kfrGDPYk7D` |
+| الهدف والحالة | Preview — READY |
+| Project ID | `prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW` |
+| Team ID | `team_c4TrdGnWLAqAGuT9scWsdfUQ` |
+
+[افتح الحجوزات في المعاينة المعتادة](https://masarat-erp-preview-1339.vercel.app/ar/bookings) أو [النشر المحدد](https://masarat-erp-preview-1339-dbl31ukms-masarat-projects.vercel.app). نُشر باستخدام Vercel CLI، ثم رُبط العنوان المعتاد بهذا النشر. لا يحدث نشر تلقائي من رفع الفرع إلى GitHub.
+
+نجح بناء Vercel وفحص الأنواع وLint المضمنان فيه. تطابقت ملفات المصدر الـ882 مع الحزمة، وتحقق معرّف البناء في JavaScript المقدمة، واتصال قاعدة البيانات دون جداول مطلوبة ناقصة، واشتراط مصادقة التطبيق لمسار إتاحة المطورين. بقي متغير إتاحة المطورين في بيئة التشغيل. تعديلات الحزمة عن commit المصدر هي معرّف البناء في أمر البناء والتثبيت بـ`--frozen-lockfile`، مع استبعاد ملفات البيئة والربط المحلي.
+
+يبقى قبول BUG-46 من واجهة المختبر بعد هذا النشر؛ الفحوص المحلية لا تعني إغلاقه تلقائياً. لا تتطلب إعادة هذه الحالة إرسال مستندات جديدة إلى ZATCA.
