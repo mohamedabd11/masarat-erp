@@ -33,4 +33,17 @@
 
 ## النشر
 
-المشروع المقصود هو `masarat-projects/masarat-erp-preview-1339` لبيئة Preview، على الفرع نفسه وPR #26. تضاف بيانات المصدر والبناء والنشر بعد نجاح معاينة Vercel والتحقق منها.
+المشروع هو `masarat-projects/masarat-erp-preview-1339` لبيئة Preview، على الفرع نفسه وPR #26.
+
+| البند | القيمة |
+| --- | --- |
+| مصدر النشر | `66cb502f69f506399c62924a2ff83f99df75733a` |
+| معرّف البناء | `uat21-erp-66cb502f` |
+| معرّف النشر | `dpl_9Fz32QXMNnDt1A6yU7YgKyyYz48f` |
+| الهدف والحالة | Preview — READY |
+| Project ID | `prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW` |
+| Team ID | `team_c4TrdGnWLAqAGuT9scWsdfUQ` |
+
+[المعاينة المعتادة — الحجوزات](https://masarat-erp-preview-1339.vercel.app/ar/bookings) — [الإعدادات](https://masarat-erp-preview-1339.vercel.app/ar/settings) — [النشر المحدد](https://masarat-erp-preview-1339-6lzao60gp-masarat-projects.vercel.app).
+
+نُشر باستخدام Vercel CLI، ثم رُبط العنوان المعتاد بالنشر نفسه بعد نجاح البناء. تطابقت ملفات المصدر الـ885 مع الحزمة المعدّة، وتأكد معرّف البناء في JavaScript المقدمة واتصال قاعدة البيانات دون جداول مطلوبة ناقصة، واشتراط مصادقة التطبيق لمسار إتاحة المطورين. بقي إعداد إتاحة المطورين في بيئة التشغيل. اختلافا حزمة النشر عن commit المصدر هما معرّف البناء في أمر البناء والتثبيت بـ`--frozen-lockfile`؛ استُبعدت ملفات البيئة والربط المحلي. لا يحدث نشر تلقائي من رفع الفرع إلى GitHub.
