@@ -55,8 +55,8 @@ const SubscriptionContext = createContext<SubscriptionContextValue>({
   trialAvailable: false,
   ledgerAvailable: false,
   hasSectionPermission: () => false,
-  canAccess:     () => true,
-  moduleEnabled: () => true,
+  canAccess:     () => false,
+  moduleEnabled: () => false,
 });
 
 export function useSubscription() {
@@ -101,6 +101,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const load = useCallback(async (subject: string, signal: AbortSignal) => {
     setReportIdentity(null);
     setIsLoading(true);
+    setUserRole('');
+    setUserPerms([]);
     try {
       const { apiFetch } = await import('@/lib/api-client');
 
@@ -121,9 +123,6 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       ]);
 
       if (signal.aborted) return;
-      if (settingsData.status === 'fulfilled' && settingsData.value.user && featuresData.status === 'fulfilled') {
-        setReportIdentity(subject);
-      }
       if (settingsData.status === 'fulfilled') {
         const { agency } = settingsData.value;
         setAgencyName(agency.nameAr ?? agency.nameEn ?? '');
@@ -153,7 +152,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         setUserRole(me?.role ?? '');
         setUserPerms(parsePermissions(me?.permissions ?? null));
       } else {
-        // On error default to trial (fail open — avoids locking out on network issues)
+        // Keep the subscription fallback separate from access: without a
+        // matching identity context, all private sections remain unavailable.
         setStatus('trial');
       }
 
@@ -165,6 +165,14 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         );
         setRevokedSet(revoked);
       }
+      if (settingsData.status === 'fulfilled' && settingsData.value.agency &&
+          typeof settingsData.value.user?.role === 'string' && featuresData.status === 'fulfilled' &&
+          Array.isArray(featuresData.value.overrides)) {
+        setReportIdentity(subject);
+      }
+    } catch {
+      // A malformed response must not validate a previous permission snapshot.
+      setReportIdentity(null);
     } finally {
       if (!signal.aborted) setIsLoading(false);
     }
@@ -202,14 +210,17 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     !revokedSet.has('reports') && !revokedSet.has('financial_reports');
 
   function hasSectionPermission(feature: FeatureKey): boolean {
+    if (!user || authLoading || isLoading || (!isSuperAdmin && reportIdentity !== identity)) return false;
     return isSuperAdmin || userHasFeature(userRole, userPerms, feature);
   }
 
   function canAccess(feature: FeatureKey): boolean {
+    // Never apply a previous account's role/modules while this identity loads.
+    if (!user || authLoading || isLoading || (!isSuperAdmin && reportIdentity !== identity)) return false;
     if (feature === 'reports') {
       return financialReportsAvailable && !denied.has('standard') && (isSuperAdmin || userHasFeature(reportRole, userPerms, feature));
     }
-    if (isLoading || isSuperAdmin) return true;
+    if (isSuperAdmin) return true;
     if (isExpired) return false;
     if (!agencyModuleAllowsFeature(enabledModules, feature)) return false;
     // Admin-disabled feature for this agency
@@ -220,7 +231,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   }
 
   function moduleEnabled(moduleId: string): boolean {
-    if (isLoading || isSuperAdmin) return true;
+    if (!user || authLoading || isLoading || (!isSuperAdmin && reportIdentity !== identity)) return false;
+    if (isSuperAdmin) return true;
     return moduleEnabledFn(enabledModules, moduleId);
   }
 

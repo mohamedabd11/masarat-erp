@@ -32,21 +32,21 @@ export function StatsCard({
 }: StatsCardProps) {
   return (
     <div className={cn(
-      'bg-surface-card rounded-xl border border-surface-border shadow-card p-3.5 sm:p-5',
+      'min-w-0 bg-surface-card rounded-xl border border-surface-border shadow-card p-3.5 sm:p-5',
       'border-s-4', accentColor,
       'transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card-hover kpi-glow',
       className
     )}>
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-[11px] font-bold uppercase text-content-muted mb-1.5 sm:mb-2 truncate">
+          <p className="text-xs font-bold text-content-muted mb-1.5 sm:mb-2 [overflow-wrap:anywhere]">
             {title}
           </p>
           <p className="text-lg sm:text-2xl md:text-[28px] leading-tight font-extrabold text-content-primary tabular-nums mb-1.5 sm:mb-2 break-words">
             {value}
           </p>
           {subtitle && (
-            <p className="text-xs text-content-secondary truncate">{subtitle}</p>
+            <p className="text-xs text-content-secondary [overflow-wrap:anywhere]">{subtitle}</p>
           )}
           {description && <p className="mt-1 text-xs text-content-secondary">{description}</p>}
           {trend && (

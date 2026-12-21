@@ -17,7 +17,7 @@ import {
   Moon, Shield, Stamp, FileText, Receipt, BarChart3, Truck, UserCog,
   Settings, HelpCircle, ChevronDown, Calculator,
   Anchor, Car, Train, Camera, Mountain, Plus, Layers, Landmark, Send, Wallet,
-  TrendingDown, TrendingUp, FileSearch, Ticket, ClipboardCheck, UsersRound,
+  TrendingDown, TrendingUp, FileSearch, Ticket, ClipboardCheck, UsersRound, LogOut,
 } from 'lucide-react';
 
 // ─── Icon map for custom service types ────────────────────────────────────────
@@ -135,14 +135,17 @@ export function Sidebar({ collapsed = false, onClose }: SidebarProps) {
   const locale = useLocale();
   const pathname = usePathname();
   const isAr = locale === 'ar';
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const agencyId = user?.agencyId ?? null;
   const { canAccess, isLoading, moduleEnabled } = useSubscription();
-  const [customTypes, setCustomTypes] = useState<CustomServiceType[]>([]);
+  const canBook = !isLoading && canAccess('bookings');
+  const [customTypeState, setCustomTypeState] = useState<{ agencyId: string; types: CustomServiceType[] } | null>(null);
+  const customTypes = canBook && customTypeState?.agencyId === agencyId ? customTypeState.types : [];
   const [expandedGroups, setExpandedGroups] = usePersistedState('masarat:sidebar:groups', DEFAULT_EXPANDED_GROUPS);
 
   useEffect(() => {
-    if (!agencyId) return;
+    if (!agencyId || !canBook) return;
+    const sourceAgencyId = agencyId;
 
     let cancelled = false;
     let request = 0;
@@ -151,13 +154,13 @@ export function Sidebar({ collapsed = false, onClose }: SidebarProps) {
       try {
         const { apiFetch } = await import('@/lib/api-client');
         const data = await apiFetch<{ serviceTypes: CustomServiceType[] }>('/api/service-types', { cache: 'no-store' });
-        if (!cancelled && current === request) setCustomTypes(data.serviceTypes.filter(service => service.isActive !== false));
+        if (!cancelled && current === request) setCustomTypeState({ agencyId: sourceAgencyId, types: data.serviceTypes.filter(service => service.isActive !== false) });
       } catch { /* silently ignore */ }
     }
     void load();
     const unsubscribe = onDataChange('service-types', () => void load());
     return () => { cancelled = true; unsubscribe(); };
-  }, [agencyId]);
+  }, [agencyId, canBook]);
 
   function isActive(href: string): boolean {
     const fullHref = `/${locale}${href}`;
@@ -223,12 +226,12 @@ export function Sidebar({ collapsed = false, onClose }: SidebarProps) {
     );
   }
 
-  const groups = NAV_GROUPS;
+  const groups = NAV_GROUPS.filter(group => group.items.some(itemVisible) || (group.key === 'services' && customTypes.length > 0));
 
   return (
     <aside
       className={cn(
-        'flex flex-col h-full border-e border-surface-border',
+        'flex flex-col h-full max-h-[100dvh] min-h-0 border-e border-surface-border',
         'transition-all duration-300 ease-in-out backdrop-blur-xl',
         collapsed ? 'w-16' : 'w-64',
       )}
@@ -362,6 +365,13 @@ export function Sidebar({ collapsed = false, onClose }: SidebarProps) {
           )}
         </div>
       </nav>
+      <div className="shrink-0 border-t border-surface-border p-3" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+        <button type="button" onClick={async () => { await signOut(); onClose?.(); }}
+          title={isAr ? 'تسجيل الخروج' : 'Sign out'}
+          className={cn('flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-sm text-red-700 hover:bg-red-50', collapsed && 'justify-center')}>
+          <LogOut size={18} />{!collapsed && <span>{isAr ? 'تسجيل الخروج' : 'Sign out'}</span>}
+        </button>
+      </div>
     </aside>
   );
 }

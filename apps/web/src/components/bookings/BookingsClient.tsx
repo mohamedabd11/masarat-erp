@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { BookingType } from '@/lib/schema';
 import { invoiceSettlementStatus } from '@/lib/invoice-presentation';
+import { SectionAccess } from '@/components/ui/SectionAccess';
 
 // ─── Invoice status badge ─────────────────────────────────────────────────────
 
@@ -91,7 +92,11 @@ const STATUS_TABS: { id: StatusFilter; ar: string; en: string }[] = [
   { id: 'cancelled', ar: 'ملغي',    en: 'Cancelled' },
 ];
 
-export function BookingsClient({ locale, bookingType, customTypeId, initialQuery = '' }: BookingsClientProps) {
+export function BookingsClient(props: BookingsClientProps) {
+  return <SectionAccess feature="bookings"><BookingsContent {...props} /></SectionAccess>;
+}
+
+function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' }: BookingsClientProps) {
   const { bookings, loading, error, hasMore, loadNextPage, loadingMore } =
     useFirestoreBookings({ pageSize: 50, type: bookingType, customTypeId });
 
@@ -126,7 +131,7 @@ export function BookingsClient({ locale, bookingType, customTypeId, initialQuery
   if (error)   return <div className="py-8 text-center text-sm text-red-600">{isAr ? 'خطأ في تحميل البيانات' : 'Error loading data'}: {error}</div>;
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
 
       {/* ── KPI strip ─────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
@@ -138,14 +143,14 @@ export function BookingsClient({ locale, bookingType, customTypeId, initialQuery
           { icon: BookOpen,     bg: 'bg-slate-50',   color: 'text-slate-600',   accent: 'border-slate-400',   label: isAr ? 'مكتملة' : 'Completed',                 value: formatCount(completed, fmtLocale) },
         ].map(k => (
           <div key={k.label} className={cn(
-            'bg-white rounded-xl border border-slate-200 shadow-sm p-4 border-s-4', k.accent,
+            'min-w-0 bg-white rounded-xl border border-slate-200 shadow-sm p-3 sm:p-4 border-s-4', k.accent,
           )}>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1">{k.label}</p>
-                <p className="text-xl font-extrabold text-slate-900 tabular-nums">{k.value}</p>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <p className="text-xs font-bold text-slate-500 mb-1">{k.label}</p>
+                <p className="text-lg font-extrabold text-slate-900 tabular-nums">{k.value}</p>
               </div>
-              <div className={cn('p-2.5 rounded-xl', k.bg)}>
+              <div className={cn('self-start sm:self-auto p-2.5 rounded-xl', k.bg)}>
                 <k.icon size={18} className={k.color} strokeWidth={2} />
               </div>
             </div>
@@ -180,7 +185,7 @@ export function BookingsClient({ locale, bookingType, customTypeId, initialQuery
       </div>
 
       {/* ── Status filter tabs ────────────────────────────────────────────── */}
-      <div className="flex gap-1 overflow-x-auto pb-px">
+      <div className="flex flex-wrap gap-2" aria-label={isAr ? 'تصفية حالة الحجز' : 'Booking status filters'}>
         {STATUS_TABS.map(tab => {
           const count = tab.id === 'all' ? bookings.length : bookings.filter(b => b.status === tab.id).length;
           return (
@@ -217,7 +222,7 @@ export function BookingsClient({ locale, bookingType, customTypeId, initialQuery
         <Card padding="none">
 
           {/* ── Mobile cards (< sm) ───────────────────────────────────────── */}
-          <div className="sm:hidden divide-y divide-surface-border">
+          <div className="lg:hidden divide-y divide-surface-border">
             {filtered.map(b => {
               const name      = isAr ? (b.customerNameAr ?? b.customerNameEn ?? '') : (b.customerNameEn ?? b.customerNameAr ?? '');
               const typeMeta  = (b.customTypeName ? { ar: b.customTypeName, en: b.customTypeName, bg: 'bg-slate-100', text: 'text-slate-600' } : TYPE_META[b.serviceType]) ?? { ar: b.serviceType, en: b.serviceType, bg: 'bg-slate-100', text: 'text-slate-600' };
@@ -251,13 +256,13 @@ export function BookingsClient({ locale, bookingType, customTypeId, initialQuery
                     <BookingStatusBadge status={b.status} locale={locale} />
                   </div>
                   {/* Row 2: customer name */}
-                  <p className="text-sm font-semibold text-slate-900 truncate">{name}</p>
+                  <p className="text-sm font-semibold text-slate-900 break-words">{name}</p>
                   {/* Row 3: date + payment bar + total */}
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs text-slate-400">
                       {createdAt ? formatDate(createdAt, fmtLocale) : '—'}
                     </span>
-                    <div className="flex items-center gap-2 flex-1 justify-end">
+                    <div className="min-w-0 flex flex-wrap items-center gap-2 flex-1 justify-end">
                       {total > 0 && (
                         <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                           <div
@@ -277,7 +282,7 @@ export function BookingsClient({ locale, bookingType, customTypeId, initialQuery
           </div>
 
           {/* ── Desktop table (sm+) ───────────────────────────────────────── */}
-          <div className="hidden sm:block overflow-x-auto">
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-surface-border bg-slate-50/60">

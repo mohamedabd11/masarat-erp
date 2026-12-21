@@ -75,14 +75,14 @@ export function EditUserModal({ isAr, user, effectiveRole, isSelf, onClose, onSa
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-label={isAr ? 'تعديل صلاحيات المستخدم' : 'Edit User Permissions'} className="bg-white rounded-2xl shadow-2xl min-w-0 w-full max-w-lg max-h-[90dvh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-4 border-b border-slate-100">
+          <div className="min-w-0 flex items-center gap-3">
             <div className="p-2 bg-brand-50 rounded-xl">
               <UserCog size={18} className="text-brand-600" />
             </div>
-            <div>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <h3 className="font-bold text-slate-900 text-base">
                 {isAr ? 'تعديل صلاحيات المستخدم' : 'Edit User Permissions'}
               </h3>
@@ -95,7 +95,7 @@ export function EditUserModal({ isAr, user, effectiveRole, isSelf, onClose, onSa
         </div>
 
         {/* Body */}
-        <div className="p-6 space-y-5">
+        <div className="p-4 sm:p-6 min-w-0 space-y-5">
           {/* Role */}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-2">
@@ -115,7 +115,7 @@ export function EditUserModal({ isAr, user, effectiveRole, isSelf, onClose, onSa
                     aria-pressed={role === r.value}
                     onClick={() => onRoleChange(r.value)}
                     className={cn(
-                      'p-2.5 rounded-xl border-2 text-sm font-semibold transition-colors',
+                      'min-w-0 whitespace-normal break-words p-2.5 rounded-xl border-2 text-sm font-semibold transition-colors',
                       role === r.value ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300',
                       disabled && 'opacity-40 cursor-not-allowed',
                     )}

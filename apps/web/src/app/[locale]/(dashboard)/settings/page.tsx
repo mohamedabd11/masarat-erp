@@ -888,9 +888,10 @@ function AgencySettings() {
     }
   }
 
+  const visibleTabs = ALL_TABS.filter(t => !t.vatOnly || isVatRegistered || developerZatcaAvailable || (t.key === 'zatca' && isAdmin));
   return (
     <>
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* ── Page header ────────────────────────────────────────────────────── */}
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
@@ -901,18 +902,25 @@ function AgencySettings() {
         </p>
       </div>
 
-      {agencyLoadError && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 p-3 text-sm text-red-700">
+      {agencyLoadError && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 p-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-red-700">
         {isAr ? 'تعذّر تحميل بيانات الوكالة' : 'Unable to load agency information'}
         <Button variant="outline" size="sm" onClick={() => setAgencyReload(value => value + 1)}>
           {isAr ? 'إعادة المحاولة' : 'Retry'}
         </Button>
       </div>}
-      <div className="flex flex-col lg:flex-row gap-6">
+      <div className="min-w-0 flex flex-col lg:flex-row gap-4 lg:gap-6">
+        <label className="block min-w-0 lg:hidden text-sm font-medium">
+          {isAr ? 'قسم الإعدادات' : 'Settings section'}
+          <select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={activeTab}
+            onChange={event => setActiveTab(event.target.value as typeof activeTab)}>
+            {visibleTabs.map(tab => <option key={tab.key} value={tab.key}>{isAr ? tab.ar : tab.en}</option>)}
+          </select>
+        </label>
         {/* ── Sidebar navigation ─────────────────────────────────────────── */}
-        <nav className="lg:w-52 flex-shrink-0">
+        <nav className="hidden lg:block lg:w-52 flex-shrink-0">
           <Card padding="sm">
             <ul className="space-y-0.5">
-              {ALL_TABS.filter(t => !t.vatOnly || isVatRegistered || developerZatcaAvailable || (t.key === 'zatca' && isAdmin)).map(tab => (
+              {visibleTabs.map(tab => (
                 <li key={tab.key}>
                   <button
                     onClick={() => setActiveTab(tab.key)}
@@ -1422,13 +1430,13 @@ function AgencySettings() {
                     const isCurrentUser = user?.uid === u.id;
                     const invitationStatus = invitationStatuses[u.id];
                     return (
-                      <div key={u.id} className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0">
-                        <div className="flex items-center gap-3">
+                      <div key={u.id} className="min-w-0 flex flex-col items-stretch gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between first:pt-0 last:pb-0">
+                        <div className="min-w-0 flex items-center gap-3">
                           <div className="w-9 h-9 rounded-full bg-brand-100 flex items-center justify-center text-sm font-bold text-brand-700 flex-shrink-0">
                             {initials}
                           </div>
-                          <div>
-                            <p className="text-sm font-medium text-slate-900 flex items-center gap-1.5">
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
+                            <p className="text-sm font-medium text-slate-900 flex flex-wrap items-center gap-1.5">
                               {displayName || u.email}
                               {isCurrentUser && (
                                 <span className="text-[10px] text-brand-600 font-bold bg-brand-50 px-1.5 py-0.5 rounded-full">
@@ -1446,7 +1454,7 @@ function AgencySettings() {
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           {(identityRoles[u.id] || u.role) && (
                             <span className="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-medium">
                               {({
@@ -1899,7 +1907,7 @@ function AgencySettings() {
           {activeTab === 'zatca' && (
             <div className="space-y-5">
               <DeveloperDocuments key={agencyId} locale={locale} />
-              {zatcaStatusError && <div role="alert" className="rounded-lg border border-red-200 p-3 text-sm text-red-700">
+              {zatcaStatusError && <div role="alert" className="rounded-lg border border-red-200 p-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-red-700">
                 <p>{isAr ? 'تعذر تحميل حالة المحاكاة والإنتاج: ' : 'Unable to load simulation/production status: '}{zatcaStatusError}</p>
                 <Button type="button" variant="outline" onClick={() => void loadZatcaStatus()} disabled={loadingZatca}>{isAr ? 'إعادة تحميل حالة الفوترة' : 'Reload e-invoicing status'}</Button>
               </div>}
@@ -1994,7 +2002,7 @@ function AgencySettings() {
                           </p>
                           {isAdmin && <Button type="button" size="sm" variant="outline" className="mt-2" loading={zatcaSubmitting}
                             onClick={() => void handleZatcaOnboard(true)}>{isAr ? 'إكمال تأهيل البيئة' : 'Complete environment onboarding'}</Button>}
-                          {zatcaError && <p role="alert" className="mt-2 text-sm text-red-700">{zatcaError}</p>}
+                          {zatcaError && <p role="alert" className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-red-700">{zatcaError}</p>}
                         </div>
                       </div>
                     )}
@@ -2165,7 +2173,7 @@ function AgencySettings() {
                     {zatcaError && (
                       <div className="flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200">
                         <XCircle size={16} className="text-red-600 flex-shrink-0 mt-0.5" />
-                        <p className="text-sm text-red-800">{zatcaError}</p>
+                        <p className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-red-800">{zatcaError}</p>
                       </div>
                     )}
 
@@ -2526,7 +2534,7 @@ function AgencySettings() {
                               )}
                             </div>
                             {p.testStatus === 'failed' && p.testError && (
-                              <p className="text-[10px] text-red-500 mt-1 max-w-xs truncate" title={p.testError}>{p.testError}</p>
+                              <p className="text-[10px] text-red-700 mt-1 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]" title={p.testError}>{p.testError}</p>
                             )}
                           </div>
                         </div>
@@ -2662,7 +2670,7 @@ function AgencySettings() {
                                   )}
                                 </div>
                                 {p.testStatus === 'failed' && p.testError && (
-                                  <p className="text-[10px] text-red-500 mt-0.5 max-w-xs truncate" title={p.testError}>{p.testError}</p>
+                                  <p className="text-[10px] text-red-700 mt-0.5 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]" title={p.testError}>{p.testError}</p>
                                 )}
                               </div>
                             </div>

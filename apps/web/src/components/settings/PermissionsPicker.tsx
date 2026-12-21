@@ -71,14 +71,14 @@ export function PermissionsPicker({ isAr, selected, onChange, disabled }: Permis
                     type="button"
                     onClick={() => toggle(feature)}
                     className={cn(
-                      'flex items-center gap-2 px-3 py-2 text-start transition-colors bg-white hover:bg-brand-50/50',
+                      'min-w-0 flex items-center gap-2 px-3 py-2 text-start transition-colors bg-white hover:bg-brand-50/50',
                       checked && 'bg-brand-50/60',
                     )}
                   >
                     {checked
                       ? <CheckSquare size={16} className="text-brand-600 flex-shrink-0" />
                       : <Square size={16} className="text-slate-300 flex-shrink-0" />}
-                    <span className={cn('text-sm', checked ? 'text-slate-800 font-medium' : 'text-slate-500')}>
+                    <span className={cn('min-w-0 whitespace-normal [overflow-wrap:anywhere] text-sm', checked ? 'text-slate-800 font-medium' : 'text-slate-500')}>
                       {isAr ? FEATURE_LABEL[feature].ar : FEATURE_LABEL[feature].en}
                     </span>
                   </button>

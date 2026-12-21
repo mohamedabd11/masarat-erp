@@ -70,6 +70,7 @@ export function BottomNav({ onMore }: BottomNavProps) {
 
   return (
     <nav
+      aria-label={isAr ? 'التنقل الرئيسي' : 'Main navigation'}
       className={cn(
         'lg:hidden print:hidden',
         'fixed bottom-0 inset-x-0 z-30',
@@ -77,23 +78,24 @@ export function BottomNav({ onMore }: BottomNavProps) {
         'pb-safe-bottom',
       )}
     >
-      <div className="flex items-stretch h-16 px-1">
+      <div className="grid grid-flow-col auto-cols-fr items-stretch min-h-16 px-1">
         {LEFT_TABS.filter(tab => canAccess(tab.key)).map(tab => <TabLink key={tab.key} tab={tab} />)}
 
         {/* Central elevated primary action — New Service */}
-        {canAccess('bookings') && <div className="flex-1 flex items-start justify-center">
+        {canAccess('bookings') && <div className="min-w-0 flex flex-col items-center justify-center gap-0.5 py-1">
           <Link
             href={`/${locale}/bookings/new`}
             aria-label={isAr ? 'خدمة جديدة' : 'New service'}
             className={cn(
-              'flex flex-col items-center justify-center -mt-5',
-              'w-14 h-14 rounded-2xl bg-brand-600 text-white',
-              'shadow-card-hover ring-4 ring-surface-card',
+              'flex items-center justify-center',
+              'w-11 h-11 rounded-xl bg-brand-600 text-white',
+              'shadow-card-hover',
               'hover:bg-brand-700 active:scale-95 transition-all',
             )}
           >
             <Plus size={26} strokeWidth={2.6} />
           </Link>
+          <span className="text-[11px] font-semibold leading-none text-brand-700">{isAr ? 'جديد' : 'New'}</span>
         </div>}
 
         {RIGHT_TABS.filter(tab => canAccess(tab.key)).map(tab => <TabLink key={tab.key} tab={tab} />)}

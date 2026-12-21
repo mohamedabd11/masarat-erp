@@ -147,7 +147,7 @@ export function DeveloperDocuments({ locale }: { locale: string }) {
     available: '',
   })[access.reason] : '';
   const status = profile?.status;
-  return <section aria-label={isAr ? 'بيئة مطوري ZATCA' : 'ZATCA developer sandbox'} data-testid="zatca-developer-panel"><Card className="space-y-4">
+  return <section className="min-w-0 [overflow-wrap:anywhere]" aria-label={isAr ? 'بيئة مطوري ZATCA' : 'ZATCA developer sandbox'} data-testid="zatca-developer-panel"><Card className="space-y-4">
     <div className="flex flex-wrap justify-between gap-3">
       <h2 className="font-semibold">{isAr ? 'مطورين ZATCA — بيانات وهمية' : 'ZATCA Developer Sandbox — synthetic data'}</h2>
       <Button variant="outline" type="button" disabled={loading || busy} onClick={() => { setError(''); void load(); }}>
