@@ -8,6 +8,7 @@ import { encrypt } from '@/lib/crypto';
 import { sanitizeEnabledModules, userHasFeature, type FeatureKey } from '@/lib/user-permissions';
 import { validateVatSettings, vatSettingsIssueMessage } from '@/lib/vat-settings';
 import { logAudit } from '@/lib/audit';
+import { validAgencyLogo } from '@/lib/agency-logo';
 import { developerZatcaEnabled, readZatcaProfile } from '@/lib/zatca-profile';
 
 export async function GET(request: Request) {
@@ -17,7 +18,7 @@ export async function GET(request: Request) {
     const requiredFeatures: Record<string, FeatureKey[]> = {
       vat: ['bookings', 'invoices'],
       quote: ['quotes'],
-      document: ['invoices', 'payments', 'supplier_payments', 'receipt_vouchers'],
+      document: ['bookings', 'invoices', 'payments', 'supplier_payments', 'receipt_vouchers'],
     };
     if (!view) assertRole(role, [...ROLES_MANAGER_UP]);
     else if (view !== 'context' &&
@@ -128,13 +129,8 @@ export async function PATCH(request: Request) {
     if (body.smtpEncryption !== undefined && !['tls','ssl','none'].includes(body.smtpEncryption)) {
       return NextResponse.json({ error: 'نوع التشفير غير صالح' }, { status: 400 });
     }
-    if (body.logoUrl !== undefined && body.logoUrl !== '') {
-      try {
-        const u = new URL(body.logoUrl);
-        if (u.protocol !== 'https:') throw new Error();
-      } catch {
-        return NextResponse.json({ error: 'رابط الشعار يجب أن يكون رابط https صالح' }, { status: 400 });
-      }
+    if (body.logoUrl !== undefined && !validAgencyLogo(body.logoUrl)) {
+      return NextResponse.json({ error: 'الشعار يجب أن يكون صورة PNG أو JPEG أو WebP أو GIF حتى 1MB بعد المعالجة، أو رابط HTTPS صالح' }, { status: 400 });
     }
 
     const ALLOWED = [

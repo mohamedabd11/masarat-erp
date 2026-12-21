@@ -24,12 +24,16 @@ import { GET as search } from '@/app/api/search/route';
 import { GET as aging } from '@/app/api/reports/aging/route';
 import { GET as supplierAging } from '@/app/api/reports/supplier-aging/route';
 import { GET as supplierStatement } from '@/app/api/suppliers/[id]/statement/route';
+import { GET as documentSettings, PATCH as saveSettings } from '@/app/api/settings/route';
+import { PATCH as updateBooking } from '@/app/api/bookings/[id]/route';
 
 vi.mock('@/lib/db', () => ({ get db() { return getTestDb(); } }));
 vi.mock('@/lib/api-auth', async (load) => ({
   ...await load<typeof import('@/lib/api-auth')>(),
   verifyAuth: async (request: Request) => request.headers.get('x-fixture-role') === 'agent'
     ? { uid: 'tester', agencyId, role: 'agent', permissions: ['customers'] }
+    : request.headers.get('x-fixture-role') === 'bookings-agent'
+    ? { uid: 'tester', agencyId, role: 'agent', permissions: ['bookings'] }
     : { uid: 'tester', agencyId, role: 'owner', permissions: null },
 }));
 
@@ -304,6 +308,52 @@ describe.skipIf(SKIP_IF_NO_DB)('posted sales and control accounts', () => {
     await getTestDb().update(suppliers).set({ balanceHalalas: -400 }).where(eq(suppliers.id, supplierId));
     expect((await ap()).reconciliation).toMatchObject({ supplierBalanceTotal: -400, recoverableHalalas: 400, difference: 400 });
     expect((await ok(supplierAging(get('?asOf=2020-01-01')))).reconciliation.difference).toBeNull();
+  });
+
+  it('explains unassigned posted invoice costs net of partial credits with document references', async () => {
+    await sale(true);
+    await note(10000);
+    expect((await ap()).reconciliation).toMatchObject({ supplierBalanceTotal: 3000, apGlBalance: 5000,
+      unassignedInvoiceCostHalalas: 2000, unexplainedDifference: 0,
+      unassignedCostDocuments: [{ invoiceId, amountHalalas: 2000 }] });
+    await note(10000);
+    expect((await ap()).reconciliation).toMatchObject({ unassignedInvoiceCostHalalas: 0, unexplainedDifference: 0 });
+  });
+
+  it('explains unassigned costs even when there are no positive supplier balances', async () => {
+    await sale(true);
+    await getTestDb().update(bookingLines).set({ supplierId: null }).where(eq(bookingLines.agencyId, agencyId));
+    await getTestDb().update(suppliers).set({ balanceHalalas: 0 }).where(eq(suppliers.id, supplierId));
+    expect(await ap()).toMatchObject({ rows: [], reconciliation: { unassignedInvoiceCostHalalas: 10000,
+      unexplainedDifference: 0, apGlBalance: 10000 } });
+  });
+
+  it('does not hide an unrelated supplier balance discrepancy as unassigned costs', async () => {
+    await sale(true);
+    await getTestDb().update(suppliers).set({ balanceHalalas: 6500 }).where(eq(suppliers.id, supplierId));
+    expect((await ap()).reconciliation).toMatchObject({ unassignedInvoiceCostHalalas: 4000, unexplainedDifference: -500 });
+  });
+
+  it('persists a raster agency logo and returns it in document settings after reload', async () => {
+    const logoUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
+    await ok(saveSettings(post({ logoUrl }, 'PATCH')));
+    expect(await ok(documentSettings(get('?view=document')))).toMatchObject({ agency: { logoUrl } });
+    const bookingUser = new Request('http://localhost/api/settings?view=document', { headers: { 'x-fixture-role': 'bookings-agent' } });
+    expect(await ok(documentSettings(bookingUser))).toMatchObject({ agency: { logoUrl } });
+    expect((await documentSettings(new Request('http://localhost/api/settings', { headers: { 'x-fixture-role': 'bookings-agent' } }))).status).toBe(403);
+    expect((await saveSettings(post({ logoUrl: 'data:image/svg+xml;base64,PHN2Zy8+' }, 'PATCH'))).status).toBe(400);
+    expect(await ok(documentSettings(get('?view=document')))).toMatchObject({ agency: { logoUrl } });
+  });
+
+  it('rejects direct cancellation of an invoiced booking without changing its ledger or balances', async () => {
+    await sale(); await collect(20000); await note(5000);
+    await getTestDb().update(bookings).set({ status: 'confirmed' }).where(eq(bookings.id, bookingId));
+    const before = await posted();
+    const result = await updateBooking(post({ status: 'cancelled', cancellationReason: 'اختبار رفض المسار المباشر' }, 'PATCH'), ctx(bookingId));
+    expect(result.status).toBe(422);
+    expect(await result.json()).toMatchObject({ error: expect.stringContaining('فاتورة سارية') });
+    expect(await posted()).toEqual(before);
+    expect((await getTestDb().select().from(bookings).where(eq(bookings.id, bookingId)))[0].status).not.toBe('cancelled');
   });
 
   it('bridges gross aging to net trade AP when a legacy voucher has no supplier', async () => {

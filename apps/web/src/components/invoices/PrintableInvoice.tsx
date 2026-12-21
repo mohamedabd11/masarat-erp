@@ -4,7 +4,7 @@ import { useLocale } from 'next-intl';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { Printer, Download } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { MasaratLogo } from '@/components/ui/MasaratLogo';
+import { AgencyLogo } from '@/components/ui/AgencyLogo';
 import { invoiceDocumentLabel, vatCategoryLabel } from '@/lib/invoice-presentation';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -152,16 +152,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             <div className="text-end">
               <p className="text-white font-bold text-lg leading-tight">{sellerName}</p>
             </div>
-            {invoice.seller.logoUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={invoice.seller.logoUrl}
-                alt={sellerName}
-                style={{ height: 48, width: 'auto', objectFit: 'contain', maxWidth: 120, background: 'white', borderRadius: 8, padding: 4 }}
-              />
-            ) : (
-              <MasaratLogo size={44} tone="inverse" alt={isAr ? 'مسارات' : 'Masarat'} />
-            )}
+            <AgencyLogo logoUrl={invoice.seller.logoUrl} name={sellerName} inverse />
           </div>
         </div>
 

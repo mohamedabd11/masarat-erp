@@ -5,9 +5,8 @@ import Link from 'next/link';
 import { Printer } from 'lucide-react';
 import { useAuth } from '@masarat/firebase';
 import { Button } from '@/components/ui/Button';
-import { MasaratLogo } from '@/components/ui/MasaratLogo';
+import { AgencyLogo } from '@/components/ui/AgencyLogo';
 import { BookingStatusBadge } from '@/components/ui/StatusBadge';
-import { useSubscription } from '@/providers/SubscriptionProvider';
 import { apiFetch } from '@/lib/api-client';
 import { bookingSaleAmounts, bookingServiceName } from '@/lib/booking-voucher';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -27,13 +26,13 @@ interface VoucherBooking {
 }
 
 interface VoucherPassenger { id: string; nameAr: string; nameEn: string | null }
+interface VoucherAgency { nameAr: string; nameEn: string | null; logoUrl?: string }
 
 export default function PrintBookingPage({ params }: { params: { locale: string; id: string } }) {
   const { id, locale } = params;
   const isAr = locale === 'ar';
   const { user } = useAuth();
-  const { agencyName } = useSubscription();
-  const [voucher, setVoucher] = useState<{ id: string; booking: VoucherBooking; passengers: VoucherPassenger[] } | null>(null);
+  const [voucher, setVoucher] = useState<{ id: string; booking: VoucherBooking; passengers: VoucherPassenger[]; agency: VoucherAgency } | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
 
@@ -45,14 +44,16 @@ export default function PrintBookingPage({ params }: { params: { locale: string;
     Promise.all([
       apiFetch<{ booking: VoucherBooking }>(`/api/bookings/${encodeURIComponent(id)}`, options),
       apiFetch<{ passengers: VoucherPassenger[] }>(`/api/bookings/${encodeURIComponent(id)}/passengers`, options),
-    ]).then(([{ booking }, { passengers }]) => {
-      if (!controller.signal.aborted) setVoucher({ id, booking, passengers });
+      apiFetch<{ agency: VoucherAgency }>('/api/settings?view=document', options),
+    ]).then(([{ booking }, { passengers }, { agency }]) => {
+      if (!controller.signal.aborted) setVoucher({ id, booking, passengers, agency });
     }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [id, retry, user]);
 
   const document = voucher?.id === id ? voucher : null;
   const booking = document?.booking;
+  const agencyName = document ? (isAr ? document.agency.nameAr : document.agency.nameEn || document.agency.nameAr) : '';
   const details = booking?.details ?? {};
   const date = (value: unknown) => typeof value === 'string' ? formatDate(value, locale) : '';
   const fields = booking ? [
@@ -89,7 +90,7 @@ export default function PrintBookingPage({ params }: { params: { locale: string;
             <h1 className="text-2xl font-bold">{isAr ? 'سند الحجز' : 'Booking voucher'} <bdi dir="ltr">{booking.bookingNumber}</bdi></h1>
             <BookingStatusBadge status={booking.status} locale={locale} />
           </div>
-          <MasaratLogo size={52} tone="mono" alt={isAr ? 'مسارات' : 'Masarat'} />
+          <AgencyLogo logoUrl={document.agency.logoUrl} name={agencyName} />
         </header>
         <dl className="grid grid-cols-2 gap-4">
           {fields.map(([label, value]) => typeof value === 'string' && value ? (

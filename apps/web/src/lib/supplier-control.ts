@@ -1,4 +1,4 @@
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, lte, ne, sql } from 'drizzle-orm';
 import type { Tx } from './db';
 import { GL } from './gl-accounts';
 import { invoices, bookingLines, journalEntries, journalLines, suppliers } from './schema';
@@ -8,7 +8,7 @@ import { allocateProRata } from './supplier-aging';
 
 // One row per original sale, including both refunds and credit notes. Query
 // posted AP debits, since the gross customer credit may include a retained fee.
-export function supplierCredits(tx: Tx, agencyId: string, originalId?: string) {
+export function supplierCredits(tx: Tx, agencyId: string, originalId?: string, asOf?: string) {
   return tx.select({
     invoiceId: invoices.originalInvoiceId,
     reversed: sql<string>`sum(${journalLines.debitHalalas} - ${journalLines.creditHalalas})`.as('reversed'),
@@ -18,6 +18,7 @@ export function supplierCredits(tx: Tx, agencyId: string, originalId?: string) {
     .where(and(
       eq(invoices.agencyId, agencyId), eq(invoices.type, '381'), ne(invoices.status, 'cancelled'),
       originalId ? eq(invoices.originalInvoiceId, originalId) : undefined,
+      asOf ? lte(journalEntries.date, asOf) : undefined,
       eq(journalEntries.agencyId, agencyId), eq(journalEntries.isPosted, true), ne(journalEntries.source, 'closing'),
       eq(journalLines.agencyId, agencyId), eq(journalLines.accountCode, GL.payableSupplier.code),
     )).groupBy(invoices.originalInvoiceId);
@@ -27,7 +28,7 @@ export type Cost = { supplierId: string | null; totalCostHalalas: number };
 
 // Preserve the share of unattributed costs in the denominator. Sort for a
 // deterministic remainder split even if Postgres changes the row order.
-export function remainingCosts(costs: Cost[], reversed: number, base: number | null = null) {
+export function remainingCosts(costs: Cost[], reversed: number, base: number | null = null, includeUnassigned = false) {
   const weights = new Map<string, number>();
   let total = 0;
   for (const cost of costs) {
@@ -51,7 +52,7 @@ export function remainingCosts(costs: Cost[], reversed: number, base: number | n
     let index = 0;
     for (const [id, amount] of remaining) remaining.set(id, amount - parts[index++]!);
   }
-  remaining.delete('');
+  if (!includeUnassigned) remaining.delete('');
   return remaining;
 }
 

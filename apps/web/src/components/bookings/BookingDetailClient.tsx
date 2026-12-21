@@ -630,9 +630,6 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
               onPaidChange={(newPaid) => {
                 setBooking((current) => current ? { ...current, paidHalalas: newPaid, invoicePaidHalalas: newPaid } : current);
               }}
-              onRefunded={() => {
-                setBooking((current) => current ? { ...current, paidHalalas: 0, status: 'cancelled' } : current);
-              }}
             />}
           </Card>
 

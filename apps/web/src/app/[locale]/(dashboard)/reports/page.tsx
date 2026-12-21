@@ -1620,6 +1620,8 @@ interface SupplierAgingReconciliation {
   grossPayablesHalalas: number;
   recoverableHalalas: number;
   unlinkedVoucherNetHalalas: number;
+  unassignedInvoiceCostHalalas: number;
+  unassignedCostDocuments: { invoiceId: string; number: string; amountHalalas: number }[];
   apGlBalance: number;
   difference: number | null;
   unexplainedDifference: number | null;
@@ -1684,7 +1686,9 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
               {!reconciliation.historicalSnapshotAvailable
                 ? (isAr ? 'المطابقة التاريخية غير متاحة' : 'Historical reconciliation unavailable')
                 : explained
-                ? (isAr ? 'تمت مطابقة الذمم الدائنة مع دفتر الأستاذ' : 'Trade AP reconciled to the general ledger')
+                ? reconciliation.difference === 0
+                  ? (isAr ? 'تمت مطابقة الذمم الدائنة مع دفتر الأستاذ' : 'Trade AP reconciled to the general ledger')
+                  : (isAr ? 'فرق المطابقة موضح بالمستندات أدناه' : 'The reconciliation difference is explained below')
                 : (isAr ? 'يوجد فرق يحتاج مراجعة في ذمم الموردين' : 'Supplier payables require reconciliation review')}
             </p>
             <dl className="text-xs mt-2 grid grid-cols-[auto_auto] gap-x-5 gap-y-1">
@@ -1693,6 +1697,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
                 [isAr ? 'طرح الأرصدة المستردة من الموردين' : 'Less supplier recoverables', reconciliation.recoverableHalalas],
                 [isAr ? 'صافي أرصدة الموردين' : 'Net supplier balances', reconciliation.supplierBalanceTotal],
                 [isAr ? 'صافي قيود سندات الصرف بلا مورد مرتبط' : 'Net GL postings for vouchers without a supplier', reconciliation.unlinkedVoucherNetHalalas],
+                [isAr ? 'تكاليف فواتير بلا مورد مرتبط بعد الإشعارات الدائنة' : 'Unassigned invoice costs after credit notes', reconciliation.unassignedInvoiceCostHalalas],
                 [isAr ? 'فرق غير مفسر' : 'Unexplained difference', reconciliation.unexplainedDifference ?? 0],
               ] as const : []).map(([label, amount]) => (
                 <Fragment key={label}>
@@ -1702,6 +1707,13 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
               <dt className="font-semibold">{isAr ? 'صافي الذمم التجارية (حساب 2000)' : 'Net trade AP (GL 2000)'}</dt>
               <dd className="text-end tabular-nums font-semibold">{formatCurrency(reconciliation.apGlBalance, fmtLocale)}</dd>
             </dl>
+            {!!reconciliation.unassignedCostDocuments?.length && <ul className="mt-3 space-y-1 text-xs">
+              {reconciliation.unassignedCostDocuments.map(document => <li key={document.invoiceId}>
+                <a className="underline" href={`/${isAr ? 'ar' : 'en'}/invoices/${encodeURIComponent(document.invoiceId)}`}>
+                  <bdi>{document.number}</bdi>
+                </a>{' · '}{formatCurrency(document.amountHalalas, fmtLocale)}
+              </li>)}
+            </ul>}
             {!reconciliation.historicalSnapshotAvailable && (
               <p className="text-xs mt-1 font-semibold">
                 {isAr

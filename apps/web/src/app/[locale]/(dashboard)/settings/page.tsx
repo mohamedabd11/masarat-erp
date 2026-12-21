@@ -1,6 +1,7 @@
 'use client';
 
 import { validateAmadeusFields } from '@/lib/provider-fields';
+import { prepareAgencyLogo } from '@/lib/prepare-agency-logo';
 
 import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useState, useEffect, useCallback } from 'react';
@@ -827,53 +828,20 @@ function AgencySettings() {
     setLogoError('');
   }
 
-  function processLogoWithCanvas(file: File, mode: 'fit' | 'square'): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const MAX = 400;
-        let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
-        let dw: number, dh: number;
-
-        if (mode === 'square') {
-          const size = Math.min(sw, sh);
-          sx = Math.floor((sw - size) / 2);
-          sy = Math.floor((sh - size) / 2);
-          sw = size; sh = size;
-          dw = dh = Math.min(MAX, size);
-        } else {
-          const scale = Math.min(MAX / sw, MAX / sh);
-          dw = Math.round(sw * scale);
-          dh = Math.round(sh * scale);
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = dw; canvas.height = dh;
-        const ctx = canvas.getContext('2d')!;
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('load failed')); };
-      img.src = url;
-    });
-  }
-
   async function confirmLogoUpload() {
     if (!user?.agencyId || !logoPendingFile) return;
     setLogoError('');
     setLogoUploading(true);
     try {
-      const base64 = await processLogoWithCanvas(logoPendingFile, logoCropMode);
+      const base64 = await prepareAgencyLogo(logoPendingFile, logoCropMode);
 
       const { apiFetch } = await import('@/lib/api-client');
       await apiFetch('/api/settings', { method: 'PATCH', body: JSON.stringify({ logoUrl: base64 }) });
 
       setLogoUrl(base64);
       cancelLogoPending();
-    } catch {
-      setLogoError(isAr ? 'فشل معالجة الصورة — حاول مرة أخرى' : 'Failed to process image — try again');
+    } catch (error) {
+      setLogoError(error instanceof Error ? error.message : (isAr ? 'تعذر حفظ الشعار — حاول مرة أخرى' : 'Could not save the logo — try again'));
     } finally {
       setLogoUploading(false);
     }

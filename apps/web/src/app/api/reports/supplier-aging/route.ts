@@ -93,6 +93,8 @@ async function supplierReport(db: Tx, agencyId: string, asOf: string) {
     recoverableHalalas,
     grossPayablesHalalas: exactAmount(supplierBalanceTotal + recoverableHalalas),
     unlinkedVoucherNetHalalas,
+    unassignedInvoiceCostHalalas: 0,
+    unassignedCostDocuments: [] as { invoiceId: string; number: string; amountHalalas: number }[],
     unexplainedDifference: difference === null ? null : exactAmount(difference - unlinkedVoucherNetHalalas),
     difference,
     reconciled: difference === 0,
@@ -114,14 +116,14 @@ async function supplierReport(db: Tx, agencyId: string, asOf: string) {
       sql`${suppliers.balanceHalalas} > 0`,
     ));
 
-  if (allSuppliers.length === 0) {
-    return NextResponse.json({ asOf, rows: [], totals: emptyTotals, reconciliation });
-  }
-
   // Compute the remaining amount of each sale before allocating FIFO.
-  const credits = supplierCredits(db, agencyId).as('credits');
+  const credits = supplierCredits(db, agencyId, undefined, asOf).as('credits');
   const lots = await db.select({
-    id: invoices.id, date: invoices.issueDate, reversed: credits.reversed,
+    id: invoices.id, number: invoices.invoiceNumber, date: invoices.issueDate, reversed: credits.reversed,
+    postedCost: sql<string>`(select coalesce(sum(l.credit_halalas - l.debit_halalas), 0)
+      from journal_lines l join journal_entries e on e.id = l.entry_id and e.agency_id = l.agency_id
+      where l.agency_id = ${agencyId} and l.account_code = ${apCode}
+        and e.id = ${invoices.journalEntryId} and e.is_posted and e.date <= ${asOf})`,
     base: invoices.supplierReversalBaseHalalas,
     supplierId: bookingLines.supplierId,
     totalCostHalalas: sql<string>`sum(${bookingLines.totalCostHalalas})`,
@@ -134,20 +136,33 @@ async function supplierReport(db: Tx, agencyId: string, asOf: string) {
       eq(bookingLines.status, 'active'), eq(bookingLines.isLegacy, false),
       lte(invoices.issueDate, asOf), sql`${bookingLines.totalCostHalalas} > 0`,
     )).groupBy(invoices.id, invoices.issueDate, credits.reversed, bookingLines.supplierId);
-  const sales = new Map<string, { date: string; reversed: number; base: number | null; costs: Cost[] }>();
+  const sales = new Map<string, { number: string; date: string; reversed: number; base: number | null; postedCost: number; costs: Cost[] }>();
   for (const lot of lots) {
-    const sale = sales.get(lot.id) ?? { date: lot.date, base: lot.base, reversed: Number(lot.reversed ?? 0), costs: [] as Cost[] };
+    const sale = sales.get(lot.id) ?? { number: lot.number, date: lot.date, base: lot.base,
+      postedCost: exactAmount(lot.postedCost), reversed: Number(lot.reversed ?? 0), costs: [] as Cost[] };
     sale.costs.push({ supplierId: lot.supplierId, totalCostHalalas: Number(lot.totalCostHalalas) });
     sales.set(lot.id, sale);
   }
   const obligationMap = new Map<string, SupplierObligation[]>();
-  for (const sale of sales.values()) {
-    for (const [id, amountHalalas] of remainingCosts(sale.costs, sale.reversed, sale.base)) {
+  for (const [invoiceId, sale] of sales) {
+    const sourceCost = sale.costs.reduce((sum, cost) => sum + cost.totalCostHalalas, 0);
+    for (const [id, amountHalalas] of remainingCosts(sale.costs, sale.reversed, sale.base, true)) {
+      if (id === '') {
+        // Explain only a durable posted invoice whose AP matches its cost lots.
+        // Unknown legacy/mismatched allocations remain an unexplained difference.
+        if (amountHalalas > 0 && sale.postedCost === sourceCost && sale.reversed >= 0 && sale.reversed <= sourceCost) {
+          reconciliation.unassignedCostDocuments.push({ invoiceId, number: sale.number, amountHalalas });
+          reconciliation.unassignedInvoiceCostHalalas += amountHalalas;
+        }
+        continue;
+      }
       const existing = obligationMap.get(id) ?? [];
       existing.push({ date: sale.date, amountHalalas });
       obligationMap.set(id, existing);
     }
   }
+  reconciliation.unassignedCostDocuments.sort((a, b) => a.number.localeCompare(b.number));
+  reconciliation.unexplainedDifference = exactAmount(difference! - unlinkedVoucherNetHalalas - reconciliation.unassignedInvoiceCostHalalas);
 
   const rows = allSuppliers.map(s => {
     const buckets = allocateSupplierBalanceByAge(
