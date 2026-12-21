@@ -210,6 +210,8 @@ export default function SupplierPaymentsPage() {
   const { user }  = useAuth();
   const agencyId  = (user?.agencyId as string | undefined) ?? null;
 
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
   const [payments,    setPayments]    = useState<SupplierPayment[]>([]);
   const [loading,     setLoading]     = useState(true);
   const [search,      setSearch]      = useState('');
@@ -218,7 +220,9 @@ export default function SupplierPaymentsPage() {
   const [showRefund,  setShowRefund]  = useState<SupplierPayment | null>(null);
 
   useEffect(() => {
-    if (!agencyId) { setLoading(false); return; }
+    if (!agencyId) return;
+    setLoading(true);
+    setLoadError(false);
     let cancelled = false;
 
     async function load() {
@@ -240,7 +244,7 @@ export default function SupplierPaymentsPage() {
           });
         setPayments(docs);
       } catch (err) {
-        console.error('[supplier-payments]', err);
+        if (!cancelled) setLoadError(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -248,7 +252,7 @@ export default function SupplierPaymentsPage() {
 
     void load();
     return () => { cancelled = true; };
-  }, [agencyId, showModal, showRefund]);
+  }, [agencyId, showModal, showRefund, reload]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -297,7 +301,7 @@ export default function SupplierPaymentsPage() {
 
         <div className="flex items-center gap-3 flex-shrink-0">
           {/* Summary chip */}
-          {!loading && (
+          {!loading && !loadError && (
             <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-2 text-end">
               <p className="text-[10px] font-bold uppercase tracking-widest text-red-500">
                 {isAr ? 'إجمالي المعروض' : 'Showing Total'}
@@ -353,6 +357,13 @@ export default function SupplierPaymentsPage() {
       {/* Table */}
       {loading ? (
         <div className="flex justify-center py-20"><Spinner size="lg" /></div>
+      ) : loadError ? (
+        <div role="alert" className="flex items-center gap-3 text-sm">
+          <span>{isAr ? 'تعذّر تحميل سندات الصرف' : 'Could not load payment vouchers'}</span>
+          <Button variant="outline" size="sm" onClick={() => setReload(value => value + 1)}>
+            {isAr ? 'إعادة المحاولة' : 'Retry'}
+          </Button>
+        </div>
       ) : filtered.length === 0 ? (
         <Card className="py-16 text-center">
           <TrendingDown size={36} className="mx-auto text-slate-200 mb-3" />
@@ -439,7 +450,7 @@ export default function SupplierPaymentsPage() {
                         </Link>
                       </td>
                       <td className="pe-5 px-3 py-3.5 text-end">
-                        {p.status !== 'reversed' && p.status !== 'reversal' && (
+                        {!p.id.startsWith('cq-') && p.status !== 'reversed' && p.status !== 'reversal' && (
                           <button
                             onClick={() => setShowRefund(p)}
                             className="inline-flex items-center gap-1 text-xs text-red-500 hover:text-red-700 font-medium transition-colors"

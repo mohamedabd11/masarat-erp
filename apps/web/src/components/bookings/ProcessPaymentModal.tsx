@@ -1,10 +1,12 @@
 'use client';
 
+import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
+
 import { useState, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useProcessPayment } from '@/hooks/useCloudFunctions';
+import { useProcessPayment, type ProcessPaymentResponse } from '@/hooks/useCloudFunctions';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -31,7 +33,7 @@ interface ProcessPaymentModalProps {
   agencyId: string;
   remainingDueHalalas: number;
   onClose: () => void;
-  onSuccess?: (remainingDue: number) => void;
+  onSuccess?: (remainingDue: number, current?: ProcessPaymentResponse['currentInvoice']) => void;
 }
 
 export function ProcessPaymentModal({
@@ -44,7 +46,7 @@ export function ProcessPaymentModal({
 }: ProcessPaymentModalProps) {
   const locale = useLocale();
   const isAr = locale === 'ar';
-  const { processPayment, loading, error } = useProcessPayment();
+  const { processPayment, loading, error, data: payment } = useProcessPayment();
   const paymentSchema = useMemo(() => buildPaymentSchema(remainingDueHalalas / 100), [remainingDueHalalas]);
   const [success, setSuccess] = useState(false);
   const [paymentId, setPaymentId] = useState<string | null>(null);
@@ -66,6 +68,8 @@ export function ProcessPaymentModal({
   const amountSAR = watch('amountSAR') || 0;
   const amountHalalas = Math.round(amountSAR * 100);
 
+  const treasury = useTreasuryAccount(watch('paymentMethod'), isAr);
+
   async function onSubmit(data: PaymentFormData) {
     try {
       const result = await processPayment({
@@ -73,6 +77,7 @@ export function ProcessPaymentModal({
         invoiceId,
         agencyId,
         amountHalalas: Math.round(data.amountSAR * 100),
+        bankAccountId: treasury.bankAccountId,
         paymentMethod: data.paymentMethod,
         reference: data.reference,
         notes: data.notes,
@@ -80,7 +85,7 @@ export function ProcessPaymentModal({
       setPaymentId(result.paymentId);
       setReceiptNumber(result.receiptNumber ?? null);
       setSuccess(true);
-      onSuccess?.(result.remainingDueHalalas);
+      onSuccess?.(result.remainingDueHalalas, result.currentInvoice);
     } catch {
       // error state handled by hook
     }
@@ -94,9 +99,9 @@ export function ProcessPaymentModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <Card className="relative z-10 w-full max-w-md shadow-2xl">
+      <Card className="relative z-10 w-full sm:max-w-md shadow-2xl animate-slide-up sm:animate-none rounded-t-2xl rounded-b-none sm:rounded-xl max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
@@ -134,7 +139,9 @@ export function ProcessPaymentModal({
             <CheckCircle2 size={48} className="text-emerald-500" />
             <div>
               <p className="text-base font-semibold text-slate-900">
-                {isAr ? 'تم تسجيل الدفعة بنجاح' : 'Payment Recorded Successfully'}
+                {payment?.recovered
+                  ? (isAr ? 'استُعيد سند القبض السابق' : 'Previous receipt recovered')
+                  : (isAr ? 'تم تسجيل الدفعة بنجاح' : 'Payment Recorded Successfully')}
               </p>
               <p className="text-2xl font-black text-emerald-700 tabular-nums mt-1">
                 {formatCurrency(amountHalalas, isAr ? 'ar-SA' : 'en-SA')}
@@ -192,6 +199,7 @@ export function ProcessPaymentModal({
               error={errors.paymentMethod?.message}
               {...register('paymentMethod')}
             />
+            {treasury.field}
 
             <Input
               label={isAr ? 'رقم المرجع / الإيصال' : 'Reference / Receipt #'}

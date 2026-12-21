@@ -1,6 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
+
+import { useEffect, useState } from 'react';
+import { apiFetch } from '@/lib/api-client';
 import { useLocale } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -28,6 +31,8 @@ interface ProcessRefundModalProps {
   invoiceId: string;
   agencyId: string;
   paidAmountHalalas: number;
+  /** Set when this action cancels the whole invoice, including unpaid AR. */
+  cancelledTotalHalalas?: number;
   onClose: () => void;
   onSuccess?: () => void;
 }
@@ -37,6 +42,7 @@ export function ProcessRefundModal({
   invoiceId,
   agencyId,
   paidAmountHalalas,
+  cancelledTotalHalalas,
   onClose,
   onSuccess,
 }: ProcessRefundModalProps) {
@@ -45,6 +51,27 @@ export function ProcessRefundModal({
   const { processRefund, loading, error } = useProcessRefund();
   const [success, setSuccess] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [snapshot, setSnapshot] = useState<{ id: string; amount: number } | 'failed' | null>(null);
+  const expected = snapshot && snapshot !== 'failed' && snapshot.id === invoiceId ? snapshot.amount : undefined;
+
+  // Keep this snapshot fixed during retries, even when a successful response
+  // was lost. A reopened form reads the latest cancellation balance.
+  useEffect(() => {
+    const controller = new AbortController();
+    setSnapshot(null);
+    setConfirmed(false);
+    apiFetch<{ invoice: { id: string; cancelledHalalas: number } }>(
+      `/api/invoices/${encodeURIComponent(invoiceId)}`, { cache: 'no-store', signal: controller.signal },
+    ).then(({ invoice }) => {
+      if (controller.signal.aborted) return;
+      if (invoice.id !== invoiceId || !Number.isSafeInteger(invoice.cancelledHalalas) || invoice.cancelledHalalas < 0) {
+        setSnapshot('failed');
+        return;
+      }
+      setSnapshot({ id: invoice.id, amount: invoice.cancelledHalalas });
+    }).catch(() => { if (!controller.signal.aborted) setSnapshot('failed'); });
+    return () => controller.abort();
+  }, [invoiceId]);
 
   const {
     register,
@@ -63,8 +90,15 @@ export function ProcessRefundModal({
   const refundAmountSAR = watch('refundAmountSAR') || 0;
   const cancellationFeeSAR = watch('cancellationFeeSAR') || 0;
   const netRefundSAR = Math.max(0, refundAmountSAR - cancellationFeeSAR);
+  const creditNoteSAR = Math.max(
+    0,
+    (cancelledTotalHalalas !== undefined ? cancelledTotalHalalas / 100 : refundAmountSAR) - cancellationFeeSAR,
+  );
+
+  const treasury = useTreasuryAccount('bank_transfer', isAr);
 
   async function onSubmit(data: RefundFormData) {
+    if (expected === undefined || loading) return;
     if (!confirmed) { setConfirmed(true); return; }
     try {
       const grossHalalas = Math.round(data.refundAmountSAR * 100);
@@ -73,8 +107,11 @@ export function ProcessRefundModal({
         bookingId,
         invoiceId,
         agencyId,
+        bankAccountId: treasury.bankAccountId,
         refundAmountHalalas: grossHalalas - feeHalalas,
         cancellationFeeHalalas: feeHalalas,
+        cancelledTotalHalalas,
+        expectedCancelledHalalas: expected,
         reason: data.reason,
       });
       setSuccess(true);
@@ -86,9 +123,9 @@ export function ProcessRefundModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <Card className="relative z-10 w-full max-w-md shadow-2xl">
+      <Card className="relative z-10 w-full sm:max-w-md shadow-2xl animate-slide-up sm:animate-none rounded-t-2xl rounded-b-none sm:rounded-xl max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
             <RotateCcw size={20} className="text-red-500" />
@@ -106,8 +143,12 @@ export function ProcessRefundModal({
           <AlertTriangle size={16} className="text-red-600 flex-shrink-0 mt-0.5" />
           <p className="text-sm text-red-700">
             {isAr
-              ? 'هذا الإجراء لا يمكن التراجع عنه. سيتم إلغاء الحجز وإصدار إشعار دائن.'
-              : 'This action cannot be undone. The booking will be cancelled and a credit note issued.'}
+              ? cancelledTotalHalalas !== undefined
+                ? 'هذا الإجراء لا يمكن التراجع عنه. سيتم إلغاء الحجز بالكامل وإصدار إشعار دائن.'
+                : 'هذا الإجراء لا يمكن التراجع عنه. سيتم رد المبلغ المحدد وإصدار إشعار دائن، وسيبقى الحجز فعالاً.'
+              : cancelledTotalHalalas !== undefined
+                ? 'This action cannot be undone. The booking will be fully cancelled and a credit note issued.'
+                : 'This action cannot be undone. The selected amount will be refunded and the booking will remain active.'}
           </p>
         </div>
 
@@ -119,7 +160,19 @@ export function ProcessRefundModal({
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} onChange={() => setConfirmed(false)} className="space-y-4">
+            {snapshot === 'failed' ? (
+              <p role="alert" className="text-sm text-red-700">
+                {isAr ? 'تعذر التحقق من رصيد الفاتورة. أعد فتح النافذة للمحاولة.' : 'Could not verify the invoice balance. Reopen this form to retry.'}
+              </p>
+            ) : expected === undefined ? (
+              <p role="status">{isAr ? 'جارٍ التحقق من الفاتورة…' : 'Checking invoice…'}</p>
+            ) : expected > 0 && (
+              <p role="status" className="text-sm text-amber-800">
+                {isAr ? 'سبق إلغاء مبلغ من الفاتورة قدره ' : 'Already cancelled on this invoice: '}
+                {formatCurrency(expected, isAr ? 'ar-SA' : 'en-SA')}
+              </p>
+            )}
             <Input
               label={`${isAr ? 'مبلغ الاسترداد (ريال)' : 'Refund Amount (SAR)'}`}
               type="number"
@@ -130,6 +183,7 @@ export function ProcessRefundModal({
               error={errors.refundAmountSAR?.message}
               {...register('refundAmountSAR')}
             />
+            {treasury.field}
 
             <Input
               label={`${isAr ? 'رسوم الإلغاء (ريال)' : 'Cancellation Fee (SAR)'}`}
@@ -152,9 +206,15 @@ export function ProcessRefundModal({
                 <span>- {formatCurrency(Math.round(cancellationFeeSAR * 100), isAr ? 'ar-SA' : 'en-SA')}</span>
               </div>
               <div className="flex justify-between font-bold text-slate-900 border-t border-slate-200 pt-2">
-                <span>{isAr ? 'مبلغ الإشعار الدائن' : 'Credit Note Amount'}</span>
+                <span>{isAr ? 'المبلغ النقدي المسترد' : 'Cash Refund'}</span>
                 <span className="text-emerald-600">{formatCurrency(Math.round(netRefundSAR * 100), isAr ? 'ar-SA' : 'en-SA')}</span>
               </div>
+              {Math.round(creditNoteSAR * 100) !== Math.round(netRefundSAR * 100) && (
+                <div className="flex justify-between text-sm font-semibold text-slate-700 mt-2 pt-2 border-t border-slate-200">
+                  <span>{isAr ? 'قيمة الإشعار الدائن' : 'Credit Note Amount'}</span>
+                  <span>{formatCurrency(Math.round(creditNoteSAR * 100), isAr ? 'ar-SA' : 'en-SA')}</span>
+                </div>
+              )}
             </div>
 
             <div className="space-y-1">
@@ -193,7 +253,7 @@ export function ProcessRefundModal({
               <Button type="button" variant="outline" fullWidth onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" variant="danger" fullWidth loading={loading}>
+              <Button type="submit" variant="danger" fullWidth loading={loading} disabled={expected === undefined}>
                 {confirmed
                   ? (isAr ? 'تأكيد الإلغاء النهائي' : 'Confirm Final Cancellation')
                   : (isAr ? 'متابعة الاسترداد' : 'Proceed with Refund')}

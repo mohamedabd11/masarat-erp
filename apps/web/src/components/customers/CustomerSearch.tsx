@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocale } from 'next-intl';
 import { Search, UserPlus, Clock, X, Check, Phone, ChevronRight, Loader2 } from 'lucide-react';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -14,6 +14,7 @@ export interface CustomerRecord {
   nameEn?: string;
   phone: string;
   email?: string;
+  vatNumber?: string;
   nationality?: string;
   tier?: 'standard' | 'silver' | 'gold' | 'platinum';
 }
@@ -35,6 +36,13 @@ const TIER_COLORS: Record<string, string> = {
   silver:    'bg-slate-200 text-slate-700',
   gold:      'bg-amber-100 text-amber-700',
   platinum:  'bg-violet-100 text-violet-700',
+};
+
+const TIER_LABELS: Record<string, { ar: string; en: string }> = {
+  standard: { ar: 'عادي', en: 'Standard' },
+  silver: { ar: 'فضي', en: 'Silver' },
+  gold: { ar: 'ذهبي', en: 'Gold' },
+  platinum: { ar: 'بلاتيني', en: 'Platinum' },
 };
 
 const NATIONALITY_FLAGS: Record<string, string> = {
@@ -121,6 +129,10 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
       };
       saveRecent(created);
       onCreated(created);
+    } catch (err) {
+      setErrors({ submit: err instanceof ApiError && err.code === 'CUSTOMER_DUPLICATE'
+        ? (isAr ? 'يوجد عميل بهذه البيانات. أغلق النافذة واختره من البحث.' : 'A customer already has these details. Close this dialog and select them from search.')
+        : (isAr ? 'تعذّر حفظ العميل' : 'Unable to save customer') });
     } finally {
       setSaving(false);
     }
@@ -150,6 +162,7 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
 
         {/* Body */}
         <div className="px-5 py-4 space-y-3">
+          {errors.submit && <p role="alert" className="text-sm text-red-700">{errors.submit}</p>}
           {/* Name */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -291,12 +304,13 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
     setLoading(true);
     try {
       if (!allCustomersRef.current) {
-        const data = await apiFetch<{ customers: Array<{ id: string; nameAr: string; nameEn?: string | null; phone?: string | null; email?: string | null; nationality?: string | null; tier?: string | null }> }>('/api/customers');
+        const data = await apiFetch<{ customers: Array<{ id: string; nameAr: string; nameEn?: string | null; phone?: string | null; email?: string | null; vatNumber?: string | null; nationality?: string | null; tier?: string | null }> }>('/api/customers');
         allCustomersRef.current = data.customers.map(c => ({
           id:          c.id,
           nameAr:      c.nameAr,
           nameEn:      c.nameEn ?? undefined,
           phone:       c.phone ?? '',
+          vatNumber:   c.vatNumber ?? undefined,
           email:       c.email ?? undefined,
           nationality: c.nationality ?? undefined,
           tier:        (c.tier as CustomerRecord['tier']) ?? 'standard',
@@ -474,11 +488,11 @@ function CustomerRow({ c, isAr, onSelect }: { c: CustomerRecord; isAr: boolean; 
       {/* Info */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <p className="text-sm font-semibold text-slate-900 truncate">{c.nameAr ?? c.nameEn}</p>
+          <p className="text-sm font-semibold text-slate-900 truncate">{isAr ? (c.nameAr ?? c.nameEn) : (c.nameEn ?? c.nameAr)}</p>
           {flag && <span className="text-sm leading-none flex-shrink-0">{flag}</span>}
           {c.tier && c.tier !== 'standard' && (
             <span className={cn('text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0', TIER_COLORS[c.tier])}>
-              {c.tier}
+              {TIER_LABELS[c.tier] ? (isAr ? TIER_LABELS[c.tier]!.ar : TIER_LABELS[c.tier]!.en) : c.tier}
             </span>
           )}
         </div>

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { appointments } from '@/lib/schema';
-import { verifyAuth, ApiAuthError } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
 import { logAudit } from '@/lib/audit';
 
 const VALID_STATUSES = new Set(['scheduled', 'completed', 'cancelled', 'noshow']);
@@ -22,7 +22,8 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
-    const { uid, agencyId } = await verifyAuth(request);
+    const { uid, agencyId, role } = await verifyAuth(request);
+    assertRole(role, [...ROLES_AGENT_UP]);
     const body = await request.json() as Partial<{
       title: string; scheduledAt: string; type: string; status: string;
       customerId: string; customerName: string; assignedTo: string;
@@ -46,9 +47,11 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     }
     if (body.scheduledAt) patch['scheduledAt'] = new Date(body.scheduledAt);
 
-    await db.update(appointments)
-      .set(patch as Partial<typeof appointments.$inferInsert>)
-      .where(and(eq(appointments.id, params.id), eq(appointments.agencyId, agencyId)));
+    await db.transaction(async (tx) => {
+      await tx.update(appointments)
+        .set(patch as Partial<typeof appointments.$inferInsert>)
+        .where(and(eq(appointments.id, params.id), eq(appointments.agencyId, agencyId)));
+    });
 
     await logAudit({ agencyId, userId: uid, action: 'update', resource: 'appointment', resourceId: params.id, before: existing, after: patch });
     return NextResponse.json({ success: true });
@@ -60,11 +63,14 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
 export async function DELETE(request: Request, { params }: { params: { id: string } }) {
   try {
-    const { uid, agencyId } = await verifyAuth(request);
+    const { uid, agencyId, role } = await verifyAuth(request);
+    assertRole(role, [...ROLES_AGENT_UP]);
     const [existing] = await db.select().from(appointments)
       .where(and(eq(appointments.id, params.id), eq(appointments.agencyId, agencyId)));
     if (!existing) return NextResponse.json({ error: 'الموعد غير موجود' }, { status: 404 });
-    await db.delete(appointments).where(and(eq(appointments.id, params.id), eq(appointments.agencyId, agencyId)));
+    await db.transaction(async (tx) => {
+      await tx.delete(appointments).where(and(eq(appointments.id, params.id), eq(appointments.agencyId, agencyId)));
+    });
     await logAudit({ agencyId, userId: uid, action: 'delete', resource: 'appointment', resourceId: params.id, before: existing });
     return NextResponse.json({ success: true });
   } catch (err) {

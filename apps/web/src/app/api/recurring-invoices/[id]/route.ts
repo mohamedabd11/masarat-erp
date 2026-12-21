@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { recurringInvoices, invoices } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
+import { recurringInvoices } from '@/lib/schema';
+import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { logAudit } from '@/lib/audit';
-import { getNextInvoiceNumber, type InvoiceType } from '@/lib/invoice-counter';
+import { issueRecurringInvoice } from '@/lib/recurring';
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
@@ -38,9 +38,11 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       if (body[k] !== undefined) patch[k] = body[k];
     }
 
-    await db.update(recurringInvoices)
-      .set(patch as Partial<typeof recurringInvoices.$inferInsert>)
-      .where(and(eq(recurringInvoices.id, params.id), eq(recurringInvoices.agencyId, agencyId)));
+    await db.transaction(async (tx) => {
+      await tx.update(recurringInvoices)
+        .set(patch as Partial<typeof recurringInvoices.$inferInsert>)
+        .where(and(eq(recurringInvoices.id, params.id), eq(recurringInvoices.agencyId, agencyId)));
+    });
 
     await logAudit({ agencyId, userId: uid, action: 'update', resource: 'recurring_invoice', resourceId: params.id, before: existing, after: patch });
     return NextResponse.json({ success: true });
@@ -61,54 +63,12 @@ export async function POST(request: Request, { params }: { params: { id: string 
     if (!recurring) return NextResponse.json({ error: 'الفاتورة الدورية غير موجودة' }, { status: 404 });
     if (!recurring.isActive) return NextResponse.json({ error: 'الفاتورة الدورية معطّلة' }, { status: 422 });
 
-    const result = await db.transaction(async (tx) => {
-      const year    = new Date().getFullYear();
-      const invNum  = await getNextInvoiceNumber(agencyId, 'taxInvoice' as InvoiceType, year, tx);
-      const today   = new Date().toISOString().split('T')[0]!;
-      const invId   = crypto.randomUUID();
+    const result = await issueRecurringInvoice(recurring, new Date(), uid);
+    if (!result) throw new BusinessError('لا توجد دفعة دورية مستحقة للإصدار', 409);
 
-      await tx.insert(invoices).values({
-        id:             invId,
-        agencyId,
-        invoiceNumber:  invNum,
-        type:           '380',
-        customerId:     recurring.customerId  ?? null,
-        buyerNameAr:    recurring.buyerNameAr ?? null,
-        subtotalHalalas: recurring.subtotalHalalas,
-        vatHalalas:     recurring.vatHalalas,
-        totalHalalas:   recurring.totalHalalas,
-        issueDate:      today,
-        status:         'issued',
-        items:          recurring.items as never,
-        notes:          recurring.notes ?? null,
-        paymentMethod:  recurring.paymentMethod ?? null,
-        createdBy:      uid,
-      });
-
-      // Compute next issue date
-      const freq = recurring.frequency;
-      const dom  = recurring.dayOfMonth ?? 1;
-      const base = new Date(today);
-      let next: Date;
-      if (freq === 'weekly')     { next = new Date(base); next.setDate(next.getDate() + 7); }
-      else if (freq === 'quarterly') { next = new Date(base); next.setMonth(next.getMonth() + 3); }
-      else if (freq === 'yearly')    { next = new Date(base); next.setFullYear(next.getFullYear() + 1); }
-      else { next = new Date(base); next.setMonth(next.getMonth() + 1); next.setDate(Math.min(dom, 28)); }
-
-      await tx.update(recurringInvoices).set({
-        lastIssuedAt: today,
-        nextIssueAt:  next.toISOString().split('T')[0]!,
-        totalIssued:  (recurring.totalIssued ?? 0) + 1,
-        updatedAt:    new Date(),
-      }).where(and(eq(recurringInvoices.id, params.id), eq(recurringInvoices.agencyId, agencyId)));
-
-      return { invoiceId: invId, invoiceNumber: invNum };
-    });
-
-    await logAudit({ agencyId, userId: uid, action: 'create', resource: 'invoice', resourceId: result.invoiceId, after: { source: 'recurring', recurringId: params.id } });
     return NextResponse.json({ success: true, ...result });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(JSON.stringify({ event: 'recurring_invoice_issue_failed', error: (err as Error).message }));
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }

@@ -6,15 +6,9 @@ import { getTenantAgencyId } from './tenant-context';
 const pool = new Pool({ connectionString: process.env.DATABASE_URL! });
 const database = drizzle(pool);
 
-// ── Automatic tenant isolation (RLS) ──────────────────────────────────────────
-// Every transaction opened during an authenticated request first sets
-// `app.current_agency_id`, activating the PostgreSQL RLS policies installed by
-// instrumentation.ts. A missing manual `WHERE agency_id` can therefore no longer
-// leak rows across tenants. Bare (non-transactional) queries are untouched; the
-// RLS policies are fail-open when no context is set, so cron/super-admin/auth
-// paths keep working. Context comes from AsyncLocalStorage (./tenant-context),
-// populated by verifyAuth — connection pooling makes a transaction the only place
-// a SET reliably reaches the same connection as the following statements.
+// Only transactions entered inside a tenant scope get transaction-local RLS.
+// A bare query or an await of verifyAuth alone does not guarantee that scope.
+// The caller must use the transaction supplied by withAgencyContext/readForAgency.
 const runTransaction = database.transaction.bind(database);
 type TxArg = Parameters<Parameters<typeof runTransaction>[0]>[0];
 type TxConfig = Parameters<typeof runTransaction>[1];
@@ -26,7 +20,8 @@ const tenantTransaction = <T>(
   runTransaction(async (tx) => {
     const agencyId = getTenantAgencyId();
     if (agencyId) {
-      await tx.execute(sql`SELECT set_config('app.current_agency_id', ${agencyId}, true)`);
+      const result = await tx.execute(sql`SELECT set_config('app.current_agency_id', ${agencyId}, true) AS bound`);
+      if (result.rows[0]?.bound !== agencyId) throw new Error('Could not bind agency context');
     }
     return callback(tx);
   }, config);

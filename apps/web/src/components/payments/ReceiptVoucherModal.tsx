@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
+
+import { useRef, useState } from 'react';
 import { useLocale } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -44,6 +46,9 @@ export function ReceiptVoucherModal({
   const [recordId,       setRecordId]       = useState<string | null>(null);
   const [receiptNumber,  setReceiptNumber]  = useState('');
   const [amountHalalas,  setAmountHalalas]  = useState(0);
+  // Stable idempotency key for this form session — makes a network retry of the
+  // same receipt a no-op on the server instead of posting a duplicate voucher.
+  const idempotencyKeyRef = useRef(crypto.randomUUID());
 
   const {
     register,
@@ -59,27 +64,31 @@ export function ReceiptVoucherModal({
 
   const amountSAR = watch('amountSAR') || 0;
 
+  const treasury = useTreasuryAccount(watch('paymentMethod'), isAr);
+
   async function onSubmit(data: FormData) {
     setSaving(true);
     setSaveError('');
     try {
       const { apiFetch } = await import('@/lib/api-client');
 
-      const result = await apiFetch<{ id: string; receiptNumber: string }>('/api/receipts/create', {
+      const result = await apiFetch<{ id: string; voucherNumber: string }>('/api/receipts/create', {
         method: 'POST',
         body: JSON.stringify({
           customerNameAr: data.customerNameAr,
           customerPhone:  data.customerPhone,
           amountHalalas:  Math.round(data.amountSAR * 100),
+          bankAccountId: treasury.bankAccountId,
           paymentMethod:  data.paymentMethod,
           description:    data.description,
           reference:      data.reference,
           notes:          data.notes,
+          idempotencyKey: idempotencyKeyRef.current,
         }),
       });
 
       setRecordId(result.id);
-      setReceiptNumber(result.receiptNumber);
+      setReceiptNumber(result.voucherNumber);
       setAmountHalalas(Math.round(data.amountSAR * 100));
       onSuccess?.();
     } catch (err) {
@@ -97,9 +106,9 @@ export function ReceiptVoucherModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <Card className="relative z-10 w-full max-w-md shadow-2xl overflow-y-auto max-h-[90vh]">
+      <Card className="relative z-10 w-full sm:max-w-md shadow-2xl animate-slide-up sm:animate-none rounded-t-2xl rounded-b-none sm:rounded-xl overflow-y-auto max-h-[92vh]">
 
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
@@ -192,6 +201,7 @@ export function ReceiptVoucherModal({
               error={errors.paymentMethod?.message}
               {...register('paymentMethod')}
             />
+            {treasury.field}
 
             <Input
               label={isAr ? 'الوصف / الغرض' : 'Description / Purpose'}

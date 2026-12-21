@@ -8,6 +8,7 @@ import type { Customer } from '@/lib/schema';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { MobileList, MobileListItem, MobileItemHeader, MobileItemFooter } from '@/components/ui/MobileList';
 import { formatCurrency, formatCount } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
@@ -48,19 +49,24 @@ export function CustomersClient({ locale }: CustomersClientProps) {
 
   const [customers, setCustomers]   = useState<CustomerWithStats[]>([]);
   const [loading, setLoading]       = useState(true);
+  const [loadError, setLoadError]    = useState(false);
+  const [reload, setReload]         = useState(0);
+  const [showInactive, setShowInactive] = useState(false);
   const [search, setSearch]         = useState('');
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [sort, setSort]             = useState<SortKey>('newest');
 
   useEffect(() => {
     if (!user?.agencyId) { setLoading(false); return; }
+    setLoading(true);
+    setLoadError(false);
     let cancelled = false;
-    apiFetch<{ customers: CustomerWithStats[] }>('/api/customers')
+    apiFetch<{ customers: CustomerWithStats[] }>(`/api/customers?showAll=${showInactive}`)
       .then(d => { if (!cancelled) setCustomers(d.customers); })
-      .catch(() => {})
+      .catch(() => { if (!cancelled) setLoadError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [user?.agencyId]);
+  }, [user?.agencyId, reload, showInactive]);
 
   const totalSpent  = customers.reduce((s, c) => s + c.totalSpentHalalas, 0);
   const vipCount    = customers.filter(c => c.isActive).length;
@@ -81,6 +87,10 @@ export function CustomersClient({ locale }: CustomersClientProps) {
   }, [customers, search, tierFilter, sort, isAr]);
 
   if (loading) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
+  if (loadError) return <div role="alert" className="space-y-3 py-12 text-center text-sm text-red-700">
+    <p>{isAr ? 'تعذّر تحميل العملاء' : 'Unable to load customers'}</p>
+    <Button variant="outline" onClick={() => setReload(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button>
+  </div>;
 
   return (
     <div className="space-y-5">
@@ -90,6 +100,10 @@ export function CustomersClient({ locale }: CustomersClientProps) {
           <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'العملاء' : 'Customers'}</h1>
           <p className="text-slate-500 text-sm mt-0.5">{isAr ? 'إدارة بيانات العملاء وتاريخ تعاملاتهم' : 'Manage customer profiles and booking history'}</p>
         </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} />
+          {isAr ? 'إظهار العملاء المعطّلين' : 'Show inactive customers'}
+        </label>
         <Link href={`/${locale}/customers/new`}>
           <Button size="sm"><Plus size={15} />{isAr ? 'عميل جديد' : 'New Customer'}</Button>
         </Link>
@@ -99,7 +113,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
         {[
           { icon: Users,     bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'إجمالي العملاء' : 'Total Customers', value: formatCount(customers.length, fmtLocale) },
           { icon: Crown,     bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'عملاء نشطين' : 'Active Customers',   value: formatCount(vipCount, fmtLocale) },
-          { icon: TrendingUp,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'إجمالي الإيرادات' : 'Total Revenue',   value: formatCurrency(totalSpent, fmtLocale) },
+          { icon: TrendingUp,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'قيمة حجوزات العملاء' : 'Customer Booking Value',   value: formatCurrency(totalSpent, fmtLocale) },
           { icon: BookOpen,  bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'متوسط الإنفاق' : 'Average Spend',     value: formatCurrency(avgSpend, fmtLocale) },
         ].map(k => (
           <div key={k.label} className={cn('bg-white rounded-xl border border-slate-200 shadow-sm p-4 border-s-4', k.accent)}>
@@ -157,7 +171,38 @@ export function CustomersClient({ locale }: CustomersClientProps) {
           description={isAr ? 'أضف أول عميل للبدء' : 'Add your first customer to get started'} />
       ) : (
         <Card padding="none">
-          <div className="overflow-x-auto">
+          {/* Mobile cards */}
+          <MobileList>
+            {filtered.map(c => {
+              const name = isAr ? (c.nameAr ?? '') : (c.nameEn ?? c.nameAr ?? '');
+              return (
+                <MobileListItem key={c.id} href={`/${locale}/customers/${c.id}`}>
+                  <MobileItemHeader>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={cn('w-9 h-9 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0', avatarColor(c.id))}>
+                        {initials(name || 'U')}
+                      </div>
+                      <p className="text-sm font-semibold text-slate-900 truncate">{name || '—'}{!c.isActive && <span className="ms-2 text-xs text-slate-500">{isAr ? 'معطّل' : 'Inactive'}</span>}</p>
+                    </div>
+                    <span className="text-sm font-bold tabular-nums text-slate-900 flex-shrink-0">
+                      {formatCurrency(c.totalSpentHalalas, fmtLocale)}
+                    </span>
+                  </MobileItemHeader>
+                  <MobileItemFooter>
+                    <span className="text-xs text-slate-400 inline-flex items-center gap-1.5">
+                      {c.phone ? <span dir="ltr">{c.phone}</span> : <span>{c.nationality ?? '—'}</span>}
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      {formatCount(c.bookingCount, fmtLocale)} {isAr ? 'حجز' : 'bookings'}
+                    </span>
+                  </MobileItemFooter>
+                </MobileListItem>
+              );
+            })}
+          </MobileList>
+
+          {/* Desktop table */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-surface-border bg-slate-50/60">
@@ -182,7 +227,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                             {initials(name || 'U')}
                           </div>
                           <div>
-                            <p className="text-sm font-semibold text-slate-900">{name || '—'}</p>
+                            <p className="text-sm font-semibold text-slate-900">{name || '—'}{!c.isActive && <span className="ms-2 text-xs text-slate-500">{isAr ? 'معطّل' : 'Inactive'}</span>}</p>
                             <p className="text-xs text-slate-400 mt-0.5 font-mono">{c.id.slice(0, 8)}…</p>
                           </div>
                         </div>

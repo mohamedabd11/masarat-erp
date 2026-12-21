@@ -14,9 +14,12 @@
  *     so calling it on every invoice creation is safe.
  */
 
-import { eq } from 'drizzle-orm';
+import { readBuyerAddress, type BuyerAddress } from '@/lib/buyer-address';
+import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { agencies, invoices } from '@/lib/schema';
+import { agencies, invoices, zatcaProfiles } from '@/lib/schema';
+import { withAgencyContext } from '@/lib/db-context';
+import { describeZatcaFailure, profileKey, readZatcaProfile } from '@/lib/zatca-profile';
 import { decrypt } from '@/lib/crypto';
 import { buildZatcaQr } from '@/lib/zatca-qr';
 import {
@@ -32,7 +35,6 @@ import type {
   ZatcaTransactionType,
   ZatcaVatCategory,
   ZatcaExemptionReason,
-  ZatcaEnvironment,
   ZatcaInvoiceSubmitResponse,
 } from '@masarat/zatca';
 
@@ -46,6 +48,7 @@ export const ZATCA_GENESIS_PIH =
 // ─── Pure record builder ──────────────────────────────────────────────────────
 
 export interface ZatcaRecordItem {
+  vatRateBps?: number; // nominal rate captured at issuance, even when the tax rounds to zero
   description:      string;
   quantity:         number;
   unitPriceHalalas: number;   // excl. VAT
@@ -67,6 +70,7 @@ export interface ZatcaInvoiceRecordInput {
   crNumber?:        string | null;
   buyerName:        string;
   buyerVatNumber?:  string | null;
+  buyerAddress?: BuyerAddress | null;
   vatRatePercent:   number;                 // agency VAT rate, e.g. 15
   invoiceTypeCode?: ZatcaInvoiceTypeCode;   // default '388'
   subtotalHalalas:  number;                 // excl. VAT
@@ -159,6 +163,7 @@ export function buildZatcaInvoiceRecord(input: ZatcaInvoiceRecordInput): ZatcaIn
     buyer: {
       name:      input.buyerName,
       vatNumber: input.buyerVatNumber ?? undefined,
+      ...(input.buyerAddress ? { address: input.buyerAddress } : {}),
     },
     lines,
     totals: {
@@ -196,6 +201,13 @@ function buildLines(input: ZatcaInvoiceRecordInput, vatRate: number): ZatcaInvoi
     && itemsVat === input.vatHalalas;
 
   if (!reconciles) {
+    // Legacy aggregate documents have no captured line rate. Retain their
+    // historical effective rate only if the configured rate cannot explain
+    // the integer VAT. Rounding alone must never create a new percentage.
+    const bps = Math.round(input.vatRatePercent * 100);
+    const expected = Number((BigInt(input.subtotalHalalas) * BigInt(bps) + 5000n) / 10000n);
+    const aggregateRate = input.subtotalHalalas > 0 && expected !== input.vatHalalas
+      ? input.vatHalalas / input.subtotalHalalas : vatRate;
     return [{
       id:                '1',
       name:              'خدمات سفر وسياحة',
@@ -204,7 +216,7 @@ function buildLines(input: ZatcaInvoiceRecordInput, vatRate: number): ZatcaInvoi
       unitPriceExclVat:  input.subtotalHalalas,
       totalPriceExclVat: input.subtotalHalalas,
       vatCategory:       input.vatHalalas > 0 ? 'S' : 'Z',
-      vatRate:           input.vatHalalas > 0 ? vatRate : 0,
+      vatRate:           input.vatHalalas > 0 ? aggregateRate : 0,
       vatAmount:         input.vatHalalas,
     }];
   }
@@ -219,7 +231,8 @@ function buildLines(input: ZatcaInvoiceRecordInput, vatRate: number): ZatcaInvoi
       unitPriceExclVat:  item.unitPriceHalalas,
       totalPriceExclVat: item.totalHalalas - item.vatHalalas,
       vatCategory,
-      vatRate:           item.vatHalalas > 0 ? vatRate : 0,
+      vatRate:           vatCategory === 'S'
+        ? (item.vatRateBps == null ? vatRate : item.vatRateBps / 10_000) : 0,
       vatAmount:         item.vatHalalas,
       ...(vatCategory !== 'S' && item.exemptionReason ? { exemptionReason: item.exemptionReason } : {}),
     };
@@ -249,6 +262,7 @@ export interface ZatcaSubmissionResult {
  * regardless of the subsequent API outcome).
  */
 export async function submitInvoiceToZatca(agencyId: string, invoiceId: string): Promise<ZatcaSubmissionResult> {
+  let claimed = false;
   try {
     const [inv] = await db.select().from(invoices)
       .where(eq(invoices.id, invoiceId));
@@ -264,34 +278,47 @@ export async function submitInvoiceToZatca(agencyId: string, invoiceId: string):
     if (inv.zatcaStatus === 'cleared' || inv.zatcaStatus === 'reported' || inv.zatcaStatus === 'warning') {
       return { submitted: false, status: 'skipped', reason: 'already submitted' };
     }
+    if (inv.zatcaStatus === 'pending') return { submitted: false, status: 'skipped', reason: 'submission pending' };
+
 
     const [agency] = await db.select().from(agencies).where(eq(agencies.id, agencyId));
     if (!agency) return { submitted: false, status: 'skipped', reason: 'agency not found' };
 
-    if (agency.zatcaOnboardingStatus !== 'production') {
+    const env = agency.zatcaEnvironment === 'production' ? 'production' : 'simulation';
+    if (env === 'production' && process.env.VERCEL_ENV === 'preview') {
+      return { submitted: false, status: 'skipped', reason: 'production disabled in preview' };
+    }
+    if ((inv.zatcaEnvironment && inv.zatcaEnvironment !== env) || (inv.zatcaSignedXml && !inv.zatcaEnvironment)) {
+      return { submitted: false, status: 'skipped', reason: 'invoice environment mismatch' };
+    }
+    const profile = await readZatcaProfile(agencyId, env);
+    if (profile?.status !== 'production') {
       return { submitted: false, status: 'skipped', reason: 'agency not production-onboarded' };
     }
-    if (!agency.zatcaProductionCsid || !agency.zatcaProductionSecret
-      || !agency.zatcaPrivateKey || !agency.zatcaCertificatePem) {
+    const credentials = profile.credentials;
+    if (!credentials?.finalToken || !credentials.finalSecret || !credentials.privateKey || !credentials.certificate) {
       return { submitted: false, status: 'skipped', reason: 'missing ZATCA credentials' };
+    }
+    if (profile.vatNumber && profile.vatNumber !== inv.sellerVatNumber) {
+      return { submitted: false, status: 'skipped', reason: 'invoice VAT mismatch' };
     }
     if (!agency.addressAr || agency.addressAr.trim().length < 5) {
       return { submitted: false, status: 'failed', reason: 'seller address missing — update agency settings before ZATCA submission' };
     }
-
+    if (inv.buyerVatNumber && !readBuyerAddress(inv.buyerAddress)) {
+      return { submitted: false, status: 'skipped', reason: 'buyer address missing' };
+    }
     const [csid, secret, privateKeyPem] = await Promise.all([
-      decrypt(agency.zatcaProductionCsid),
-      decrypt(agency.zatcaProductionSecret),
-      decrypt(agency.zatcaPrivateKey),
+      decrypt(credentials.finalToken), decrypt(credentials.finalSecret), decrypt(credentials.privateKey),
     ]);
-    const certificatePem = agency.zatcaCertificatePem;
+    const certificatePem = credentials.certificate;
 
     // For credit/debit notes, fetch the original invoice for BillingReference
     let originalInvoiceUuid: string | undefined;
     let originalInvoiceNumber: string | undefined;
     if ((inv.type === '381' || inv.type === '383') && inv.originalInvoiceId) {
       const [origInv] = await db.select({ zatcaUuid: invoices.zatcaUuid, invoiceNumber: invoices.invoiceNumber })
-        .from(invoices).where(eq(invoices.id, inv.originalInvoiceId));
+        .from(invoices).where(and(eq(invoices.id, inv.originalInvoiceId), eq(invoices.agencyId, agencyId)));
       originalInvoiceUuid   = origInv?.zatcaUuid ?? undefined;
       originalInvoiceNumber = origInv?.invoiceNumber ?? undefined;
     }
@@ -307,6 +334,7 @@ export async function submitInvoiceToZatca(agencyId: string, invoiceId: string):
       crNumber:        inv.sellerCrNumber,
       buyerName:       inv.buyerNameAr || inv.buyerNameEn || 'عميل نقدي',
       buyerVatNumber:  inv.buyerVatNumber ?? null,
+      buyerAddress:    inv.buyerAddress,
       vatRatePercent:  agency.vatRate ?? 15,
       invoiceTypeCode: inv.type as '388' | '381' | '383',
       subtotalHalalas: inv.subtotalHalalas,
@@ -317,16 +345,24 @@ export async function submitInvoiceToZatca(agencyId: string, invoiceId: string):
       originalInvoiceNumber,
     });
 
-    // ── Advance the chain atomically: lock the agency row, take PIH + next ICV,
-    //    sign, persist the signed artefacts, move the chain head forward. ──────
-    const { signedXml, invoiceHash, qrCodeData, icv, pih } = await db.transaction(async (tx) => {
-      const [locked] = await tx.select({
-        pih:     agencies.zatcaLastInvoiceHash,
-        counter: agencies.zatcaInvoiceCounter,
-      }).from(agencies).where(eq(agencies.id, agencyId)).for('update');
-
-      const pih = locked?.pih ?? ZATCA_GENESIS_PIH;
-      const icv = Number(locked?.counter ?? 0) + 1;
+    const signedPayload = await withAgencyContext(agencyId, async tx => {
+      const [selected] = await tx.select({ environment: agencies.zatcaEnvironment })
+        .from(agencies).where(eq(agencies.id, agencyId)).for('update');
+      const [locked] = await tx.select().from(zatcaProfiles).where(profileKey(agencyId, env)).for('update');
+      if (selected?.environment !== env || locked?.status !== 'production' ||
+          locked.credentials?.finalToken !== credentials.finalToken) return null;
+      const [current] = await tx.select({ status: invoices.zatcaStatus, environment: invoices.zatcaEnvironment,
+        signedXml: invoices.zatcaSignedXml, hash: invoices.zatcaHash }).from(invoices)
+        .where(and(eq(invoices.id, invoiceId), eq(invoices.agencyId, agencyId))).for('update');
+      if (!current || ['pending', 'cleared', 'reported', 'warning'].includes(current.status) ||
+          (current.environment && current.environment !== env)) return null;
+      if (current.signedXml && current.hash) {
+        if (current.environment !== env) return null;
+        await tx.update(invoices).set({ zatcaStatus: 'pending' }).where(eq(invoices.id, invoiceId));
+        return { signedXml: current.signedXml, invoiceHash: current.hash };
+      }
+      const pih = locked.lastInvoiceHash ?? ZATCA_GENESIS_PIH;
+      const icv = locked.invoiceCounter + 1;
 
       const xml = buildInvoiceXml(record.invoice, pih, icv);
       const signed = signInvoiceXmlWithQr({
@@ -340,12 +376,13 @@ export async function submitInvoiceToZatca(agencyId: string, invoiceId: string):
         totalVat:       record.invoice.totals.totalVat,
       });
 
-      await tx.update(agencies).set({
-        zatcaLastInvoiceHash: signed.invoiceHash,
-        zatcaInvoiceCounter:  icv,
-      }).where(eq(agencies.id, agencyId));
+      await tx.update(zatcaProfiles).set({
+        lastInvoiceHash: signed.invoiceHash,
+        invoiceCounter: icv,
+      }).where(profileKey(agencyId, env));
 
       await tx.update(invoices).set({
+        zatcaEnvironment: env,
         zatcaHash:      signed.invoiceHash,
         zatcaQr:        signed.qrCodeData,
         zatcaSignedXml: signed.signedXml,
@@ -354,11 +391,14 @@ export async function submitInvoiceToZatca(agencyId: string, invoiceId: string):
         zatcaStatus:    'pending',
       }).where(eq(invoices.id, invoiceId));
 
-      return { ...signed, icv, pih };
+      return { signedXml: signed.signedXml, invoiceHash: signed.invoiceHash };
     });
 
+    if (!signedPayload) return { submitted: false, status: 'skipped', reason: 'already submitted or pending' };
+    claimed = true;
+    const { signedXml, invoiceHash } = signedPayload;
+
     // ── Network call (outside the row lock) ─────────────────────────────────
-    const env = (agency.zatcaEnvironment === 'production' ? 'production' : 'simulation') as ZatcaEnvironment;
     const payload = {
       invoiceHash,
       uuid:    inv.zatcaUuid,
@@ -374,9 +414,9 @@ export async function submitInvoiceToZatca(agencyId: string, invoiceId: string):
       await db.update(invoices).set({
         zatcaStatus:      'failed',
         zatcaSubmittedAt: new Date(),
-        zatcaResponse:    { error: String(apiErr) },
+        zatcaResponse:    { error: describeZatcaFailure(apiErr) },
       }).where(eq(invoices.id, invoiceId));
-      return { submitted: false, status: 'failed', reason: String(apiErr) };
+      return { submitted: false, status: 'failed', reason: describeZatcaFailure(apiErr) };
     }
 
     const vStatus = response.validationResults?.status;
@@ -393,9 +433,11 @@ export async function submitInvoiceToZatca(agencyId: string, invoiceId: string):
 
     return { submitted: status !== 'failed', status };
   } catch (err) {
+    if (claimed) await db.update(invoices).set({ zatcaStatus: 'failed' })
+      .where(eq(invoices.id, invoiceId)).catch(() => {});
     // Submission must never break invoice issuance — log and surface as failed.
-    console.error(JSON.stringify({ event: 'zatca_submit_failed', invoiceId, error: String(err) }));
-    return { submitted: false, status: 'failed', reason: String(err) };
+    console.error(JSON.stringify({ event: 'zatca_submit_failed', invoiceId, error: describeZatcaFailure(err) }));
+    return { submitted: false, status: 'failed', reason: describeZatcaFailure(err) };
   }
 }
 
@@ -416,6 +458,7 @@ export function parseStoredInvoiceItems(raw: unknown): ZatcaRecordItem[] | undef
       || typeof it['vatHalalas'] !== 'number'
       || typeof it['totalHalalas'] !== 'number') return undefined;
     items.push({
+      ...(typeof it['vatRateBps'] === 'number' ? { vatRateBps: it['vatRateBps'] } : {}),
       description:      it['description'],
       quantity:         it['quantity'],
       unitPriceHalalas: it['unitPriceHalalas'],

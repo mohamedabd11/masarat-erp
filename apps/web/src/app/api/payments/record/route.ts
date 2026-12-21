@@ -1,13 +1,19 @@
+import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
-import { eq, and, sql } from 'drizzle-orm';
-import { db } from '@/lib/db';
-import { invoices, bookings, payments, journalEntries, journalLines } from '@/lib/schema';
+import { and, eq } from 'drizzle-orm';
+import { readForAgency } from '@/lib/db-context';
+import { invoiceOutstanding, invoiceSettlementStatus } from '@/lib/invoice-presentation';
+import { invoices, payments, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
-import { withIdempotency, markIdempotencyComplete } from '@/lib/idempotency';
+import { acknowledge, deliveryUser } from '@/lib/posting-delivery';
+import { postOnce } from '@/lib/post-once';
+import { collect, lockReceivable } from '@/lib/collection';
 import { getNextReceiptNumber, getNextJournalNumber } from '@/lib/invoice-counter';
 import { assertPeriodOpen } from '@/lib/period-lock';
+import { buildCustomerReceiptLines } from '@/lib/payment-journal';
 
 interface PaymentRecordBody {
+  bankAccountId?: string;
   bookingId?:    string;
   invoiceId:     string;
   amountHalalas: number;
@@ -17,151 +23,107 @@ interface PaymentRecordBody {
   idempotencyKey?: string;
 }
 
-const METHOD_ACCOUNT: Record<string, { code: string; ar: string; en: string }> = {
-  cash:          { code: '1100', ar: 'الصندوق النقدي', en: 'Cash' },
-  bank_transfer: { code: '1110', ar: 'البنك',           en: 'Bank' },
-  card:          { code: '1115', ar: 'نقاط البيع',      en: 'POS / Card' },
-  online:        { code: '1115', ar: 'نقاط البيع',      en: 'POS / Card' },
-};
-const AC_RECEIVABLE = { code: '1120', ar: 'ذمم مدينة - عملاء', en: 'Accounts Receivable' };
+const VALID_PAYMENT_METHODS = new Set<PaymentRecordBody['paymentMethod']>([
+  'cash', 'bank_transfer', 'card', 'online',
+]);
 
 export async function POST(request: Request) {
   try {
     const { uid, agencyId, role } = await verifyAuth(request);
     assertRole(role, [...ROLES_ACCOUNTANT_UP]);
+    const ack = await acknowledge(request, agencyId, uid, 'processPayment');
+    if (ack) return ack;
 
     const body = await request.json() as PaymentRecordBody;
     const { bookingId, invoiceId, amountHalalas, paymentMethod, reference, notes } = body;
-    const idempKey = body.idempotencyKey ?? crypto.randomUUID();
 
-    if (!invoiceId) {
+    if (typeof invoiceId !== 'string' || !invoiceId.trim()) {
       return NextResponse.json({ error: 'invoiceId مطلوب' }, { status: 400 });
     }
-    if (!Number.isInteger(amountHalalas) || amountHalalas <= 0) {
+    if (!Number.isSafeInteger(amountHalalas) || amountHalalas <= 0) {
       return NextResponse.json({ error: 'مبلغ الدفعة غير صالح' }, { status: 400 });
     }
+    if (!VALID_PAYMENT_METHODS.has(paymentMethod)) {
+      return NextResponse.json({ error: 'طريقة الدفع غير صالحة' }, { status: 400 });
+    }
 
-    const result = await withIdempotency(idempKey, agencyId, 'processPayment', async () => {
-      return db.transaction(async (tx) => {
+    const { result, delivery } = await postOnce(agencyId, 'processPayment', body, async tx => {
+      const now = new Date();
+      const year = now.getFullYear();
+      const today = now.toISOString().split('T')[0]!;
+      await assertPeriodOpen(agencyId, today, tx);
+      const invoice = await lockReceivable(tx, agencyId, invoiceId);
+      if (bookingId && invoice.bookingId !== bookingId) throw new BusinessError('الفاتورة لا تنتمي لهذا الحجز', 400);
+      const updated = await collect(tx, invoice, amountHalalas, now);
 
-        // ── 0. Period lock ─────────────────────────────────────────────────
-        const today = new Date().toISOString().split('T')[0]!;
-        await assertPeriodOpen(agencyId, today, tx);
+      const treasury = await treasuryAccount(tx, agencyId, paymentMethod, body.bankAccountId);
+      const paymentId     = crypto.randomUUID();
+      await moveFunds(tx, treasury, amountHalalas, today, 'payment', paymentId, 'تحصيل فاتورة');
+      const receiptNumber = await getNextReceiptNumber(agencyId, year, tx);
+      const jeNumber      = await getNextJournalNumber(agencyId, year, tx);
+      const jeId          = crypto.randomUUID();
 
-        // ── 1. Read ────────────────────────────────────────────────────────
-        const [invoice] = await tx.select().from(invoices).where(
-          and(eq(invoices.id, invoiceId), eq(invoices.agencyId, agencyId)),
-        );
-        if (!invoice) throw new BusinessError(`الفاتورة ${invoiceId} غير موجودة`, 404);
-        if (bookingId && invoice.bookingId && invoice.bookingId !== bookingId) throw new BusinessError('الفاتورة لا تنتمي لهذا الحجز', 400);
-        // A cancelled/refunded/fully-credited invoice has had its receivable
-        // reversed — recording a payment would credit AR that no longer exists
-        // (negative AR / unbalanced TB).
-        if (invoice.status === 'cancelled' || invoice.status === 'refunded' || invoice.status === 'credit_noted') {
-          const label = invoice.status === 'cancelled' ? 'ملغاة' : invoice.status === 'refunded' ? 'مستردة' : 'مُصدر بها إشعار دائن';
-          throw new BusinessError(`لا يمكن تسجيل دفعة على فاتورة ${label}`, 422);
-        }
-
-        // ── 2. Validate (fast-fail before any writes) ──────────────────────
-        const currentDue = invoice.totalHalalas - invoice.paidHalalas;
-        if (amountHalalas > currentDue) {
-          throw new BusinessError(`المبلغ (${amountHalalas / 100} ر.س) يتجاوز المستحق (${currentDue / 100} ر.س)`, 400);
-        }
-
-        // ── 3. Calculate ────────────────────────────────────────────────────
-        const now  = new Date();
-        const year = now.getFullYear();
-
-        // ── 4. Counters + IDs ───────────────────────────────────────────────
-        const receiptNumber = await getNextReceiptNumber(agencyId, year, tx);
-        const jeNumber      = await getNextJournalNumber(agencyId, year, tx);
-        const paymentId     = crypto.randomUUID();
-        const jeId          = crypto.randomUUID();
-        const cashAc        = METHOD_ACCOUNT[paymentMethod] ?? METHOD_ACCOUNT['bank_transfer']!;
-
-        // ── 5. Write ────────────────────────────────────────────────────────
-        await tx.insert(payments).values({
-          id:            paymentId,
-          agencyId,
-          invoiceId,
-          bookingId,
-          customerId:    invoice.customerId ?? null,
-          customerName:  invoice.buyerNameAr ?? '',
-          amountHalalas,
-          method:        paymentMethod,
-          reference:     reference ?? null,
-          voucherNumber: receiptNumber,
-          date:          today,
-          notes:         notes ?? null,
-          journalEntryId: jeId,
-          createdBy:     uid,
-        });
-
-        await tx.insert(journalEntries).values({
-          id:                 jeId,
-          agencyId,
-          entryNumber:        jeNumber,
-          date:               today,
-          descriptionAr:      `استلام دفعة — ${invoice.invoiceNumber} — ${receiptNumber}`,
-          source:             'payment',
-          sourceId:           paymentId,
-          isPosted:           true,
-          totalDebitHalalas:  amountHalalas,
-          totalCreditHalalas: amountHalalas,
-          createdBy:          uid,
-        });
-
-        await tx.insert(journalLines).values([
-          { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: cashAc.code, accountNameAr: cashAc.ar, accountNameEn: cashAc.en, debitHalalas: amountHalalas, creditHalalas: 0, sortOrder: 1 },
-          { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: AC_RECEIVABLE.code, accountNameAr: AC_RECEIVABLE.ar, accountNameEn: AC_RECEIVABLE.en, debitHalalas: 0, creditHalalas: amountHalalas, sortOrder: 2 },
-        ]);
-
-        // Atomic update: only succeeds if remaining due still covers the amount.
-        // This prevents double-payment from concurrent requests that both passed the
-        // fast-fail check above with the same snapshot.
-        const [updatedInvoice] = await tx.update(invoices)
-          .set({
-            paidHalalas: sql`${invoices.paidHalalas} + ${amountHalalas}`,
-            status: sql`CASE WHEN ${invoices.paidHalalas} + ${amountHalalas} >= ${invoices.totalHalalas} THEN 'paid' ELSE 'partial' END`,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(invoices.id, invoiceId),
-              sql`(${invoices.totalHalalas} - ${invoices.paidHalalas}) >= ${amountHalalas}`,
-            ),
-          )
-          .returning({ paidHalalas: invoices.paidHalalas, totalHalalas: invoices.totalHalalas });
-
-        if (!updatedInvoice) {
-          throw new BusinessError('تعذّر تسجيل الدفعة — قد تكون دفعة أخرى سجّلت في نفس الوقت، حاول مجدداً', 400);
-        }
-
-        const newPaidHalalas = updatedInvoice.paidHalalas;
-        const isFullyPaid    = newPaidHalalas >= updatedInvoice.totalHalalas;
-
-        // Update the booking tied to THIS invoice — never the body-supplied
-        // bookingId, which is attacker-controlled. invoice.bookingId is the
-        // trusted, agency-scoped link; the UPDATE is also scoped by agencyId so
-        // a cross-tenant booking can never be touched (RLS provides no backstop).
-        if (invoice.bookingId) {
-          await tx.update(bookings)
-            .set({ paidHalalas: sql`${bookings.paidHalalas} + ${amountHalalas}`, updatedAt: now })
-            .where(and(eq(bookings.id, invoice.bookingId), eq(bookings.agencyId, agencyId)));
-        }
-
-        await markIdempotencyComplete(tx, agencyId, 'processPayment', idempKey, { paymentId, receiptNumber });
-
-        return {
-          paymentId,
-          receiptNumber,
-          remainingDueHalalas: updatedInvoice.totalHalalas - newPaidHalalas,
-          invoiceStatus: isFullyPaid ? 'fully_paid' : 'partial',
-        };
+      await tx.insert(payments).values({
+        id:            paymentId,
+        agencyId,
+        invoiceId,
+        bookingId:     invoice.bookingId ?? null,
+        customerId:    invoice.customerId ?? null,
+        customerName:  invoice.buyerNameAr ?? '',
+        amountHalalas,
+        method:        paymentMethod,
+        reference:     reference ?? null,
+        voucherNumber: receiptNumber,
+        date:          today,
+        notes:         notes ?? null,
+        journalEntryId: jeId,
+        createdBy:     uid,
       });
-    });
 
-    return NextResponse.json({ success: true, ...result });
+      await tx.insert(journalEntries).values({
+        id:                 jeId,
+        agencyId,
+        entryNumber:        jeNumber,
+        date:               today,
+        descriptionAr:      `استلام دفعة — ${invoice.invoiceNumber} — ${receiptNumber}`,
+        source:             'payment',
+        sourceId:           paymentId,
+        isPosted:           true,
+        totalDebitHalalas:  amountHalalas,
+        totalCreditHalalas: amountHalalas,
+        createdBy:          uid,
+      });
+
+      await tx.insert(journalLines).values(
+        buildCustomerReceiptLines(amountHalalas, paymentMethod).map((l, i) => ({
+          id: crypto.randomUUID(), entryId: jeId, agencyId,
+          accountCode: l.code, accountNameAr: l.ar, accountNameEn: l.en,
+          debitHalalas: l.dr, creditHalalas: l.cr, sortOrder: i + 1,
+        })),
+      );
+
+      return {
+        paymentId, receiptNumber,
+        remainingDueHalalas: updated.totalHalalas - updated.paidHalalas - updated.creditedHalalas,
+        invoiceStatus: invoiceSettlementStatus(updated),
+      };
+    }, deliveryUser(request, uid));
+
+    if (delivery?.recovered) {
+      // The receipt is immutable. Its original balance may already have
+      // changed through later collections, credits or refunds.
+      const [currentInvoice] = await readForAgency(agencyId, tx => tx.select({
+        type: invoices.type, status: invoices.status, totalHalalas: invoices.totalHalalas,
+        paidHalalas: invoices.paidHalalas, creditedHalalas: invoices.creditedHalalas,
+        cancelledHalalas: invoices.cancelledHalalas,
+      }).from(invoices).where(and(eq(invoices.id, invoiceId), eq(invoices.agencyId, agencyId))));
+      if (!currentInvoice) throw new BusinessError('تعذّر مطابقة رصيد الفاتورة مع السند السابق', 409);
+      return NextResponse.json({ success: true, ...delivery, ...result, currentInvoice,
+        remainingDueHalalas: invoiceOutstanding(currentInvoice),
+        invoiceStatus: invoiceSettlementStatus(currentInvoice),
+      });
+    }
+    return NextResponse.json({ success: true, ...delivery, ...result });
   } catch (err) {
     if (err instanceof ApiAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

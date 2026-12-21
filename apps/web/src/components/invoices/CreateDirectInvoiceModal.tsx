@@ -1,9 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { BUYER_ADDRESS_FIELDS, readBuyerAddress, type BuyerAddress } from '@/lib/buyer-address';
+import { directInvoiceVat } from '@/lib/direct-invoice-vat';
+import { useState, useEffect, useRef } from 'react';
 import { useLocale } from 'next-intl';
 import { X, Plus, Trash2, FileText, Loader2 } from 'lucide-react';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, ApiError } from '@/lib/api-client';
+import { useAuth } from '@masarat/firebase';
+import { CustomerSearch, type CustomerRecord } from '@/components/customers/CustomerSearch';
 
 const SERVICE_TYPES = [
   { value: 'flight',        ar: 'طيران',          en: 'Flight' },
@@ -27,6 +31,7 @@ interface Line {
   descriptionAr:    string;
   quantity:         number;
   unitPrice:        string;
+  unitDiscount:     string;
 }
 
 interface AgencyVat {
@@ -42,14 +47,20 @@ interface Props {
 const IC = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white';
 
 function blankLine(): Line {
-  return { key: crypto.randomUUID(), serviceType: 'flight', descriptionAr: '', quantity: 1, unitPrice: '' };
+  return { key: crypto.randomUUID(), serviceType: 'flight', descriptionAr: '', quantity: 1, unitPrice: '', unitDiscount: '' };
 }
 
 export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
   const locale = useLocale();
   const isAr   = locale === 'ar';
+  const { user } = useAuth();
+  const [customer, setCustomer] = useState<CustomerRecord | null>(null);
+  const [loadingBuyer, setLoadingBuyer] = useState(false);
 
   const [vatInfo,       setVatInfo]       = useState<AgencyVat | null>(null);
+  const [businessBuyer, setBusinessBuyer] = useState(false);
+  const [buyerVatNumber, setBuyerVatNumber] = useState('');
+  const [buyerAddress, setBuyerAddress] = useState<Record<string, string>>({});
   const [buyerNameAr,   setBuyerNameAr]   = useState('');
   const [buyerPhone,    setBuyerPhone]    = useState('');
   const [dueDate,       setDueDate]       = useState('');
@@ -58,25 +69,64 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
   const [submitting,    setSubmitting]    = useState(false);
   const [error,         setError]         = useState('');
 
-  // Load agency VAT settings once
+  // A lost response must reuse the same key for this open form.
+  const attempt = useRef<string | null>(null);
+
+  // A failed settings request does not imply that the agency is unregistered.
+  const [vatFailed, setVatFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    apiFetch<{ agency: { isVatRegistered: boolean; vatRate: number } }>('/api/settings')
-      .then(d => setVatInfo({ isVatRegistered: d.agency.isVatRegistered, vatRate: d.agency.vatRate ?? 15 }))
-      .catch(() => setVatInfo({ isVatRegistered: false, vatRate: 15 }));
-  }, []);
+    let current = true;
+    apiFetch<{ agency: AgencyVat }>('/api/settings?view=vat')
+      .then(({agency}) => {
+        if (!current) return;
+        if (typeof agency?.isVatRegistered !== 'boolean'
+            || (agency.isVatRegistered && directInvoiceVat(0, agency.vatRate) === null)) {
+          setVatFailed(true);
+          return;
+        }
+        setVatInfo(agency);
+      })
+      .catch(() => { if (current) setVatFailed(true); });
+    return () => { current = false; };
+  }, [retry]);
 
   const isVat  = vatInfo?.isVatRegistered ?? false;
   const vatPct = vatInfo?.vatRate ?? 15;
 
-  // Live totals
-  const subtotalHalalas = lines.reduce((sum, l) => {
-    const price = parseFloat(l.unitPrice || '0');
-    return sum + Math.round(price * 100 * Math.max(1, l.quantity));
-  }, 0);
-  const vatHalalas   = isVat ? Math.round(subtotalHalalas * vatPct / 100) : 0;
+  async function selectBuyer(record: CustomerRecord) {
+    setLoadingBuyer(true);
+    setError('');
+    try {
+      const { customer: billing } = await apiFetch<{ customer: {
+        nameAr: string; nameEn: string | null; phone: string | null; vatNumber: string | null; nationalAddress: BuyerAddress | null;
+      } }>(`/api/customers/${encodeURIComponent(record.id)}?view=billing`, { cache: 'no-store' });
+      setCustomer({ ...record, nameAr: billing.nameAr, nameEn: billing.nameEn ?? undefined,
+        phone: billing.phone ?? '', vatNumber: billing.vatNumber ?? undefined });
+      setBuyerNameAr(billing.nameAr);
+      setBuyerPhone(billing.phone ?? '');
+      setBuyerVatNumber(billing.vatNumber ?? '');
+      setBusinessBuyer(isVat && !!billing.vatNumber);
+      setBuyerAddress(billing.nationalAddress ?? {});
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (isAr ? 'تعذّر تحميل بيانات المشتري' : 'Could not load buyer details'));
+    } finally {
+      setLoadingBuyer(false);
+    }
+  }
+
+  // Match the API rounding order: price in halalas, then per-line VAT.
+  const validQuantity = (q: number) => Number.isSafeInteger(q) && q > 0;
+  const toHalalas = (value: string) => Math.round(Number(value) * 100);
+  const netOf = (l: Line) => validQuantity(l.quantity)
+    ? (toHalalas(l.unitPrice) - toHalalas(l.unitDiscount)) * l.quantity : 0;
+  const vatOf = (net: number) => directInvoiceVat(net, isVat ? vatPct : 0) ?? NaN;
+  const subtotalHalalas = lines.reduce((sum, l) => sum + netOf(l), 0);
+  const vatHalalas = lines.reduce((sum, l) => sum + vatOf(netOf(l)), 0);
   const totalHalalas = subtotalHalalas + vatHalalas;
 
   function fmt(halalas: number) {
+    if (!Number.isSafeInteger(halalas)) return '—';
     return (halalas / 100).toLocaleString(isAr ? 'ar-SA' : 'en-SA', {
       minimumFractionDigits: 2, maximumFractionDigits: 2,
     });
@@ -90,14 +140,31 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!vatInfo || submitting || loadingBuyer) return;
     setError('');
 
+    if (businessBuyer && (!/^3\d{13}3$/.test(buyerVatNumber.trim()) || !readBuyerAddress(buyerAddress))) {
+      setError(isAr ? 'أدخل الرقم الضريبي والعنوان الوطني الكامل للمشتري.' : 'Enter the buyer’s VAT number and complete national address.');
+      return;
+    }
     if (!buyerNameAr.trim()) {
       setError(isAr ? 'اسم العميل مطلوب' : 'Customer name is required');
       return;
     }
     if (lines.some(l => !l.descriptionAr.trim())) {
       setError(isAr ? 'أدخل وصفاً لكل بند' : 'Enter a description for each line');
+      return;
+    }
+    if (lines.some(l => !validQuantity(l.quantity))) {
+      setError(isAr ? 'الكمية يجب أن تكون عدداً صحيحاً موجباً' : 'Enter a positive whole quantity for each line');
+      return;
+    }
+    if (lines.some(l => toHalalas(l.unitDiscount) < 0 || toHalalas(l.unitDiscount) > toHalalas(l.unitPrice))) {
+      setError(isAr ? 'خصم الوحدة يجب أن يكون بين صفر وسعرها' : 'The unit discount must be between zero and the unit price');
+      return;
+    }
+    if (!Number.isSafeInteger(totalHalalas)) {
+      setError(isAr ? 'تحقق من المبالغ ومعدل ضريبة المنشأة' : 'Check the amounts and agency VAT rate');
       return;
     }
     if (totalHalalas <= 0) {
@@ -107,23 +174,41 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
 
     setSubmitting(true);
     try {
+      attempt.current ??= crypto.randomUUID();
       const data = await apiFetch<{ id: string; invoiceNumber: string }>('/api/invoices/create-direct', {
         method: 'POST',
         body: JSON.stringify({
+          idempotencyKey: attempt.current,
+          expectedVat: { isVatRegistered: isVat, vatRate: vatPct },
           buyerNameAr:  buyerNameAr.trim(),
+          ...(businessBuyer ? { buyerVatNumber: buyerVatNumber.trim(), buyerAddress: readBuyerAddress(buyerAddress) } : {}),
+          buyerNameEn:  customer?.nameEn,
           buyerPhone:   buyerPhone.trim() || undefined,
+          customerId:   customer?.id,
           dueDate:      dueDate || undefined,
           notes:        notes.trim() || undefined,
           lines: lines.map(l => ({
             serviceType:      l.serviceType === '__custom__' ? (l.customServiceAr?.trim() || 'other') : l.serviceType,
             descriptionAr:    l.descriptionAr.trim(),
-            quantity:         Math.max(1, l.quantity),
-            unitPriceHalalas: Math.round(parseFloat(l.unitPrice || '0') * 100),
+            quantity:         l.quantity,
+            unitPriceHalalas: toHalalas(l.unitPrice),
+            unitDiscountHalalas: toHalalas(l.unitDiscount),
           })),
         }),
       });
       onSuccess(data.id, data.invoiceNumber);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'VAT_SETTINGS_CHANGED') {
+        // The server rejected this attempt without a posting. Keep the inputs,
+        // reload the preview and require another explicit click to issue.
+        attempt.current = null;
+        setVatInfo(null);
+        setVatFailed(false);
+        setRetry(n => n + 1);
+        setError(isAr ? 'تغيّرت إعدادات الضريبة. راجع الإجمالي الجديد ثم أكّد الإصدار.'
+          : 'VAT settings changed. Review the new total, then confirm issuance.');
+        return;
+      }
       setError(err instanceof Error ? err.message : (isAr ? 'خطأ في الخادم' : 'Server error'));
     } finally {
       setSubmitting(false);
@@ -135,7 +220,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="bg-white w-full sm:max-w-xl sm:rounded-2xl rounded-t-2xl max-h-[94dvh] flex flex-col shadow-2xl">
+      <div className="bg-white w-full sm:max-w-xl sm:rounded-2xl rounded-t-2xl max-h-[94dvh] flex flex-col shadow-2xl animate-slide-up sm:animate-none">
 
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 flex-shrink-0">
@@ -149,7 +234,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
             {vatInfo && (
               <p className="text-[11px] text-slate-400 mt-0.5">
                 {isVat
-                  ? (isAr ? `فاتورة ضريبية (مرحلة أولى) — ضريبة ${vatPct}%` : `Tax Invoice (Phase 1) — ${vatPct}% VAT`)
+                  ? (isAr ? `فاتورة ضريبية — ضريبة ${vatPct}%` : `Tax Invoice — ${vatPct}% VAT`)
                   : (isAr ? 'فاتورة تجارية — بدون ضريبة' : 'Commercial Invoice — No VAT')}
               </p>
             )}
@@ -160,24 +245,19 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
         {/* Scrollable body */}
         <form id="direct-invoice-form" onSubmit={submit} className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
 
-          {/* ── ZATCA Phase 2 notice (VAT-registered only) ─────────── */}
-          {isVat && (
-            <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200">
-              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-amber-500 flex-shrink-0 mt-0.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
-              <p className="text-[11px] text-amber-800 leading-relaxed">
-                {isAr
-                  ? 'الفوترة الإلكترونية عبر هيئة الزكاة (المرحلة الثانية) غير مفعّلة حالياً. سيتم إصدار فاتورة ضريبية ورقية (مرحلة أولى) فقط.'
-                  : 'ZATCA Phase 2 e-invoicing is not yet active. A paper-based tax invoice (Phase 1) will be issued.'}
-              </p>
-            </div>
-          )}
-
+          <fieldset disabled={submitting} className="space-y-5">
           {/* ── Customer ──────────────────────────────────────────── */}
           <section className="space-y-3">
             <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
               {isAr ? 'بيانات العميل' : 'Customer'}
             </h3>
             <div className="grid grid-cols-2 gap-3">
+              {user?.agencyId && <div className="col-span-2">
+                {customer ? <button type="button" className="rounded-lg border px-3 py-2 text-sm text-brand-700" onClick={() => { setCustomer(null); setBusinessBuyer(false); setBuyerVatNumber(''); setBuyerAddress({}); }}>
+                  {isAr ? 'تغيير العميل المرتبط' : 'Change linked customer'}
+                </button> : loadingBuyer ? <p role="status" className="text-sm">{isAr ? 'جارٍ تحميل بيانات المشتري…' : 'Loading buyer details…'}</p>
+                  : <CustomerSearch agencyId={user.agencyId} onSelect={record => void selectBuyer(record)} />}
+              </div>}
               <div className="col-span-2">
                 <label className="block text-xs font-medium text-slate-600 mb-1">
                   {isAr ? 'اسم العميل *' : 'Customer Name *'}
@@ -185,10 +265,32 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
                 <input
                   className={IC}
                   value={buyerNameAr}
+                  readOnly={!!customer}
                   onChange={e => setBuyerNameAr(e.target.value)}
                   placeholder={isAr ? 'الاسم الكامل للعميل' : 'Full customer name'}
                 />
               </div>
+              {isVat && <label className="col-span-2 flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" checked={businessBuyer} disabled={!!customer?.vatNumber}
+                  onChange={event => setBusinessBuyer(event.target.checked)} />
+                {isAr ? 'فاتورة لمنشأة (B2B)' : 'Business invoice (B2B)'}
+              </label>}
+              {businessBuyer && (
+                <>
+                  <label className="col-span-2 text-sm">
+                    {isAr ? 'الرقم الضريبي للمشتري' : 'Buyer VAT number'}
+                    <input className={IC} dir="ltr" inputMode="numeric" maxLength={15}
+                      value={buyerVatNumber} readOnly={!!customer?.vatNumber}
+                      onChange={event => setBuyerVatNumber(event.target.value)} />
+                  </label>
+                  {BUYER_ADDRESS_FIELDS.map(([key, ar, en]) => <label key={key} className="text-sm">
+                    {isAr ? ar : en}
+                    <input className={IC} value={buyerAddress[key] ?? ''}
+                      inputMode={key === 'buildingNumber' || key === 'postalCode' ? 'numeric' : 'text'}
+                      onChange={event => setBuyerAddress(previous => ({ ...previous, [key]: event.target.value }))} />
+                  </label>)}
+                </>
+              )}
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
                   {isAr ? 'رقم الجوال' : 'Mobile'}
@@ -234,8 +336,8 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
 
             <div className="space-y-3">
               {lines.map((line, idx) => {
-                const lineNet   = Math.round(parseFloat(line.unitPrice || '0') * 100 * Math.max(1, line.quantity));
-                const lineVat   = isVat ? Math.round(lineNet * vatPct / 100) : 0;
+                const lineNet   = netOf(line);
+                const lineVat   = vatOf(lineNet);
                 const lineTotal = lineNet + lineVat;
                 return (
                   <div key={line.key} className="rounded-xl border border-slate-200 p-3 bg-slate-50/60 space-y-2.5">
@@ -299,7 +401,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
                     </div>
 
                     {/* Qty + Price */}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">
                           {isAr ? 'الكمية' : 'Qty'}
@@ -308,12 +410,18 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
                           type="number"
                           min={1}
                           className={IC}
-                          value={line.quantity}
-                          onChange={e => setLine(line.key, 'quantity', Math.max(1, parseInt(e.target.value) || 1))}
+                          step={1} required
+                          value={Number.isNaN(line.quantity) ? '' : line.quantity}
+                          onChange={e => setLine(line.key, 'quantity', e.target.valueAsNumber)}
                           dir="ltr"
                           inputMode="numeric"
                         />
                       </div>
+                      <label className="block text-xs font-medium text-slate-600">
+                        {isAr ? 'خصم الوحدة (ريال)' : 'Unit Discount (SAR)'}
+                        <input type="number" step="0.01" min={0} max={Number(line.unitPrice)} className={`${IC} mt-1`}
+                          value={line.unitDiscount} onChange={event => setLine(line.key, 'unitDiscount', event.target.value)} dir="ltr" inputMode="decimal" />
+                      </label>
                       <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">
                           {isAr ? 'السعر (ريال)' : 'Unit Price (SAR)'}
@@ -333,7 +441,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
                     </div>
 
                     {/* Line subtotal badge */}
-                    {lineTotal > 0 && (
+                    {vatInfo && lineTotal > 0 && (
                       <div className="flex justify-end">
                         <span className="text-[11px] text-slate-500">
                           {isAr ? 'إجمالي البند:' : 'Line total:'}&nbsp;
@@ -365,7 +473,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
           </section>
 
           {/* ── Summary ───────────────────────────────────────────── */}
-          {totalHalalas > 0 && (
+          {vatInfo && totalHalalas > 0 && (
             <div className="rounded-xl bg-slate-900 text-white p-4 space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-slate-300">{isAr ? 'المجموع (قبل الضريبة)' : 'Subtotal (excl. VAT)'}</span>
@@ -386,6 +494,16 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
             </div>
           )}
 
+          {vatFailed && (
+            <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+              {isAr ? 'تعذر التحقق من إعدادات الضريبة. أعد المحاولة قبل الإصدار.' : 'Unable to verify VAT settings. Retry before issuing the invoice.'}
+              <button type="button" className="ms-2 font-bold underline"
+                onClick={() => { setVatFailed(false); setRetry(n => n + 1); }}>
+                {isAr ? 'إعادة المحاولة' : 'Retry'}
+              </button>
+            </div>
+          )}
+
           {/* Error */}
           {error && (
             <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2.5 text-sm text-red-700">
@@ -393,6 +511,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
             </div>
           )}
 
+          </fieldset>
           <div className="h-2" />
         </form>
 

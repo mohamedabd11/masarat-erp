@@ -31,7 +31,6 @@ export function OnboardingBanner() {
   const [steps, setSteps]           = useState<Step[]>([]);
   const [loading, setLoading]       = useState(true);
   const [dismissed, setDismissed]   = useState(false);
-  const [allDone, setAllDone]       = useState(false);
 
   // Check if permanently dismissed
   useEffect(() => {
@@ -43,6 +42,7 @@ export function OnboardingBanner() {
   // Load agency data and derive steps
   useEffect(() => {
     if (!agencyId || dismissed) { setLoading(false); return; }
+    setLoading(true);
     let cancelled = false;
 
     async function load() {
@@ -79,7 +79,7 @@ export function OnboardingBanner() {
             en:     'Configure Invoice Type',
             descAr: ag.isVatRegistered
               ? 'أنت مسجّل بضريبة القيمة المضافة — تأكد من الرقم الضريبي'
-              : 'اختر: فاتورة تجارية (سجل تجاري) أو فاتورة ضريبية (VAT)',
+              : 'اختر بين الفاتورة التجارية والفاتورة الضريبية',
             descEn: ag.isVatRegistered
               ? 'VAT registered — verify your VAT number is entered'
               : 'Choose: commercial invoice (CR only) or tax invoice (VAT)',
@@ -99,10 +99,10 @@ export function OnboardingBanner() {
           },
         ];
 
-        const doneCount = built.filter(s => s.done).length;
         if (cancelled) return;
         setSteps(built);
-        setAllDone(doneCount === built.length);
+      } catch {
+        if (!cancelled) setSteps([]);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -118,7 +118,7 @@ export function OnboardingBanner() {
   }
 
   // Don't render if dismissed, loading, or all done
-  if (dismissed || loading || allDone) return null;
+  if (dismissed || loading || !steps.length || steps.every(step => step.done)) return null;
 
   const doneCount = steps.filter(s => s.done).length;
   const pct       = steps.length > 0 ? Math.round((doneCount / steps.length) * 100) : 0;

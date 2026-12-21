@@ -6,6 +6,7 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
+import { getAdminDatabaseUrl } from '@/lib/admin-database-url';
 
 const CREATE_TABLES_SQL = `
 
@@ -146,12 +147,18 @@ CREATE TABLE IF NOT EXISTS quotes (
   quote_number    TEXT NOT NULL,
   customer_id     TEXT REFERENCES customers(id),
   customer_name   TEXT,
+  customer_name_en TEXT,
   customer_phone  TEXT,
+  customer_email  TEXT,
   items           JSONB,
-  total_halalas   INTEGER NOT NULL DEFAULT 0,
+  subtotal_halalas BIGINT NOT NULL DEFAULT 0,
+  vat_halalas      BIGINT NOT NULL DEFAULT 0,
+  total_halalas   BIGINT NOT NULL DEFAULT 0,
   status          TEXT NOT NULL DEFAULT 'draft',
+  issue_date      TEXT,
   valid_until     TEXT,
   notes           TEXT,
+  terms           TEXT,
   created_by      TEXT,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -176,10 +183,13 @@ CREATE TABLE IF NOT EXISTS invoices (
   buyer_phone        TEXT,
   buyer_email        TEXT,
   buyer_national_id  TEXT,
+  buyer_vat_number   TEXT,
   subtotal_halalas   INTEGER NOT NULL DEFAULT 0,
   vat_halalas        INTEGER NOT NULL DEFAULT 0,
   total_halalas      INTEGER NOT NULL DEFAULT 0,
   paid_halalas       INTEGER NOT NULL DEFAULT 0,
+  credited_halalas   BIGINT NOT NULL DEFAULT 0,
+  cancelled_halalas  BIGINT NOT NULL DEFAULT 0,
   issue_date         TEXT NOT NULL,
   supply_date        TEXT,
   due_date           TEXT,
@@ -471,6 +481,13 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_exchange_rates_agency ON exchange_rates(agency_id);
+ALTER TABLE exchange_rates
+  ADD COLUMN IF NOT EXISTS buy_rate INTEGER,
+  ADD COLUMN IF NOT EXISTS sell_rate INTEGER,
+  ADD COLUMN IF NOT EXISTS name_ar TEXT,
+  ADD COLUMN IF NOT EXISTS name_en TEXT,
+  ADD COLUMN IF NOT EXISTS symbol TEXT,
+  ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- ══ COST CENTERS ═════════════════════════════════════════════════════════════
 CREATE TABLE IF NOT EXISTS cost_centers (
@@ -920,6 +937,38 @@ ALTER TABLE bank_transactions ADD COLUMN IF NOT EXISTS reconciled_by  TEXT;
 
 -- ══ INVOICES: credit/debit note link ══════════════════════════════════════════
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS original_invoice_id TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS credited_halalas BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancelled_halalas BIGINT NOT NULL DEFAULT 0;
+UPDATE invoices original
+SET credited_halalas = GREATEST(original.credited_halalas, LEAST(original.total_halalas, credits.total_credit)),
+    cancelled_halalas = CASE
+      WHEN original.status = 'refunded' THEN original.total_halalas
+      ELSE GREATEST(original.cancelled_halalas, LEAST(original.total_halalas, credits.total_credit))
+    END
+FROM (
+  SELECT original_invoice_id, COALESCE(SUM(total_halalas), 0)::bigint AS total_credit
+  FROM invoices
+  WHERE type = '381' AND status <> 'cancelled' AND original_invoice_id IS NOT NULL
+  GROUP BY original_invoice_id
+) credits
+WHERE original.id = credits.original_invoice_id;
+UPDATE invoices
+SET cancelled_halalas = total_halalas
+WHERE status = 'refunded' AND cancelled_halalas < total_halalas;
+UPDATE invoices
+SET status = CASE
+      WHEN credited_halalas >= total_halalas THEN 'credit_noted'
+      ELSE 'paid'
+    END,
+    updated_at = NOW()
+WHERE type IN ('380', '388')
+  AND status IN ('issued', 'partial', 'overdue', 'paid')
+  AND credited_halalas > 0
+  AND paid_halalas + credited_halalas >= total_halalas
+  AND status IS DISTINCT FROM CASE
+        WHEN credited_halalas >= total_halalas THEN 'credit_noted'
+        ELSE 'paid'
+      END;
 
 -- ══ QUOTES: conversion tracking ══════════════════════════════════════════════
 ALTER TABLE quotes ADD COLUMN IF NOT EXISTS converted_to_booking_id TEXT;
@@ -1177,15 +1226,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  if (!process.env.DATABASE_URL) {
+  const adminDatabaseUrl = getAdminDatabaseUrl();
+  if (!adminDatabaseUrl) {
     return NextResponse.json({
       ok: false,
-      error: 'DATABASE_URL is not set. Add it to Vercel environment variables.',
+      error: 'ADMIN_DATABASE_URL is not set for privileged database setup.',
     }, { status: 503 });
   }
 
   try {
-    const sql = neon(process.env.DATABASE_URL);
+    const sql = neon(adminDatabaseUrl);
 
     // Strip single-line comments, split on semicolons, run each statement separately.
     // Neon serverless doesn't allow multiple commands in one prepared statement.

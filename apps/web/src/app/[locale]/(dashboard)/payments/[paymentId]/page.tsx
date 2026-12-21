@@ -52,9 +52,9 @@ export default function ReceiptVoucherPage({
             invoiceNumber = (inv['invoiceNumber'] as string | undefined) ?? (pay['invoiceId'] as string);
             const buyer = inv['buyer'] as Record<string, unknown> | undefined;
             const buyerName = buyer?.['name'] as Record<string, unknown> | undefined;
-            customerNameAr = (buyerName?.['ar'] as string | undefined) ?? (inv['customerName'] as string | undefined) ?? '';
-            customerNameEn = (buyerName?.['en'] as string | undefined) ?? '';
-            customerPhone  = (buyer?.['phone'] as string | undefined) ?? (inv['customerPhone'] as string | undefined) ?? '';
+            customerNameAr = (inv['buyerNameAr'] as string | undefined) ?? (buyerName?.['ar'] as string | undefined) ?? (inv['customerName'] as string | undefined) ?? '';
+            customerNameEn = (inv['buyerNameEn'] as string | undefined) ?? (buyerName?.['en'] as string | undefined) ?? '';
+            customerPhone  = (inv['buyerPhone'] as string | undefined) ?? (buyer?.['phone'] as string | undefined) ?? (inv['customerPhone'] as string | undefined) ?? '';
           } catch { /* invoice may not exist */ }
         }
 
@@ -79,23 +79,25 @@ export default function ReceiptVoucherPage({
         if (!customerPhone)  customerPhone  = (pay['customerPhone']  as string | undefined) ?? '';
 
         // ── 4. Load agency (for seller info) ──────────────────────────────
-        const settingsResult = await apiFetch<{ agency: Record<string, unknown> }>('/api/settings');
+        const settingsResult = await apiFetch<{ agency: Record<string, unknown> }>('/api/settings?view=document');
         const ag = settingsResult.agency;
 
         if (cancelled) return;
 
-        // ── 5. Build voucher number from paymentId ─────────────────────────
-        const voucherNumber = (pay['voucherNumber'] as string | undefined) ?? (pay['receiptNumber'] as string | undefined) ?? `RCT-${new Date().getFullYear()}-${params.paymentId.slice(-6).toUpperCase()}`;
+        // ── 5. Use the posted voucher number ─────────────────────────
+        const voucherNumber = (pay['voucherNumber'] as string | undefined) ?? (pay['receiptNumber'] as string | undefined) ?? '—';
 
         const payCreatedAt = pay['createdAt'] as string | undefined;
         const receipt: ReceiptVoucherData = {
           voucherNumber,
+          isRefund: pay['isRefund'] === 'true' || Number(pay['amountHalalas']) < 0,
+          reversed: pay['reversed'] === true,
           paymentId: params.paymentId,
           issuedDate: payCreatedAt ? new Date(payCreatedAt) : new Date(),
           amountHalalas: (pay['amountHalalas'] as number | undefined) ?? 0,
           paymentMethod: (pay['method'] as string | undefined) ?? (pay['paymentMethod'] as string | undefined) ?? 'cash',
           reference: (pay['reference'] as string | undefined) || undefined,
-          notes: (pay['notes'] as string | undefined) || undefined,
+          notes: (pay['notes'] as string | undefined) || (pay['description'] as string | undefined) || undefined,
           invoiceNumber,
           bookingNumber,
           customer: {
@@ -160,7 +162,7 @@ export default function ReceiptVoucherPage({
           className="gap-2"
         >
           <Printer size={16} />
-          {isAr ? 'طباعة سند القبض' : 'Print Receipt Voucher'}
+          {isAr ? 'طباعة السند' : 'Print Voucher'}
         </Button>
         <Link href={`/${locale}/bookings`}>
           <Button variant="outline" size="sm">

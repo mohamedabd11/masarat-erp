@@ -36,13 +36,13 @@ Use this before escalating to engineering.
 
 **Symptoms:** A ticket in `/tickets` shows status `pending` or `pending_void` etc., reconciliation attempts < 20
 
-**What's happening:** The reconciliation cron runs every hour and will heal this automatically.
+**What's happening:** The configured reconciliation job runs daily at 03:00 UTC. A pending ticket can require manual review.
 
 **Steps:**
 1. Check **Settings → Monitoring** → "Stalled Tickets by Provider" table
 2. Note the provider and max attempts
-3. **Wait up to 1 hour** — the reconciliation cron will complete it
-4. If still stuck after 1 hour → go to **Scenario 3** to test provider connection
+3. Check the last successful run and the provider status. Escalate time-sensitive departures immediately.
+4. If the ticket remains pending after the next successful run, follow **Scenario 3**.
 5. If provider is healthy but ticket is still pending → contact engineering with the ticket ID
 
 ---
@@ -116,13 +116,13 @@ Use this before escalating to engineering.
 
 **Check:**
 - Open Vercel dashboard → Functions → `api/jobs/reconcile-pending-tickets`
-- Check the cron schedule (should be `0 * * * *` — every hour)
+- Verify both deployment roots. PNR expiry runs daily at 02:00 UTC (`0 2 * * *`), reconciliation at 03:00 UTC (`0 3 * * *`). Reconciliation also calls recurring invoicing, revenue recognition and overdue installments. Check each result.
 - Check last invocation time and response
 
 **Fix:**
 - If cron not triggered: Vercel Hobby has 2 cron limit — check `vercel.json` for conflicting crons
 - If cron triggered but errored: check Function logs for database errors
-- Emergency manual trigger: `GET /api/jobs/reconcile-pending-tickets` with admin auth token
+- Manual invocation requires authorization and the dedicated cron bearer secret. Check outstanding provider operations and all bundled financial jobs before any rerun. Never log the secret.
 
 ---
 

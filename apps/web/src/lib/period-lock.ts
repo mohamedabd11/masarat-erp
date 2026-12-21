@@ -5,7 +5,8 @@
  * entry. It throws a descriptive Arabic error if the period is closed,
  * preventing retroactive modification of audited periods.
  */
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, desc, sql } from 'drizzle-orm';
+import { isStrictIsoDate } from './report-dates';
 import { accountingPeriods } from '@/lib/schema';
 import type { db as DbType } from '@/lib/db';
 import { BusinessError } from '@/lib/api-auth';
@@ -15,17 +16,17 @@ type Tx = Parameters<Parameters<typeof DbType.transaction>[0]>[0];
 export async function assertPeriodOpen(
   agencyId: string,
   dateStr:  string,           // YYYY-MM-DD
-  tx:       Tx | typeof DbType,
+  tx:       Tx,
 ): Promise<void> {
-  const parts = dateStr.split('-');
-  const year  = parseInt(parts[0] ?? '0', 10);
-  const month = parseInt(parts[1] ?? '0', 10);
-
-  if (!Number.isFinite(year) || !Number.isFinite(month) || year < 2000 || month < 1 || month > 12) {
+  if (typeof dateStr !== 'string' || !isStrictIsoDate(dateStr) || dateStr < '2000-01-01') {
     throw new BusinessError('تاريخ غير صالح — لا يمكن تحديد الفترة المحاسبية', 400);
   }
 
-  const [period] = await (tx as typeof DbType)
+  const year = Number(dateStr.slice(0, 4)), month = Number(dateStr.slice(5, 7));
+  // Readers coexist. Period changes take the exclusive counterpart until
+  // commit. The implicit latest-closed rule spans all years of one agency.
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtext(${agencyId}), 0)`);
+  const [period] = await tx
     .select({ isLocked: accountingPeriods.isLocked, notes: accountingPeriods.notes })
     .from(accountingPeriods)
     .where(and(
@@ -49,7 +50,7 @@ export async function assertPeriodOpen(
   // always slips through. An explicit (even unlocked) row is respected as a
   // deliberate reopen, so this only applies when no row exists for the target month.
   if (!period) {
-    const [latestLocked] = await (tx as typeof DbType)
+    const [latestLocked] = await tx
       .select({ y: accountingPeriods.periodYear, m: accountingPeriods.periodMonth })
       .from(accountingPeriods)
       .where(and(eq(accountingPeriods.agencyId, agencyId), eq(accountingPeriods.isLocked, true)))

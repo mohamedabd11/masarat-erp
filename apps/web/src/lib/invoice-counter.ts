@@ -81,3 +81,8 @@ export async function getNextBookingNumber(
   const yy = String(year).slice(-2);
   return `BK-${yy}-${String(n).padStart(6, '0')}`;
 }
+
+export async function getNextQuoteNumber(agencyId: string, year: number, tx: Tx): Promise<string> {
+  const n = await nextCounter(agencyId, 'quote', year, tx);
+  return `QT-${year}-${String(n).padStart(6, '0')}`;
+}

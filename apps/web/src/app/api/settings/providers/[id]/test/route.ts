@@ -23,7 +23,6 @@ export async function POST(
         id:           providerCredentials.id,
         providerCode: providerCredentials.providerCode,
         credentials:  providerCredentials.credentials,
-        isActive:     providerCredentials.isActive,
       })
       .from(providerCredentials)
       .where(and(
@@ -35,38 +34,35 @@ export async function POST(
       return NextResponse.json({ error: 'التكوين غير موجود' }, { status: 404 });
     }
 
-    if (!row.isActive) {
-      return NextResponse.json({ error: 'هذا التكوين غير نشط' }, { status: 422 });
+    if (!row.credentials) {
+      return NextResponse.json({ error: 'بيانات المزود غير متاحة للاختبار' }, { status: 422 });
     }
 
     const now = new Date();
-    let latencyMs: number;
+    let latencyMs: number | null = null;
+    let testError: string | null = null;
 
     try {
       latencyMs = await runConnectionTest(row.providerCode, await decryptJson(row.credentials));
-    } catch (testErr) {
-      const errorMsg = (testErr as Error).message;
-
-      await db.update(providerCredentials)
-        .set({
-          testedAt:   now,
-          testStatus: 'failed',
-          testError:  errorMsg.slice(0, 1000),  // cap at 1000 chars
-          updatedAt:  now,
-        })
-        .where(eq(providerCredentials.id, params.id));
-
-      return NextResponse.json({ success: false, error: errorMsg }, { status: 502 });
+    } catch {
+      testError = row.providerCode === 'amadeus'
+        ? 'فشل اختبار الاتصال. تحقّق من بيانات المزود والبيئة المحددة.'
+        : 'اختبار الاتصال لهذا المزود غير مدعوم بعد';
     }
 
-    await db.update(providerCredentials)
-      .set({
-        testedAt:   now,
-        testStatus: 'success',
-        testError:  null,
-        updatedAt:  now,
-      })
-      .where(eq(providerCredentials.id, params.id));
+    const [tested] = await db.transaction(tx => tx.update(providerCredentials)
+        .set({
+          isActive:   testError === null,
+          testedAt:   now,
+          testStatus: testError === null ? 'success' : 'failed',
+          testError,
+          updatedAt:  now,
+        })
+        .where(and(eq(providerCredentials.id, params.id), eq(providerCredentials.agencyId, agencyId),
+          eq(providerCredentials.credentials, row.credentials)))
+        .returning({ id: providerCredentials.id }));
+    if (!tested) return NextResponse.json({ error: 'تغيّرت بيانات المزود أثناء الاختبار، أعد اختباره' }, { status: 409 });
+    if (testError) return NextResponse.json({ success: false, error: testError }, { status: 502 });
 
     return NextResponse.json({ success: true, latencyMs });
   } catch (err) {

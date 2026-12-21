@@ -1,3 +1,4 @@
+import { validateAmadeusFields } from '@/lib/provider-fields';
 import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -59,7 +60,7 @@ export async function PATCH(
     assertRole(role, [...ROLES_ADMIN_ONLY]);
 
     const body = await request.json() as {
-      label?:       string;
+      label?:       string | null;
       isActive?:    boolean;
       credentials?: unknown;
     };
@@ -70,6 +71,7 @@ export async function PATCH(
         providerCode: providerCredentials.providerCode,
         label:        providerCredentials.label,
         isActive:     providerCredentials.isActive,
+        testStatus:   providerCredentials.testStatus,
       })
       .from(providerCredentials)
       .where(and(
@@ -81,27 +83,37 @@ export async function PATCH(
       return NextResponse.json({ error: 'التكوين غير موجود' }, { status: 404 });
     }
 
+    if (body.isActive === true && (existing.testStatus !== 'success' || body.credentials !== undefined)) {
+      return NextResponse.json({ error: 'اختبر بيانات الاتصال الحالية بنجاح قبل تفعيل المزود' }, { status: 422 });
+    }
+
     const patch: Record<string, unknown> = { updatedAt: new Date() };
 
-    if (body.label !== undefined)       patch.label       = body.label.trim() || null;
+    if (body.label !== undefined)       patch.label       = body.label?.trim() || null;
     if (body.isActive !== undefined)    patch.isActive    = body.isActive;
     if (body.credentials !== undefined) {
-      if (!body.credentials || typeof body.credentials !== 'object') {
-        return NextResponse.json({ error: 'credentials يجب أن تكون كائن JSON صالح' }, { status: 400 });
+      const fields = existing.providerCode === 'amadeus' ? validateAmadeusFields(body.credentials) : {};
+      if (!body.credentials || typeof body.credentials !== 'object' || Array.isArray(body.credentials) || Object.keys(fields).length) {
+        return NextResponse.json({ error: Object.values(fields).join(' ') || 'أدخل بيانات الاتصال المطلوبة.', fields }, { status: 422 });
       }
       patch.credentials = await encryptJson(body.credentials);  // encrypted at rest
+      patch.isActive = false;
       // Reset test status when credentials change — previous test result is no longer valid
       patch.testStatus = null;
       patch.testError  = null;
       patch.testedAt   = null;
     }
 
-    await db.update(providerCredentials)
-      .set(patch as Partial<typeof providerCredentials.$inferInsert>)
-      .where(and(
-        eq(providerCredentials.id, params.id),
-        eq(providerCredentials.agencyId, agencyId),
-      ));
+    const [updated] = await db.transaction(async (tx) => {
+      return tx.update(providerCredentials)
+        .set(patch as Partial<typeof providerCredentials.$inferInsert>)
+        .where(and(
+          eq(providerCredentials.id, params.id),
+          eq(providerCredentials.agencyId, agencyId),
+          body.isActive === true ? eq(providerCredentials.testStatus, 'success') : undefined,
+        )).returning({ id: providerCredentials.id });
+    });
+    if (!updated) return NextResponse.json({ error: 'تغيّرت بيانات المزود، أعد تحميلها واختبارها' }, { status: 409 });
 
     await logAudit({
       agencyId,
@@ -144,11 +156,13 @@ export async function DELETE(
       return NextResponse.json({ error: 'التكوين غير موجود' }, { status: 404 });
     }
 
-    await db.delete(providerCredentials)
-      .where(and(
-        eq(providerCredentials.id, params.id),
-        eq(providerCredentials.agencyId, agencyId),
-      ));
+    await db.transaction(async (tx) => {
+      await tx.delete(providerCredentials)
+        .where(and(
+          eq(providerCredentials.id, params.id),
+          eq(providerCredentials.agencyId, agencyId),
+        ));
+    });
 
     await logAudit({
       agencyId,

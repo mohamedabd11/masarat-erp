@@ -7,13 +7,15 @@ import { useLocale } from 'next-intl';
 import { useAuth } from '@masarat/firebase';
 import { cn } from '@/lib/utils';
 import { MasaratLogo } from '@/components/ui/MasaratLogo';
+import { ThemeToggle } from '@/components/layout/ThemeToggle';
+import { onDataChange } from '@/lib/data-refresh';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { type FeatureKey } from '@/lib/plan-features';
 import { usePersistedState } from '@/hooks/usePersistedState';
 import {
   LayoutDashboard, ClipboardList, Users, Plane, Building2, Package,
   Moon, Shield, Stamp, FileText, Receipt, BarChart3, Truck, UserCog,
-  Settings, HelpCircle, ChevronLeft, ChevronRight, ChevronDown, Calculator,
+  Settings, HelpCircle, ChevronDown, Calculator,
   Anchor, Car, Train, Camera, Mountain, Plus, Layers, Landmark, Send, Wallet,
   TrendingDown, TrendingUp, FileSearch, Ticket, ClipboardCheck, UsersRound,
 } from 'lucide-react';
@@ -50,6 +52,8 @@ interface NavItem {
   labelAr: string;
   labelEn: string;
   feature?: FeatureKey;
+  /** Agency business-line module that must be enabled for this item to show. */
+  moduleId?: string;
 }
 
 interface NavGroup {
@@ -66,15 +70,15 @@ const SERVICES_GROUP: NavGroup = {
   items: [
     { key: 'all_orders', href: '/bookings',  icon: <ClipboardList size={18} />, labelAr: 'كل الحجوزات',   labelEn: 'All Bookings',  feature: 'bookings' },
     { key: 'quotes',     href: '/quotes',    icon: <Send size={18} />,          labelAr: 'عروض الأسعار',  labelEn: 'Quotations',    feature: 'quotes' },
-    { key: 'flights',    href: '/flights',   icon: <Plane size={18} />,         labelAr: 'طيران',         labelEn: 'Flights',       feature: 'tickets' },
+    { key: 'flights',    href: '/flights',   icon: <Plane size={18} />,         labelAr: 'طيران',         labelEn: 'Flights',       feature: 'tickets',  moduleId: 'flights' },
     { key: 'pnr',        href: '/pnr',       icon: <FileSearch size={18} />,    labelAr: 'سجلات PNR',     labelEn: 'PNR Records',   feature: 'pnr' },
     { key: 'tickets',    href: '/tickets',   icon: <Ticket size={18} />,        labelAr: 'التذاكر',       labelEn: 'Tickets',       feature: 'tickets' },
-    { key: 'hotels',     href: '/hotels',    icon: <Building2 size={18} />,     labelAr: 'فنادق',         labelEn: 'Hotels',        feature: 'bookings' },
-    { key: 'packages',   href: '/packages',  icon: <Package size={18} />,       labelAr: 'باقات سياحية',  labelEn: 'Packages',      feature: 'bookings' },
-    { key: 'umrah',      href: '/umrah',        icon: <Moon size={18} />,        labelAr: 'عمرة وحج',         labelEn: 'Umrah & Hajj',   feature: 'bookings' },
+    { key: 'hotels',     href: '/hotels',    icon: <Building2 size={18} />,     labelAr: 'فنادق',         labelEn: 'Hotels',        feature: 'bookings', moduleId: 'hotels' },
+    { key: 'packages',   href: '/packages',  icon: <Package size={18} />,       labelAr: 'باقات سياحية',  labelEn: 'Packages',      feature: 'bookings', moduleId: 'packages' },
+    { key: 'umrah',      href: '/umrah',        icon: <Moon size={18} />,        labelAr: 'عمرة وحج',         labelEn: 'Umrah & Hajj',   feature: 'bookings', moduleId: 'umrah' },
     { key: 'group_trips', href: '/group-trips', icon: <UsersRound size={18} />, labelAr: 'رحلات المجموعات',  labelEn: 'Group Trips',    feature: 'bookings' },
-    { key: 'insurance',  href: '/insurance', icon: <Shield size={18} />,        labelAr: 'تأمين',         labelEn: 'Insurance',     feature: 'bookings' },
-    { key: 'visas',      href: '/visas',     icon: <Stamp size={18} />,         labelAr: 'تأشيرات',       labelEn: 'Visas',         feature: 'bookings' },
+    { key: 'insurance',  href: '/insurance', icon: <Shield size={18} />,        labelAr: 'تأمين',         labelEn: 'Insurance',     feature: 'bookings', moduleId: 'insurance' },
+    { key: 'visas',      href: '/visas',     icon: <Stamp size={18} />,         labelAr: 'تأشيرات',       labelEn: 'Visas',         feature: 'bookings', moduleId: 'visas' },
   ],
 };
 
@@ -107,7 +111,7 @@ const MANAGEMENT_GROUP: NavGroup = {
 };
 
 const BOTTOM_ITEMS: NavItem[] = [
-  { key: 'settings', href: '/settings', icon: <Settings size={18} />,   labelAr: 'الإعدادات', labelEn: 'Settings' },
+  { key: 'settings', feature: 'settings', href: '/settings', icon: <Settings size={18} />,   labelAr: 'الإعدادات', labelEn: 'Settings' },
   { key: 'help',     href: '/help',     icon: <HelpCircle size={18} />, labelAr: 'المساعدة',  labelEn: 'Help' },
 ];
 
@@ -124,17 +128,16 @@ const DEFAULT_EXPANDED_GROUPS: Record<string, boolean> = {
 
 interface SidebarProps {
   collapsed?: boolean;
-  onToggle?: () => void;
   onClose?: () => void;
 }
 
-export function Sidebar({ collapsed = false, onToggle, onClose }: SidebarProps) {
+export function Sidebar({ collapsed = false, onClose }: SidebarProps) {
   const locale = useLocale();
   const pathname = usePathname();
   const isAr = locale === 'ar';
   const { user } = useAuth();
   const agencyId = user?.agencyId ?? null;
-  const { canAccess } = useSubscription();
+  const { canAccess, isLoading, moduleEnabled } = useSubscription();
   const [customTypes, setCustomTypes] = useState<CustomServiceType[]>([]);
   const [expandedGroups, setExpandedGroups] = usePersistedState('masarat:sidebar:groups', DEFAULT_EXPANDED_GROUPS);
 
@@ -142,15 +145,18 @@ export function Sidebar({ collapsed = false, onToggle, onClose }: SidebarProps) 
     if (!agencyId) return;
 
     let cancelled = false;
+    let request = 0;
     async function load() {
+      const current = ++request;
       try {
         const { apiFetch } = await import('@/lib/api-client');
-        const data = await apiFetch<{ serviceTypes: CustomServiceType[] }>('/api/service-types');
-        if (!cancelled) setCustomTypes(data.serviceTypes);
+        const data = await apiFetch<{ serviceTypes: CustomServiceType[] }>('/api/service-types', { cache: 'no-store' });
+        if (!cancelled && current === request) setCustomTypes(data.serviceTypes.filter(service => service.isActive !== false));
       } catch { /* silently ignore */ }
     }
     void load();
-    return () => { cancelled = true; };
+    const unsubscribe = onDataChange('service-types', () => void load());
+    return () => { cancelled = true; unsubscribe(); };
   }, [agencyId]);
 
   function isActive(href: string): boolean {
@@ -181,18 +187,20 @@ export function Sidebar({ collapsed = false, onToggle, onClose }: SidebarProps) 
 
   // Item count shown next to a collapsed group's header, after feature-gating
   // (and including dynamic custom service types for the Services group).
+  function itemVisible(item: NavItem): boolean {
+    if (item.feature && (isLoading || !canAccess(item.feature))) return false;
+    if (item.moduleId && !moduleEnabled(item.moduleId)) return false;
+    return true;
+  }
+
   function visibleItemCount(group: NavGroup): number {
-    const base = group.items.filter(item => !item.feature || canAccess(item.feature)).length;
+    const base = group.items.filter(itemVisible).length;
     return group.key === 'services' ? base + customTypes.length : base;
   }
 
-  const CollapseIcon = isAr
-    ? collapsed ? ChevronLeft : ChevronRight
-    : collapsed ? ChevronRight : ChevronLeft;
-
   function NavLink({ item, active }: { item: NavItem; active: boolean }) {
-    // If admin disabled this feature for the agency, hide the item entirely
-    if (item.feature && !canAccess(item.feature)) return null;
+    // Hidden when the agency disabled the feature, or the business-line module is off.
+    if (!itemVisible(item)) return null;
 
     return (
       <Link
@@ -221,21 +229,19 @@ export function Sidebar({ collapsed = false, onToggle, onClose }: SidebarProps) 
     <aside
       className={cn(
         'flex flex-col h-full border-e border-surface-border',
-        'transition-all duration-300 ease-in-out',
+        'transition-all duration-300 ease-in-out backdrop-blur-xl',
         collapsed ? 'w-16' : 'w-64',
       )}
-      style={{ background: 'linear-gradient(180deg, #f8faff 0%, #ffffff 120px)' }}
+      style={{ background: 'linear-gradient(180deg, var(--sidebar-from) 0%, var(--sidebar-to) 120px)' }}
     >
-      {/* Logo */}
+      {/* Logo — collapse/expand is controlled from the top bar (Header). */}
       <div className={cn(
-        'flex items-center justify-center flex-shrink-0',
-        collapsed
-          ? 'h-16 px-2 border-b border-slate-100'
-          : 'h-32 px-6 border-b border-slate-100',
+        'flex items-center justify-center flex-shrink-0 border-b border-surface-border',
+        collapsed ? 'h-16 px-2' : 'h-32 px-6',
       )}>
         {collapsed
-          ? <MasaratLogo size={42} variant="icon" />
-          : <MasaratLogo size={110} variant="full" />
+          ? <MasaratLogo size={42} variant="icon" alt={isAr ? 'مسارات' : 'Masarat'} />
+          : <MasaratLogo size={110} variant="full" alt={isAr ? 'مسارات — نظام إدارة وكالات السفر' : 'Masarat — Travel Agency ERP'} />
         }
       </div>
 
@@ -260,18 +266,18 @@ export function Sidebar({ collapsed = false, onToggle, onClose }: SidebarProps) 
                   type="button"
                   onClick={() => setExpandedGroups(prev => ({ ...prev, [group.key]: !expanded }))}
                   aria-expanded={expanded}
-                  className="flex-1 flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-widest text-slate-400 hover:text-slate-600 hover:bg-slate-100 select-none transition-colors"
+                  className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-bold uppercase text-slate-500 hover:text-slate-700 hover:bg-slate-100 active:scale-[0.97] select-none transition-all duration-150"
                 >
                   <ChevronDown
-                    size={12}
+                    size={14}
                     className={cn('flex-shrink-0 transition-transform duration-200', !expanded && '-rotate-90')}
                   />
                   <span className="truncate">{isAr ? group.labelAr : group.labelEn}</span>
-                  <span className="text-slate-300 font-normal normal-case tracking-normal">
+                  <span className="text-slate-400 font-normal normal-case text-[11px]">
                     ({visibleItemCount(group)})
                   </span>
                 </button>
-                {group.key === 'services' && (
+                {group.key === 'services' && !isLoading && canAccess('settings') && (
                   <Link
                     href={buildHref('/settings?tab=service_types')}
                     title={isAr ? 'إضافة خدمة مخصصة' : 'Add service type'}
@@ -329,7 +335,7 @@ export function Sidebar({ collapsed = false, onToggle, onClose }: SidebarProps) 
 
         {/* Bottom items inside nav — eliminates mobile gap */}
         <div className="px-3 mt-3 pt-3 border-t border-surface-border space-y-0.5">
-          {BOTTOM_ITEMS.map(item => (
+          {BOTTOM_ITEMS.filter(itemVisible).map(item => (
             <Link
               key={item.key}
               href={buildHref(item.href)}
@@ -347,20 +353,12 @@ export function Sidebar({ collapsed = false, onToggle, onClose }: SidebarProps) 
             </Link>
           ))}
 
-          {onToggle && (
-            <button
-              onClick={onToggle}
-              className={cn(
-                'w-full flex items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600',
-                'transition-colors duration-150 text-sm',
-                collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2.5',
-              )}
-            >
-              <CollapseIcon size={16} />
-              {!collapsed && (
-                <span className="text-xs">{isAr ? 'طي القائمة' : 'Collapse'}</span>
-              )}
-            </button>
+          {/* Theme switcher (system / light / dark) */}
+          <ThemeToggle collapsed={collapsed} />
+          {!collapsed && process.env.NEXT_PUBLIC_MASARAT_BUILD_ID && (
+            <p className="px-3 py-2 text-xs text-slate-500">
+              {isAr ? 'معرّف النسخة' : 'Build ID'} <bdi className="break-all">{process.env.NEXT_PUBLIC_MASARAT_BUILD_ID}</bdi>
+            </p>
           )}
         </div>
       </nav>

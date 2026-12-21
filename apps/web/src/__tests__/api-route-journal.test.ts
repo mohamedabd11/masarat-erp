@@ -78,7 +78,7 @@ vi.mock('drizzle-orm', () => ({
 vi.mock('@/lib/schema', () => ({
   journalEntries:  { agencyId: 'agencyId', id: 'id', date: 'date', createdAt: 'createdAt' },
   journalLines:    { agencyId: 'agencyId', entryId: 'entryId', sortOrder: 'sortOrder' },
-  chartOfAccounts: { agencyId: 'agencyId', code: 'code' },
+  chartOfAccounts: { agencyId: 'agencyId', code: 'code', isActive: 'isActive', allowDirectEntry: 'allowDirectEntry' },
 }));
 
 // ─── Mock db ──────────────────────────────────────────────────────────────────
@@ -202,6 +202,17 @@ describe('POST /api/accounting/journal', () => {
     expect(data.error).toMatch(/غير موجودة/);
   });
 
+  it('422 إذا اختير حساب تجميعي لا يقبل قيداً مباشراً', async () => {
+    mockSelectResults.next([
+      { code: '1120', isActive: true, allowDirectEntry: true },
+      { code: '4000', isActive: true, allowDirectEntry: false },
+    ]);
+    const res = await POST(makePostRequest({ date: '2024-03-15', lines: BALANCED_LINES }));
+    expect(res.status).toBe(422);
+    const data = await res.json();
+    expect(data.error).toMatch(/تجميعية|لا تقبل/);
+  });
+
   it('422 إذا كانت الفترة مقفلة', async () => {
     mockSelectResults.next([{ code: '1120' }, { code: '4000' }]);
     mockAssertPeriodOpen.mockRejectedValue(new BusinessError('الفترة مقفلة', 422));
@@ -222,15 +233,16 @@ describe('POST /api/accounting/journal', () => {
     expect(data.id).toBeTruthy();
   });
 
-  it('200 — القيد بقيمة صفر مقبول', async () => {
-    const zeroLines = [
-      { accountCode: '1110', accountNameAr: 'بنك', debitHalalas: 0, creditHalalas: 0 },
-    ];
+  it.each([1, 2])('rejects %i zero lines with the real journal validator', async count => {
+    const zeroLines = Array.from({length:count}, () => ({
+      accountCode: '1110', accountNameAr: 'بنك', debitHalalas: 0, creditHalalas: 0,
+    }));
     const { validateJournalLines } = await import('@/lib/journal-validation');
-    vi.mocked(validateJournalLines).mockReturnValueOnce({ totalDebit: 0, totalCredit: 0 });
-    mockSelectResults.next([{ code: '1110' }]);
+    const actual = await vi.importActual<typeof import('@/lib/journal-validation')>('@/lib/journal-validation');
+    vi.mocked(validateJournalLines).mockImplementationOnce(actual.validateJournalLines);
     const res = await POST(makePostRequest({ date: '2024-03-15', lines: zeroLines }));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(422);
+    expect(mockDb.transaction).not.toHaveBeenCalled();
   });
 
   // ── Error handling ─────────────────────────────────────────────────────────────

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { AMADEUS_HOSTS } from '../provider-fields';
 import type {
   FlightProvider,
   PnrData,
@@ -20,10 +22,7 @@ interface AmadeusCredentials {
 
 // Explicit allowlist — prevents SSRF: a malicious admin could set hostname to
 // an internal service (169.254.169.254, VPC DNS) and have the server relay requests.
-const ALLOWED_HOSTNAMES = new Set([
-  'test.api.amadeus.com',
-  'api.amadeus.com',
-]);
+const ALLOWED_HOSTNAMES = new Set<string>(AMADEUS_HOSTS);
 
 function assertCredentials(raw: unknown): AmadeusCredentials {
   const c = raw as Record<string, string>;
@@ -67,9 +66,9 @@ async function fetchWithTimeout(input: string, init?: RequestInit): Promise<Resp
 interface CachedToken { token: string; expiresAt: number }
 const tokenCache = new Map<string, Promise<CachedToken>>();
 
-async function getAccessToken(creds: AmadeusCredentials): Promise<string> {
-  const key    = `${creds.hostname}:${creds.clientId}`;
-  const cached = tokenCache.get(key);
+async function getAccessToken(creds: AmadeusCredentials, fresh = false): Promise<string> {
+  const key = createHash('sha256').update(JSON.stringify([creds.hostname, creds.clientId, creds.clientSecret])).digest('hex');
+  const cached = fresh ? undefined : tokenCache.get(key);
   if (cached) {
     try {
       const t = await cached;
@@ -278,7 +277,7 @@ export async function testAmadeusConnection(rawCredentials: unknown): Promise<nu
   const creds = assertCredentials(rawCredentials);
   const t0    = Date.now();
 
-  const token = await getAccessToken(creds);
+  const token = await getAccessToken(creds, true);
 
   // Lightweight endpoint: airline destinations (no PNR needed)
   const res = await fetchWithTimeout(

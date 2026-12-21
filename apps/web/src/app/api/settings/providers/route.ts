@@ -1,3 +1,4 @@
+import { validateAmadeusFields } from '@/lib/provider-fields';
 import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -61,8 +62,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!body.credentials || typeof body.credentials !== 'object') {
-      return NextResponse.json({ error: 'credentials مطلوبة' }, { status: 400 });
+    const fields = body.providerCode === 'amadeus' ? validateAmadeusFields(body.credentials) : {};
+    if (!body.credentials || typeof body.credentials !== 'object' || Array.isArray(body.credentials) || Object.keys(fields).length) {
+      return NextResponse.json({ error: Object.values(fields).join(' ') || 'أدخل بيانات الاتصال المطلوبة.', fields }, { status: 422 });
     }
 
     // Check for existing credential for this provider (unique constraint)
@@ -83,13 +85,16 @@ export async function POST(request: Request) {
 
     const id = crypto.randomUUID();
 
-    await db.insert(providerCredentials).values({
-      id,
-      agencyId,
-      providerCode: body.providerCode,
-      label:        body.label?.trim() || null,
-      credentials:  await encryptJson(body.credentials),  // encrypted at rest
-      isActive:     body.isActive ?? true,
+    const encryptedCredentials = await encryptJson(body.credentials);
+    await db.transaction(async (tx) => {
+      await tx.insert(providerCredentials).values({
+        id,
+        agencyId,
+        providerCode: body.providerCode,
+        label:        body.label?.trim() || null,
+        credentials:  encryptedCredentials,  // encrypted at rest
+        isActive:     false,
+      });
     });
 
     await logAudit({

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, and, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { pnrRecords } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { logAudit } from '@/lib/audit';
 import { logTravelEvent } from '@/lib/travel-event-log';
 
@@ -37,7 +37,8 @@ const ALLOWED_PATCH = [
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
-    const { uid, agencyId } = await verifyAuth(request);
+    const { uid, agencyId, role } = await verifyAuth(request);
+    assertRole(role, [...ROLES_AGENT_UP]);
     const body = await request.json() as Record<string, unknown>;
 
     if (body['status'] && !VALID_STATUS.has(body['status'] as string)) {
@@ -68,9 +69,11 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       patch['cancelledBy'] = uid;
     }
 
-    await db.update(pnrRecords)
-      .set(patch as Partial<typeof pnrRecords.$inferInsert>)
-      .where(and(eq(pnrRecords.id, params.id), eq(pnrRecords.agencyId, agencyId)));
+    await db.transaction(async (tx) => {
+      await tx.update(pnrRecords)
+        .set(patch as Partial<typeof pnrRecords.$inferInsert>)
+        .where(and(eq(pnrRecords.id, params.id), eq(pnrRecords.agencyId, agencyId)));
+    });
 
     await logAudit({
       agencyId,
@@ -114,9 +117,11 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
     if (!existing) return NextResponse.json({ error: 'PNR غير موجود' }, { status: 404 });
 
     // Soft-delete only — PNR records are financial commitments
-    await db.update(pnrRecords)
-      .set({ deletedAt: new Date(), updatedAt: new Date() })
-      .where(and(eq(pnrRecords.id, params.id), eq(pnrRecords.agencyId, agencyId)));
+    await db.transaction(async (tx) => {
+      await tx.update(pnrRecords)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(and(eq(pnrRecords.id, params.id), eq(pnrRecords.agencyId, agencyId)));
+    });
 
     await logAudit({ agencyId, userId: uid, action: 'delete', resource: 'pnr', resourceId: params.id, before: existing });
     return NextResponse.json({ success: true });

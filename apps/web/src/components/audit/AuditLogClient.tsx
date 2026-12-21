@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { ACTION_AR, RESOURCE_AR, presentAuditDetails } from '@/lib/audit-presentation';
 import { apiFetch } from '@/lib/api-client';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -17,9 +18,11 @@ interface AuditEntry {
   agencyId: string;
   userId: string;
   userEmail: string | null;
+  actorNameAr: string | null;
+  actorNameEn: string | null;
   action: string;
   resource: string;
-  resourceId: string | null;
+  documentNumber: string | null;
   before: unknown;
   after: unknown;
   metadata: unknown;
@@ -38,53 +41,30 @@ const ACTION_COLORS: Record<string, string> = {
   export:  'bg-slate-100 text-slate-700',
 };
 
-const ACTION_AR: Record<string, string> = {
-  create:  'إنشاء',
-  update:  'تعديل',
-  delete:  'حذف',
-  approve: 'موافقة',
-  reject:  'رفض',
-  reverse: 'عكس',
-  export:  'تصدير',
-};
-
-const RESOURCE_AR: Record<string, string> = {
-  invoice:          'فاتورة',
-  booking:          'حجز',
-  payment:          'دفعة',
-  credit_note:      'إشعار دائن',
-  receipt_voucher:  'سند قبض',
-  supplier_payment: 'سند صرف',
-  pnr:              'PNR',
-  customer:         'عميل',
-  employee:         'موظف',
-  provider_credential: 'بيانات مزود',
-  journal_entry:    'قيد يومي',
-  payslip:          'كشف راتب',
-  salary_advance:   'سلفة',
-  attendance:       'حضور',
-  employee_contract: 'عقد عمل',
-};
-
 // ─── Row component ────────────────────────────────────────────────────────────
 
 function AuditRow({ entry, isAr }: { entry: AuditEntry; isAr: boolean }) {
   const [expanded, setExpanded] = useState(false);
 
-  const actionLabel = isAr ? (ACTION_AR[entry.action] ?? entry.action) : entry.action;
-  const resourceLabel = isAr ? (RESOURCE_AR[entry.resource] ?? entry.resource) : entry.resource;
+  const actionLabel = isAr ? (ACTION_AR[entry.action] ?? 'عملية مسجلة') : entry.action.replaceAll('_', ' ');
+  const resourceLabel = isAr ? (RESOURCE_AR[entry.resource] ?? 'عملية أخرى') : entry.resource.replaceAll('_', ' ');
   const actionColor = ACTION_COLORS[entry.action] ?? 'bg-slate-100 text-slate-700';
 
   const date = new Date(entry.createdAt);
-  const dateStr = date.toLocaleDateString('ar-SA', { year: 'numeric', month: 'short', day: 'numeric' });
-  const timeStr = date.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+  const displayLocale = isAr ? 'ar-SA' : 'en-SA';
+  const dateStr = date.toLocaleDateString(displayLocale, { calendar: 'gregory', timeZone: 'Asia/Riyadh', year: 'numeric', month: 'short', day: 'numeric' });
+  const timeStr = date.toLocaleTimeString(displayLocale, { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' });
 
-  const hasDetails = entry.before !== null || entry.after !== null;
+  const before = presentAuditDetails(entry.before, isAr);
+  const after = presentAuditDetails(entry.after, isAr);
+  const hasDetails = before.length > 0 || after.length > 0;
 
   return (
     <div className="border border-slate-100 rounded-lg overflow-hidden">
-      <div
-        className="flex items-center gap-3 px-4 py-3 bg-white hover:bg-slate-50 cursor-pointer"
+      <button type="button"
+        disabled={!hasDetails}
+        aria-expanded={hasDetails ? expanded : undefined}
+        className="flex w-full flex-wrap items-center gap-3 px-4 py-3 bg-white hover:bg-slate-50 cursor-pointer"
         onClick={() => hasDetails && setExpanded(v => !v)}
       >
         {/* Action badge */}
@@ -97,16 +77,12 @@ function AuditRow({ entry, isAr }: { entry: AuditEntry; isAr: boolean }) {
           {resourceLabel}
         </span>
 
-        {/* Resource ID (truncated) */}
-        {entry.resourceId && (
-          <span className="text-xs text-slate-400 font-mono hidden sm:block truncate max-w-[120px]">
-            {entry.resourceId.slice(0, 8)}…
-          </span>
-        )}
+        {entry.documentNumber && <bdi className="text-xs font-medium text-brand-700">{entry.documentNumber}</bdi>}
 
         {/* User */}
         <span className="text-xs text-slate-500 truncate flex-1">
-          {entry.userEmail ?? entry.userId}
+          {(isAr ? entry.actorNameAr || entry.actorNameEn : entry.actorNameEn || entry.actorNameAr)
+            || entry.userEmail || (isAr ? 'مستخدم سابق أو النظام' : 'Former user or system')}
         </span>
 
         {/* Date/Time */}
@@ -120,27 +96,22 @@ function AuditRow({ entry, isAr }: { entry: AuditEntry; isAr: boolean }) {
             {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </span>
         )}
-      </div>
+      </button>
 
       {/* Expanded detail panel */}
       {expanded && hasDetails && (
         <div className="border-t border-slate-100 bg-slate-50 px-4 py-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {entry.before !== null && (
-            <div>
-              <p className="text-xs font-semibold text-slate-500 mb-1">{isAr ? 'قبل' : 'Before'}</p>
-              <pre className="text-xs text-slate-700 overflow-auto max-h-40 bg-white border border-slate-200 rounded p-2">
-                {JSON.stringify(entry.before, null, 2)}
-              </pre>
-            </div>
-          )}
-          {entry.after !== null && (
-            <div>
-              <p className="text-xs font-semibold text-slate-500 mb-1">{isAr ? 'بعد' : 'After'}</p>
-              <pre className="text-xs text-slate-700 overflow-auto max-h-40 bg-white border border-slate-200 rounded p-2">
-                {JSON.stringify(entry.after, null, 2)}
-              </pre>
-            </div>
-          )}
+          {[{ details: before, label: isAr ? 'قبل' : 'Before' }, { details: after, label: isAr ? 'بعد' : 'After' }].map(({ details, label }) => {
+            if (!details.length) return null;
+            return <div key={label}>
+              <p className="text-xs font-semibold text-slate-600 mb-1">{label}</p>
+              <dl className="space-y-1 rounded border border-slate-200 bg-white p-2 text-xs">
+                {details.map(field => <div key={field.label} className="grid grid-cols-2 gap-2">
+                  <dt className="text-slate-500">{field.label}</dt><dd className="break-words">{field.value}</dd>
+                </div>)}
+              </dl>
+            </div>;
+          })}
         </div>
       )}
     </div>
@@ -160,39 +131,53 @@ export function AuditLogClient({ locale }: { locale: string }) {
   const [resource, setResource] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ limit: '200' });
+      const params = new URLSearchParams({ limit: '50', page: String(page) });
       if (resource) params.set('resource', resource);
       if (from)     params.set('from', from);
       if (to)       params.set('to', to);
+      if (query.trim()) params.set('q', query.trim());
 
-      const data = await apiFetch<{ auditLog: AuditEntry[] }>(`/api/audit-log?${params}`);
+      const data = await apiFetch<{ auditLog: AuditEntry[]; pagination: { total: number; totalPages: number } }>(`/api/audit-log?${params}`, { signal });
+      if (signal?.aborted) return;
       setEntries(data.auditLog ?? []);
+      setPages(Math.max(1, data.pagination.totalPages));
+      setTotal(data.pagination.total);
     } catch {
-      setError(isAr ? 'فشل تحميل سجل المراجعة' : 'Failed to load audit log');
+      if (!signal?.aborted) setError(isAr ? 'تعذّر تحميل السجل. راجع نطاق التواريخ أو أعد المحاولة.' : 'Unable to load the audit log. Check the date range or retry.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [resource, from, to, isAr]);
+  }, [resource, from, to, query, page, isAr]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
 
   return (
     <div className="space-y-4">
       {/* Filters */}
       <Card className="p-4">
         <div className="flex flex-wrap items-end gap-3">
+          <Input label={isAr ? 'بحث بالعملية أو المستخدم أو رقم المستند' : 'Search by action, user, or document number'} value={query} maxLength={100}
+            onChange={event => { setPage(1); setQuery(event.target.value); }} />
           <div className="flex-1 min-w-[160px]">
             <label className="block text-xs font-medium text-slate-600 mb-1">
               {isAr ? 'نوع السجل' : 'Resource'}
             </label>
             <select
               value={resource}
-              onChange={e => setResource(e.target.value)}
+              onChange={e => { setPage(1); setResource(e.target.value); }}
               className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400"
             >
               <option value="">{isAr ? 'الكل' : 'All'}</option>
@@ -209,7 +194,7 @@ export function AuditLogClient({ locale }: { locale: string }) {
             <Input
               type="date"
               value={from}
-              onChange={e => setFrom(e.target.value)}
+              onChange={e => { setPage(1); setFrom(e.target.value); }}
               className="text-sm"
             />
           </div>
@@ -221,7 +206,7 @@ export function AuditLogClient({ locale }: { locale: string }) {
             <Input
               type="date"
               value={to}
-              onChange={e => setTo(e.target.value)}
+              onChange={e => { setPage(1); setTo(e.target.value); }}
               className="text-sm"
             />
           </div>
@@ -251,13 +236,18 @@ export function AuditLogClient({ locale }: { locale: string }) {
       ) : (
         <div className="space-y-2">
           <p className="text-xs text-slate-400">
-            {isAr ? `${entries.length} سجل` : `${entries.length} entries`}
+            {isAr ? `${total} سجل` : `${total} entries`}
           </p>
           {entries.map(e => (
             <AuditRow key={e.id} entry={e} isAr={isAr} />
           ))}
         </div>
       )}
+      {pages > 1 && <nav className="flex items-center justify-center gap-3" aria-label={isAr ? 'صفحات سجل التدقيق' : 'Audit log pages'}>
+        <Button variant="outline" disabled={loading || page <= 1} onClick={() => setPage(page - 1)}>{isAr ? 'السابق' : 'Previous'}</Button>
+        <p dir="ltr" className="text-sm text-slate-700">{page} / {pages}</p>
+        <Button variant="outline" disabled={loading || page >= pages} onClick={() => setPage(page + 1)}>{isAr ? 'التالي' : 'Next'}</Button>
+      </nav>}
     </div>
   );
 }

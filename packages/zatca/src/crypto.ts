@@ -11,7 +11,7 @@
  *   (OID encoding, DER/PEM utilities).
  */
 
-import { generateKeyPairSync, createSign, createHash } from 'crypto';
+import { generateKeyPairSync, createSign, createHash, randomUUID, X509Certificate } from 'crypto';
 import * as forge from 'node-forge';
 
 // ─── Public Types ─────────────────────────────────────────────────────────────
@@ -29,6 +29,7 @@ export interface ZatcaCsrInput {
   softwareName?: string;
   /** ERP software version embedded in serial (default: '1.0') */
   softwareVersion?: string;
+  developer?: boolean;
 }
 
 export interface ZatcaKeyPair {
@@ -57,7 +58,7 @@ const OID_EC_PUBLIC_KEY         = '1.2.840.10045.2.1';
 const OID_PRIME256V1            = '1.2.840.10045.3.1.7';
 
 // Extension OIDs
-const OID_EXTENSION_REQUEST     = '1.2.840.113549.9.14';
+const OID_EXTENSION_REQUEST     = '1.2.840.113549.1.9.14';
 const OID_SUBJECT_ALT_NAME      = '2.5.29.17';
 // ZATCA Production OID for subject alternative name UID value
 const OID_ZATCA_VAT             = '2.16.840.1.114412.18';
@@ -144,6 +145,33 @@ function buildExtensionRequest(vatNumber: string): forge.asn1.Asn1 {
   ]);
 }
 
+function developerExtensionRequest(vatNumber: string, softwareName: string, softwareVersion: string) {
+  const names = asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+    asn1.create(asn1.Class.CONTEXT_SPECIFIC, 4, true, [
+      asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+        rdnAttribute('2.5.4.4', utf8Node(`1-${softwareName}|2-${softwareVersion}|3-${randomUUID()}`)),
+        rdnAttribute('0.9.2342.19200300.100.1.1', utf8Node(vatNumber)),
+        rdnAttribute('2.5.4.12', utf8Node('1100')),
+        rdnAttribute('2.5.4.26', utf8Node('Riyadh')),
+        rdnAttribute('2.5.4.15', utf8Node('Travel services')),
+      ]),
+    ]),
+  ]);
+  const extensions = [
+    ['1.3.6.1.4.1.311.20.2', printableNode('TSTZATCA-Code-Signing')],
+    [OID_SUBJECT_ALT_NAME, names],
+  ] as const;
+  return asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+    oidNode(OID_EXTENSION_REQUEST),
+    asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SET, true, [
+      asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, extensions.map(([oid, value]) =>
+        asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [oidNode(oid),
+          asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OCTETSTRING, false, asn1.toDer(value).getBytes()),
+        ]))),
+    ]),
+  ]);
+}
+
 /**
  * Extracts the raw public key bytes (the EC point) from a SPKI PEM.
  * Returns the BIT STRING value (the SubjectPublicKey field), i.e. the
@@ -205,15 +233,21 @@ export function generateZatcaKeyPair(input: ZatcaCsrInput): ZatcaKeyPair {
 
   // 1. Generate EC P-256 key pair using Node.js native crypto
   const { privateKey: privateKeyPem, publicKey: publicKeyPem } = generateKeyPairSync('ec', {
-    namedCurve: 'prime256v1',
+    namedCurve: input.developer ? 'secp256k1' : 'prime256v1',
     publicKeyEncoding:  { type: 'spki',   format: 'pem' },
     privateKeyEncoding: { type: 'pkcs8',  format: 'pem' },
   });
 
   // 2. Build TBSCertificationRequest ASN.1 structure
-  const subjectRdn        = buildSubjectRdn(input, softwareName, softwareVersion, country);
-  const spkiNode          = buildSpki(publicKeyPem);
-  const extensionRequest  = buildExtensionRequest(input.vatNumber);
+  const subjectRdn = input.developer ? asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+    rdnAttribute(OID_COUNTRY, printableNode(country)),
+    rdnAttribute(OID_ORG_UNIT, utf8Node('Testing')),
+    rdnAttribute(OID_ORG_NAME, utf8Node(input.organizationName)),
+    rdnAttribute(OID_COMMON_NAME, utf8Node(`${softwareName}-Sandbox`)),
+  ]) : buildSubjectRdn(input, softwareName, softwareVersion, country);
+  const spkiNode = input.developer ? asn1.fromDer(forge.pem.decode(publicKeyPem)[0]!.body) : buildSpki(publicKeyPem);
+  const extensionRequest = input.developer ? developerExtensionRequest(input.vatNumber, softwareName, softwareVersion)
+    : buildExtensionRequest(input.vatNumber);
 
   // Attributes [0] IMPLICIT SET containing extensionRequest
   const attributesNode = asn1.create(asn1.Class.CONTEXT_SPECIFIC, 0, true, [extensionRequest]);
@@ -268,18 +302,22 @@ export function generateZatcaKeyPair(input: ZatcaCsrInput): ZatcaKeyPair {
  * Extracts the public key PEM from a PEM-encoded X.509 certificate.
  */
 export function extractPublicKeyFromCert(certPem: string): string {
-  const cert = forge.pki.certificateFromPem(certPem);
-  return forge.pki.publicKeyToPem(cert.publicKey);
+  return new X509Certificate(certPem).publicKey.export({ type: 'spki', format: 'pem' }).toString();
 }
 
 /**
- * Decodes a base64-encoded DER certificate (binarySecurityToken from ZATCA) to PEM.
+ * Decodes a CSID from the gateway's certificate encodings to PEM.
+ * The original token is still used unchanged for gateway authentication.
  */
 export function decodeCsid(binarySecurityToken: string): string {
-  const der    = Buffer.from(binarySecurityToken, 'base64');
-  const asn1Obj = asn1.fromDer(der.toString('binary'));
-  const cert   = forge.pki.certificateFromAsn1(asn1Obj);
-  return forge.pki.certificateToPem(cert);
+  let content = Buffer.from(binarySecurityToken.trim(), 'utf8');
+  // The gateway can wrap the certificate's base64 text inside another base64 token.
+  for (let layer = 0; layer < 2; layer++) {
+    const text = content.toString('latin1').replace(/\s/g, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text)) break;
+    content = Buffer.from(text, 'base64');
+  }
+  return new X509Certificate(content).toString();
 }
 
 /**

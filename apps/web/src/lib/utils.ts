@@ -23,6 +23,8 @@ export function formatDate(date: Date | { toDate(): Date } | string | null | und
   if (isNaN(d.getTime())) return '';
   const dateLocale = locale.startsWith('ar') ? 'ar-SA-u-nu-latn' : locale;
   return new Intl.DateTimeFormat(dateLocale, {
+    calendar: 'gregory',
+    timeZone: 'Asia/Riyadh',
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -36,6 +38,8 @@ export function formatDateTime(date: Date | { toDate(): Date } | string | null |
   if (isNaN(d.getTime())) return '';
   const dateLocale = locale.startsWith('ar') ? 'ar-SA-u-nu-latn' : locale;
   return new Intl.DateTimeFormat(dateLocale, {
+    calendar: 'gregory',
+    timeZone: 'Asia/Riyadh',
     year: 'numeric',
     month: 'short',
     day: 'numeric',

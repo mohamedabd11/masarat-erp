@@ -5,7 +5,7 @@ import { pnrRecords } from '@/lib/schema';
 import { logTravelEvent } from '@/lib/travel-event-log';
 import { requireCronAuth } from '@/lib/cron-auth';
 
-// Invoked by Vercel Cron every hour: "0 * * * *"
+// Both vercel.json files schedule this route at 02:00 UTC daily.
 // Authorization: Bearer ${CRON_SECRET}
 // CRON_SECRET is required in every environment — missing/invalid → 401 (fail closed)
 export async function GET(request: Request) {
@@ -23,28 +23,31 @@ export async function GET(request: Request) {
   const DEADLINE_MS = 25_000;      // stay well under the platform timeout
   const startedAt   = Date.now();
 
+  const eligible = and(
+    eq(pnrRecords.status, 'active'),
+    lt(pnrRecords.expiresAt, now),
+    isNull(pnrRecords.deletedAt),
+  );
+
   let totalExpired = 0;
   let more         = false;
 
   for (let batch = 0; batch < MAX_BATCHES; batch++) {
-    const expiredRows = await db
-      .select({ id: pnrRecords.id, agencyId: pnrRecords.agencyId, gds: pnrRecords.gds })
-      .from(pnrRecords)
-      .where(and(
-        eq(pnrRecords.status, 'active'),
-        lt(pnrRecords.expiresAt, now),
-        isNull(pnrRecords.deletedAt),
-      ))
+    const candidates = await db.select({ id: pnrRecords.id }).from(pnrRecords)
+      .where(eligible)
       .limit(BATCH);
 
-    if (expiredRows.length === 0) break;
+    if (candidates.length === 0) break;
 
-    const ids = expiredRows.map((r) => r.id);
-    await db.update(pnrRecords)
+    const ids = candidates.map((r) => r.id);
+    // A ticket may be issued, extended, deleted or claimed by another run
+    // while this batch is waiting. Only report rows this UPDATE changed.
+    const expiredRows = await db.update(pnrRecords)
       .set({ status: 'expired', updatedAt: now })
-      .where(inArray(pnrRecords.id, ids));
+      .where(and(inArray(pnrRecords.id, ids), eligible))
+      .returning({ id: pnrRecords.id, agencyId: pnrRecords.agencyId, gds: pnrRecords.gds });
 
-    totalExpired += ids.length;
+    totalExpired += expiredRows.length;
 
     // Non-blocking travel events — one per PNR for queryability
     for (const row of expiredRows) {

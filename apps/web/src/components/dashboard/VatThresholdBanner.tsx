@@ -1,5 +1,6 @@
 'use client';
 
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useState, useEffect } from 'react';
 import { useLocale } from 'next-intl';
 import { AlertTriangle, X, ExternalLink } from 'lucide-react';
@@ -19,6 +20,7 @@ interface VatStatus {
 
 export function VatThresholdBanner() {
   const locale  = useLocale();
+  const { canAccess } = useSubscription();
   const isAr    = locale === 'ar';
   const [data,      setData]      = useState<VatStatus | null>(null);
   const [dismissed, setDismissed] = useState(false);
@@ -63,8 +65,8 @@ export function VatThresholdBanner() {
           <div className="flex justify-between text-[11px] font-medium">
             <span className={isMandatory ? 'text-red-600' : 'text-amber-600'}>
               {isAr
-                ? `${(data.rolling12MonthSar ?? 0).toLocaleString('ar-SA')} ر.س من أصل ${data.mandatoryThreshold.toLocaleString('ar-SA')} ر.س`
-                : `SAR ${(data.rolling12MonthSar ?? 0).toLocaleString()} of SAR ${data.mandatoryThreshold.toLocaleString()}`}
+                ? `${(data.rolling12MonthSar ?? 0).toLocaleString('en-US')} ر.س من أصل ${data.mandatoryThreshold.toLocaleString('en-US')} ر.س`
+                : `SAR ${(data.rolling12MonthSar ?? 0).toLocaleString('en-US')} of SAR ${data.mandatoryThreshold.toLocaleString('en-US')}`}
             </span>
             <span className={isMandatory ? 'text-red-600 font-bold' : 'text-amber-600'}>{pct}%</span>
           </div>
@@ -76,7 +78,7 @@ export function VatThresholdBanner() {
           </div>
         </div>
 
-        <a
+        {canAccess('settings') && <a
           href={`/${locale}/settings?tab=zatca`}
           className={cn(
             'inline-flex items-center gap-1 mt-2 text-xs font-semibold underline underline-offset-2',
@@ -85,7 +87,7 @@ export function VatThresholdBanner() {
         >
           {isAr ? 'إعداد بيانات التسجيل الضريبي' : 'Set up VAT registration'}
           <ExternalLink size={11} />
-        </a>
+        </a>}
       </div>
 
       <button

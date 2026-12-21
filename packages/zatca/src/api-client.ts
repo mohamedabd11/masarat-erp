@@ -18,9 +18,10 @@
 
 // ─── Environment ──────────────────────────────────────────────────────────────
 
-export type ZatcaEnvironment = 'simulation' | 'production';
+export type ZatcaEnvironment = 'developer' | 'simulation' | 'production';
 
 const BASE_URLS: Record<ZatcaEnvironment, string> = {
+  developer: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal',
   simulation: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/simulation',
   production: 'https://gw-fatoora.zatca.gov.sa/e-invoicing/core',
 };
@@ -73,8 +74,16 @@ export interface ZatcaInvoiceSubmitResponse {
   };
   /** Reporting status for simplified invoices */
   reportingStatus?: string;
+  clearanceStatus?: string;
   /** Base64 cleared invoice XML returned for B2B clearance */
   clearedInvoice?: string;
+}
+
+export class ZatcaGatewayError extends Error {
+  constructor(public readonly status: number, public readonly response: Partial<ZatcaInvoiceSubmitResponse> | null,
+    public readonly malformedResponse = false) {
+    super(`ZATCA HTTP ${status}`);
+  }
 }
 
 // ─── Internal fetch helper ────────────────────────────────────────────────────
@@ -112,23 +121,22 @@ async function zatcaFetch<T>(
     headers['Authorization'] = `Basic ${credentials}`;
   }
 
+  if (path === '/invoices/clearance/single') headers['Clearance-Status'] = '1';
+  if (path === '/invoices/reporting/single') headers['Clearance-Status'] = '0';
+
   const res = await fetch(url, {
     method: options.method ?? 'POST',
     headers,
     body: options.body,
+    signal: AbortSignal.timeout(12_000),
+    redirect: 'error',
   });
 
-  if (!res.ok) {
-    let detail: string;
-    try {
-      detail = await res.text();
-    } catch {
-      detail = res.statusText;
-    }
-    throw new Error(`ZATCA API error ${res.status} ${res.statusText}: ${detail}`);
+  const response: unknown = await res.json().catch(() => null);
+  if (!res.ok || !response || typeof response !== 'object' || Array.isArray(response)) {
+    throw new ZatcaGatewayError(res.status, !res.ok ? response as Partial<ZatcaInvoiceSubmitResponse> | null : null, res.ok);
   }
-
-  return res.json() as Promise<T>;
+  return response as T;
 }
 
 // ─── Onboarding ───────────────────────────────────────────────────────────────
@@ -150,7 +158,7 @@ export async function requestComplianceCsid(
   env: ZatcaEnvironment = 'simulation',
 ): Promise<ZatcaComplianceCsidResponse> {
   const csrBase64 = Buffer.from(csrPem).toString('base64');
-  return zatcaFetch<ZatcaComplianceCsidResponse>(env, '/onboarding/compliance', {
+  return zatcaFetch<ZatcaComplianceCsidResponse>(env, env === 'developer' ? '/compliance' : '/onboarding/compliance', {
     otp,
     body: JSON.stringify({ csr: csrBase64 }),
   });
@@ -199,7 +207,7 @@ export async function requestProductionCsid(
   complianceSecret: string,
   env: ZatcaEnvironment = 'simulation',
 ): Promise<ZatcaProductionCsidResponse> {
-  return zatcaFetch<ZatcaProductionCsidResponse>(env, '/onboarding/production', {
+  return zatcaFetch<ZatcaProductionCsidResponse>(env, env === 'developer' ? '/production/csids' : '/onboarding/production', {
     authToken: complianceCsid,
     authSecret: complianceSecret,
     body: JSON.stringify({ compliance_request_id: complianceRequestId }),

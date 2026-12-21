@@ -1,8 +1,9 @@
+import { recurringTotal } from '@/lib/recurring';
 import { NextResponse } from 'next/server';
 import { eq, and, desc, count } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { recurringInvoices } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { logAudit } from '@/lib/audit';
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
     const VALID_FREQ = new Set(['weekly', 'monthly', 'quarterly', 'yearly']);
     if (!VALID_FREQ.has(body.frequency)) return NextResponse.json({ error: 'التكرار غير صالح' }, { status: 400 });
 
+    const total = recurringTotal(body.subtotalHalalas, body.vatHalalas ?? 0, body.totalHalalas);
     const startDate   = new Date(body.startDate);
     const dayOfMonth  = body.dayOfMonth ?? startDate.getDate();
     const nextIssueAt = body.startDate; // first issue = start date itself
@@ -86,7 +88,7 @@ export async function POST(request: Request) {
         buyerNameAr:     body.buyerNameAr   ?? null,
         subtotalHalalas: body.subtotalHalalas,
         vatHalalas:      body.vatHalalas    ?? 0,
-        totalHalalas:    body.totalHalalas  ?? body.subtotalHalalas,
+        totalHalalas:    total,
         items:           (body.items        ?? null) as never,
         notes:           body.notes         ?? null,
         paymentMethod:   body.paymentMethod ?? null,
@@ -97,7 +99,7 @@ export async function POST(request: Request) {
     await logAudit({ agencyId, userId: uid, action: 'create', resource: 'recurring_invoice', resourceId: id, after: { title: body.title } });
     return NextResponse.json({ success: true, id });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }
 }

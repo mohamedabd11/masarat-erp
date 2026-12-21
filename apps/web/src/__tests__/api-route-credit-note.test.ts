@@ -65,10 +65,10 @@ vi.mock('@/lib/invoice-counter', () => ({
 vi.mock('@/lib/audit', () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 
 // Idempotency wrapper runs the operation directly in tests (no DB claim).
-vi.mock('@/lib/idempotency', () => ({
-  withIdempotency: (_k: string, _a: string, _o: string, fn: () => Promise<unknown>) => fn(),
-  buildIdempotencyInsert: () => ({}),
-  markIdempotencyComplete: () => Promise.resolve(),
+vi.mock('@/lib/invoice-note', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/invoice-note')>(),
+  postInvoiceNote: async (_agency: string, _operation: string, _body: unknown, post: (tx: unknown) => Promise<unknown>) =>
+    ({ result: await post(mockTx), replayed: false }),
 }));
 
 vi.mock('drizzle-orm', () => ({
@@ -118,7 +118,7 @@ import { POST } from '@/app/api/invoices/credit-note/route';
 
 function makeRequest(body: unknown): Request {
   return new Request('http://localhost/api/invoices/credit-note', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idempotencyKey: 'unit', ...(body as object) }),
   });
 }
 
@@ -163,5 +163,13 @@ describe('POST /api/invoices/credit-note — balance guard (C7)', () => {
   it('400 — يرفض مبلغاً غير صالح قبل بناء القيد', async () => {
     const res = await POST(makeRequest({ subtotalHalalas: 0, reason: 'خطأ' }));
     expect(res.status).toBe(400);
+  });
+
+  it('400 — يرفض ضريبة سالبة أو مبلغاً يتجاوز المجال العددي الآمن', async () => {
+    const negativeVat = await POST(makeRequest({ subtotalHalalas: 1_000, vatHalalas: -1, reason: 'ضريبة غير صالحة' }));
+    expect(negativeVat.status).toBe(400);
+
+    const unsafe = await POST(makeRequest({ subtotalHalalas: Number.MAX_SAFE_INTEGER + 1, reason: 'مبلغ غير آمن' }));
+    expect(unsafe.status).toBe(400);
   });
 });

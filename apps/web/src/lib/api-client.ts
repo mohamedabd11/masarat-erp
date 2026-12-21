@@ -1,5 +1,9 @@
 'use client';
 
+import { confirmDelivery, deliveryFetch } from '@/lib/confirm-delivery';
+
+import { REPORT_DENIED, denialScope } from './report-session';
+import { notifyDataChange } from './data-refresh';
 import { getAuth } from 'firebase/auth';
 
 async function getToken(forceRefresh = false): Promise<string | undefined> {
@@ -24,7 +28,7 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  const res = await fetch(path, { method: 'POST', body: formData, headers });
+  const res = await deliveryFetch(path, { method: 'POST', body: formData, headers });
 
   if (res.status === 401) {
     const fresh = await getToken(true);
@@ -49,32 +53,39 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
   return res.json() as Promise<T>;
 }
 
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number, public readonly code?: string) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await getToken();
-  const res = await fetch(path, {
+  const send = (value: string | undefined) => deliveryFetch(path, {
     ...options,
-    headers: buildHeaders(token, options.headers),
+    headers: buildHeaders(value, options.headers),
   });
-
-  // On 401 retry once with a force-refreshed token (handles stale custom claims on first login)
+  let res = await send(token);
+  let used = token;
   if (res.status === 401) {
     const fresh = await getToken(true);
     if (fresh && fresh !== token) {
-      const retry = await fetch(path, {
-        ...options,
-        headers: buildHeaders(fresh, options.headers),
-      });
-      if (!retry.ok) {
-        const body = await retry.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error ?? retry.statusText);
-      }
-      return retry.json() as Promise<T>;
+      used = fresh;
+      res = await send(fresh);
     }
   }
 
   if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { error?: string };
-    throw new Error(body.error ?? res.statusText);
+    const scope = denialScope(path, res.status);
+    if (scope && typeof window !== 'undefined' && used && used === await getToken() && !options.signal?.aborted) {
+      window.dispatchEvent(new CustomEvent(REPORT_DENIED, { detail: scope }));
+    }
+    const body = await res.json().catch(() => ({})) as { error?: string; code?: string };
+    throw new ApiError(body.error ?? res.statusText, res.status, body.code);
   }
-  return res.json() as Promise<T>;
+  const result = await res.json() as T;
+  if (options.method === 'POST') await confirmDelivery(path, used, result);
+  notifyDataChange(path, options.method);
+  return result;
 }

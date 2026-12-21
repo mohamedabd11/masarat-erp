@@ -1,3 +1,4 @@
+import type { BuyerAddress } from '../buyer-address';
 import { pgTable, text, integer, bigint, boolean, timestamp, jsonb, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { agencies } from './agencies';
@@ -25,12 +26,26 @@ export const invoices = pgTable('invoices', {
   buyerNationalId:   text('buyer_national_id'),
   // B2B: snapshot of the customer's VAT registration number at issuance —
   // presence of this field drives ZATCA B2B (clearance) vs B2C (reporting).
+  buyerAddress:      jsonb('buyer_address').$type<BuyerAddress>(),
   buyerVatNumber:    text('buyer_vat_number'),
   // amounts
   subtotalHalalas:   bigint('subtotal_halalas', { mode: 'number' }).notNull().default(0),
   vatHalalas:        bigint('vat_halalas', { mode: 'number' }).notNull().default(0),
   totalHalalas:      bigint('total_halalas', { mode: 'number' }).notNull().default(0),
   paidHalalas:       bigint('paid_halalas', { mode: 'number' }).notNull().default(0),
+  // Net value of linked credit notes that reduces the collectible invoice
+  // balance. Kept on the original invoice for atomic payment/refund guards.
+  creditedHalalas:   bigint('credited_halalas', { mode: 'number' }).notNull().default(0),
+  // Gross portion of the original supply already unwound before retained
+  // cancellation fees. Prevents sequential partial refunds over-reversing GL.
+  cancelledHalalas:  bigint('cancelled_halalas', { mode: 'number' }).notNull().default(0),
+  // Set once under the sale lock when moving from largest remainders.
+  supplierReversalBaseHalalas: bigint('supplier_reversal_base_halalas', { mode: 'number' }),
+  // Durable replay evidence on newly issued refund notes only.
+  refundKeyDigest: text('refund_key_digest'),
+  refundBodyDigest: text('refund_body_digest'),
+  // Last resort when both operational retry writes fail.
+  recognitionRetryAt: timestamp('recognition_retry_at'),
   // dates
   issueDate:         text('issue_date').notNull(),            // YYYY-MM-DD
   supplyDate:        text('supply_date'),
@@ -41,6 +56,7 @@ export const invoices = pgTable('invoices', {
   paymentRef:        text('payment_ref'),
   // ZATCA
   zatcaUuid:         text('zatca_uuid'),
+  zatcaEnvironment:  text('zatca_environment').$type<'simulation' | 'production'>(),
   // Legacy rows store the Phase 1 QR TLV here; once submitted via Phase 2 this
   // holds the real invoice hash (SHA-256 base64 of the canonical XML).
   zatcaHash:         text('zatca_hash'),
@@ -66,6 +82,8 @@ export const invoices = pgTable('invoices', {
   createdAt:         timestamp('created_at').notNull().defaultNow(),
   updatedAt:         timestamp('updated_at').notNull().defaultNow(),
 }, (t) => [
+  uniqueIndex('invoices_agency_refund_key_uq').on(t.agencyId, t.refundKeyDigest)
+    .where(sql`${t.refundKeyDigest} is not null`),
   index('idx_invoices_agency').on(t.agencyId),
   index('idx_invoices_agency_status').on(t.agencyId, t.status),
   index('idx_invoices_agency_created').on(t.agencyId, t.createdAt),

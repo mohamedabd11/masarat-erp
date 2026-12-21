@@ -37,6 +37,7 @@ export type { SigningInput, SignedInvoiceResult } from './signing';
 
 // ─── Phase 2: ZATCA API client ────────────────────────────────────────────────
 export {
+  ZatcaGatewayError,
   requestComplianceCsid,
   checkCompliance,
   requestProductionCsid,

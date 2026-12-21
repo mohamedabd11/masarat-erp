@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 
+import { SectionAccess } from '@/components/ui/SectionAccess';
 import { InvoiceDetailClient } from '@/components/invoices/InvoiceDetailClient';
 
 export default function InvoiceDetailPage({
@@ -7,5 +8,9 @@ export default function InvoiceDetailPage({
 }: {
   params: { locale: string; id: string };
 }) {
-  return <InvoiceDetailClient locale={params.locale} invoiceId={params.id} />;
+  return (
+    <SectionAccess feature="invoices">
+      <InvoiceDetailClient locale={params.locale} invoiceId={params.id} />
+    </SectionAccess>
+  );
 }

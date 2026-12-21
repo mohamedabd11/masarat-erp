@@ -1,16 +1,22 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { validateAmadeusFields } from '@/lib/provider-fields';
+
+import { SectionAccess } from '@/components/ui/SectionAccess';
+import { useState, useEffect, useCallback } from 'react';
 import { useLocale } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@masarat/firebase';
 import type { Agency, User } from '@/lib/schema';
+import { DeveloperDocuments } from '@/components/zatca/DeveloperDocuments';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
+import { formatTrialDaysRemaining, remainingDaysUnit } from '@/lib/subscription-copy';
+import { validateVatSettings, vatSettingsIssueMessage } from '@/lib/vat-settings';
 import {
   Building2,
   Users,
@@ -50,6 +56,9 @@ import {
   Activity,
 } from 'lucide-react';
 import { InviteUserModal } from '@/components/settings/InviteUserModal';
+import { UserInvitationActions, type InvitationStatus } from '@/components/settings/UserInvitationActions';
+import { EditUserModal } from '@/components/settings/EditUserModal';
+import { parseEnabledModules, moduleEnabled as moduleEnabledFn } from '@/lib/user-permissions';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { MessageCircle, CheckCircle } from 'lucide-react';
 import { FEATURE_LABEL } from '@/lib/plan-features';
@@ -62,10 +71,10 @@ type Tab = 'agency' | 'users' | 'modules' | 'zatca' | 'billing' | 'service_types
 
 const ALL_TABS: Array<{ key: Tab; ar: string; en: string; icon: React.ReactNode; vatOnly?: boolean }> = [
   { key: 'agency',        ar: 'بيانات الوكالة',  en: 'Agency Info',    icon: <Building2 size={16} /> },
-  { key: 'users',         ar: 'المستخدمون',       en: 'Users',          icon: <Users size={16} /> },
+  { key: 'users',         ar: 'إدارة المستخدمين', en: 'Users',          icon: <Users size={16} /> },
   { key: 'modules',       ar: 'الوحدات',          en: 'Modules',        icon: <Package size={16} /> },
   { key: 'service_types', ar: 'أنواع الخدمات',    en: 'Service Types',  icon: <Layers size={16} /> },
-  { key: 'zatca',         ar: 'ZATCA',            en: 'ZATCA',          icon: <Shield size={16} />, vatOnly: true },
+  { key: 'zatca',         ar: 'الفوترة الإلكترونية', en: 'E-Invoicing', icon: <Shield size={16} />, vatOnly: true },
   { key: 'billing',       ar: 'الاشتراك',         en: 'Billing',        icon: <CreditCard size={16} /> },
   { key: 'providers',     ar: 'مزودو GDS',        en: 'GDS Providers',  icon: <Server size={16} /> },
   { key: 'monitoring',    ar: 'المراقبة',          en: 'Monitoring',     icon: <Activity size={16} /> },
@@ -279,6 +288,10 @@ const WA_NUMBER = '249969837823';
 
 
 export default function SettingsPage() {
+  return <SectionAccess feature="settings"><AgencySettings /></SectionAccess>;
+}
+
+function AgencySettings() {
   const locale = useLocale();
   const isAr = locale === 'ar';
   const searchParams = useSearchParams();
@@ -322,6 +335,7 @@ export default function SettingsPage() {
     certificateExpiry: string | null;
     vatNumber: string | null;
     isVatRegistered: boolean;
+    enabledProduction: boolean;
     isReady: boolean;
     isComplianceMode: boolean;
   };
@@ -348,14 +362,14 @@ export default function SettingsPage() {
   const [logoPendingPreview, setLogoPendingPreview] = useState('');
   const [logoCropMode, setLogoCropMode] = useState<'fit' | 'square'>('fit');
   const [isVatRegistered, setIsVatRegistered] = useState(false);
+  const [developerZatcaAvailable, setDeveloperZatcaAvailable] = useState(false);
   const [vatNumber, setVatNumber] = useState('');
   const [crNumber, setCrNumber] = useState('');
   const [vatRate, setVatRate] = useState(15);
-  const [streetName, setStreetName] = useState('');
-  const [buildingNumber, setBuildingNumber] = useState('');
-  const [district, setDistrict] = useState('');
   const [city, setCity] = useState('');
-  const [postalCode, setPostalCode] = useState('');
+  const [addressAr, setAddressAr] = useState('');
+  const [agencyLoadError, setAgencyLoadError] = useState(false);
+  const [agencyReload, setAgencyReload] = useState(0);
   const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [defaultQuoteTerms, setDefaultQuoteTerms] = useState('');
@@ -366,6 +380,7 @@ export default function SettingsPage() {
   // ── Service Types state ─────────────────────────────────────────────────
   const [tick, setTick] = useState(0);
   const [customTypes, setCustomTypes] = useState<CustomServiceType[]>([]);
+  const [customTypesState, setCustomTypesState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [defaultToggles, setDefaultToggles] = useState<Record<string, boolean>>(
     Object.fromEntries(DEFAULT_SERVICE_TYPES.map(d => [d.id, true]))
   );
@@ -378,10 +393,16 @@ export default function SettingsPage() {
   // ── Agency users ────────────────────────────────────────────────────────
   const [agencyUsers, setAgencyUsers]     = useState<User[]>([]);
   const [loadingUsers, setLoadingUsers]   = useState(false);
+  const [usersLoadFailed, setUsersLoadFailed] = useState(false);
+  const [invitationStatuses, setInvitationStatuses] = useState<Record<string, InvitationStatus>>({});
+  const [identityRoles, setIdentityRoles] = useState<Record<string, string>>({});
+  const [invitationStatusFailed, setInvitationStatusFailed] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [editingUser, setEditingUser]     = useState<User | null>(null);
 
   // ── Billing usage stats ─────────────────────────────────────────────────
   const [usersCount, setUsersCount]       = useState<number | null>(null);
+  const seatsFull = agencyUsers.length >= maxUsers;
   const [bookingsCount, setBookingsCount] = useState<number | null>(null);
 
   // ── Role helpers ────────────────────────────────────────────────────────
@@ -399,6 +420,7 @@ export default function SettingsPage() {
   // form state
   const [showProviderForm, setShowProviderForm] = useState(false);
   const [editingProvider,  setEditingProvider]  = useState<ProviderRow | null>(null);
+  const [providerFields, setProviderFields] = useState<ReturnType<typeof validateAmadeusFields>>({});
   const [providerForm,     setProviderForm]     = useState({
     providerCode: 'amadeus', label: '',
     clientId: '', clientSecret: '', hostname: 'test.api.amadeus.com',
@@ -425,48 +447,69 @@ export default function SettingsPage() {
   // Load all agency info from REST API
   useEffect(() => {
     if (!agencyId) return;
+    let current = true;
+    setAgencyLoaded(false);
+    setAgencyLoadError(false);
 
     async function loadAgency() {
       try {
         const { apiFetch } = await import('@/lib/api-client');
-        const data = await apiFetch<{ agency: Agency; users: User[] }>('/api/settings');
+        const data = await apiFetch<{ agency: Agency & { developerZatcaAvailable?: boolean }; users: User[] }>('/api/settings');
+        if (!current) return;
         const d = data.agency;
         if (d.nameAr)        setNameAr(d.nameAr);
         if (d.nameEn)        setNameEn(d.nameEn);
         if (d.logoUrl)       setLogoUrl(d.logoUrl);
         setIsVatRegistered(d.isVatRegistered === true);
-        if (d.vatNumber)     setVatNumber(d.vatNumber);
-        if (d.crNumber)      setCrNumber(d.crNumber);
+        setDeveloperZatcaAvailable(d.developerZatcaAvailable === true);
+        setVatNumber(d.vatNumber ?? '');
+        setCrNumber(d.crNumber ?? '');
         if (d.vatRate)       setVatRate(d.vatRate);
-        if (d.city)          setCity(d.city);
+        setCity(d.city ?? '');
+        setAddressAr(d.addressAr ?? '');
         setContactEmail(d.contactEmail ?? '');
         setContactPhone(d.contactPhone ?? '');
         if (d.defaultQuoteTerms) setDefaultQuoteTerms(d.defaultQuoteTerms);
         if (d.gosiEmployerRateSaudi != null) setGosiEmployerRateSaudi(d.gosiEmployerRateSaudi);
         if (d.gosiEmployeeRateSaudi != null) setGosiEmployeeRateSaudi(d.gosiEmployeeRateSaudi);
         if (d.gosiEmployerRateExpat  != null) setGosiEmployerRateExpat(d.gosiEmployerRateExpat);
-      } finally {
+        const enabled = parseEnabledModules(d.enabledModules ?? null);
+        setModules(prev => prev.map(m => ({ ...m, enabled: m.core ? true : moduleEnabledFn(enabled, m.id) })));
         setAgencyLoaded(true);
+      } catch {
+        if (current) setAgencyLoadError(true);
       }
     }
 
     void loadAgency();
-  }, [agencyId]);
+    return () => { current = false; };
+  }, [agencyId, agencyReload]);
 
   // Load agency users from REST API when on users tab
-  useEffect(() => {
-    if (!agencyId || activeTab !== 'users') return;
-
-    async function load() {
-      setLoadingUsers(true);
+  const loadAgencyUsers = useCallback(async () => {
+    setLoadingUsers(true);
+    setUsersLoadFailed(false);
+    setInvitationStatusFailed(false);
+    try {
       const { apiFetch } = await import('@/lib/api-client');
-      const data = await apiFetch<{ agency: unknown; users: User[] }>('/api/settings');
+      const [data, invitations] = await Promise.all([
+        apiFetch<{ users: User[] }>('/api/settings'),
+        isAdmin ? apiFetch<{ statuses: Record<string, InvitationStatus>; roles: Record<string, string> }>('/api/auth/invite').catch(() => null) : null,
+      ]);
       setAgencyUsers(data.users);
+      setInvitationStatuses(invitations?.statuses ?? {});
+      setIdentityRoles(invitations?.roles ?? {});
+      setInvitationStatusFailed(isAdmin && !invitations);
+    } catch {
+      setUsersLoadFailed(true);
+    } finally {
       setLoadingUsers(false);
     }
+  }, [isAdmin]);
 
-    void load();
-  }, [agencyId, activeTab]);
+  useEffect(() => {
+    if (agencyId && activeTab === 'users') void loadAgencyUsers();
+  }, [agencyId, activeTab, loadAgencyUsers]);
 
   // Load usage stats when billing tab is active
   useEffect(() => {
@@ -551,7 +594,7 @@ export default function SettingsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agencyId, activeTab]);
 
-  async function handleZatcaOnboard() {
+  async function handleZatcaOnboard(completing = false) {
     setZatcaSubmitting(true);
     setZatcaError('');
     setZatcaSuccess('');
@@ -560,8 +603,9 @@ export default function SettingsPage() {
       const body: Record<string, string> = { otp: zatcaOtp.trim(), environment: zatcaEnv };
       if (zatcaVatNumber.trim()) body.vatNumber  = zatcaVatNumber.trim();
       if (zatcaCrNumber.trim())  body.crNumber   = zatcaCrNumber.trim();
-      await apiFetch('/api/agencies/zatca/onboard', { method: 'POST', body: JSON.stringify(body) });
-      setZatcaSuccess(isAr ? 'تم الربط بـ ZATCA بنجاح! النظام الآن في وضع الامتثال.' : 'Connected to ZATCA successfully! System is now in compliance mode.');
+      await apiFetch(`/api/agencies/zatca/${completing ? 'complete-onboarding' : 'onboard'}`, { method: 'POST', body: JSON.stringify(body) });
+      setZatcaSuccess(completing ? (isAr ? 'اكتمل تأهيل البيئة المحددة' : 'Selected environment enrolled')
+        : (isAr ? 'صدرت شهادة الامتثال' : 'Compliance certificate issued'));
       setZatcaOtp('');
       await loadZatcaStatus();
     } catch (err) {
@@ -607,6 +651,7 @@ export default function SettingsPage() {
   }
 
   function openAddProvider() {
+    setProviderFields({});
     setEditingProvider(null);
     setProviderForm({ providerCode: 'amadeus', label: '', clientId: '', clientSecret: '', hostname: 'test.api.amadeus.com' });
     setShowSecret(false);
@@ -614,6 +659,7 @@ export default function SettingsPage() {
   }
 
   function openEditProvider(p: ProviderRow) {
+    setProviderFields({});
     setEditingProvider(p);
     setProviderForm({ providerCode: p.providerCode, label: p.label ?? '', clientId: '', clientSecret: '', hostname: 'test.api.amadeus.com' });
     setShowSecret(false);
@@ -621,6 +667,10 @@ export default function SettingsPage() {
   }
 
   async function handleSaveProvider() {
+    const replacingCredentials = !editingProvider || !!(providerForm.clientId || providerForm.clientSecret);
+    const fields = replacingCredentials && providerForm.providerCode === 'amadeus' ? validateAmadeusFields(providerForm) : {};
+    setProviderFields(fields);
+    if (Object.keys(fields).length) return;
     setProviderSaving(true);
     setProviderError('');
     try {
@@ -645,14 +695,24 @@ export default function SettingsPage() {
   // Load custom service types from REST API
   useEffect(() => {
     if (!agencyId || activeTab !== 'service_types') return;
+    const controller = new AbortController();
+    setCustomTypesState('loading');
 
     async function load() {
-      const { apiFetch } = await import('@/lib/api-client');
-      const data = await apiFetch<{ serviceTypes: CustomServiceType[] }>('/api/service-types');
-      setCustomTypes(data.serviceTypes);
+      try {
+        const { apiFetch } = await import('@/lib/api-client');
+        const data = await apiFetch<{ serviceTypes: CustomServiceType[] }>('/api/service-types', { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setCustomTypes(data.serviceTypes);
+          setCustomTypesState('ready');
+        }
+      } catch {
+        if (!controller.signal.aborted) setCustomTypesState('failed');
+      }
     }
 
     void load();
+    return () => controller.abort();
   }, [agencyId, activeTab, tick]);
 
   // Service type handlers
@@ -717,10 +777,21 @@ export default function SettingsPage() {
     }
   }
 
-  function toggleModule(id: string) {
-    setModules((prev: Module[]) =>
-      prev.map((m: Module) => (m.id === id && !m.core ? { ...m, enabled: !m.enabled } : m)),
-    );
+  async function toggleModule(id: string) {
+    const target = modules.find(m => m.id === id);
+    if (!target || target.core) return;
+
+    const prev = modules;
+    const next = modules.map(m => (m.id === id ? { ...m, enabled: !m.enabled } : m));
+    setModules(next);   // optimistic
+
+    try {
+      const enabledIds = next.filter(m => m.enabled || m.core).map(m => m.id);
+      const { apiFetch } = await import('@/lib/api-client');
+      await apiFetch('/api/settings', { method: 'PATCH', body: JSON.stringify({ enabledModules: enabledIds }) });
+    } catch {
+      setModules(prev);   // revert on failure
+    }
   }
 
   function handleLogoSelect(file: File) {
@@ -800,6 +871,12 @@ export default function SettingsPage() {
 
   async function handleSave() {
     if (!user?.agencyId || !agencyLoaded) return;
+    const vatIssue = validateVatSettings({ isVatRegistered, vatNumber, vatRate: isVatRegistered ? vatRate : 0 });
+    if (vatIssue) {
+      setSaved(false);
+      setSaveError(vatSettingsIssueMessage(vatIssue, isAr));
+      return;
+    }
     setSaving(true);
     setSaved(false);
     setSaveError('');
@@ -815,6 +892,7 @@ export default function SettingsPage() {
           vatRate:            isVatRegistered ? vatRate : 0,
           crNumber:           crNumber.trim(),
           city:               city.trim(),
+          addressAr:          addressAr.trim(),
           contactEmail:          contactEmail.trim(),
           contactPhone:          contactPhone.trim(),
           defaultQuoteTerms:     defaultQuoteTerms.trim(),
@@ -845,12 +923,18 @@ export default function SettingsPage() {
         </p>
       </div>
 
+      {agencyLoadError && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 p-3 text-sm text-red-700">
+        {isAr ? 'تعذّر تحميل بيانات الوكالة' : 'Unable to load agency information'}
+        <Button variant="outline" size="sm" onClick={() => setAgencyReload(value => value + 1)}>
+          {isAr ? 'إعادة المحاولة' : 'Retry'}
+        </Button>
+      </div>}
       <div className="flex flex-col lg:flex-row gap-6">
         {/* ── Sidebar navigation ─────────────────────────────────────────── */}
         <nav className="lg:w-52 flex-shrink-0">
           <Card padding="sm">
             <ul className="space-y-0.5">
-              {ALL_TABS.filter(t => !t.vatOnly || isVatRegistered).map(tab => (
+              {ALL_TABS.filter(t => !t.vatOnly || isVatRegistered || developerZatcaAvailable).map(tab => (
                 <li key={tab.key}>
                   <button
                     onClick={() => setActiveTab(tab.key)}
@@ -916,7 +1000,7 @@ export default function SettingsPage() {
                     <div className="flex items-center justify-between gap-4 mb-3">
                       <div>
                         <p className="text-sm font-semibold text-slate-800">
-                          {isAr ? 'تسجيل ضريبة القيمة المضافة (VAT)' : 'VAT Registration'}
+                          {isAr ? 'التسجيل في ضريبة القيمة المضافة' : 'VAT Registration'}
                         </p>
                         <p className="text-xs text-slate-500 mt-0.5">
                           {isAr
@@ -959,10 +1043,10 @@ export default function SettingsPage() {
                         </div>
                         <ul className="space-y-1">
                           {[
-                            isAr ? '✓ فاتورة تجارية بدون VAT' : '✓ Commercial invoice (no VAT)',
+                            isAr ? '✓ فاتورة تجارية بدون ضريبة قيمة مضافة' : '✓ Commercial invoice without VAT',
                             isAr ? '✓ رقم السجل التجاري' : '✓ Commercial registration number',
                             isAr ? '✓ قيد محاسبي مبسّط' : '✓ Simplified journal entry',
-                            isAr ? '✗ لا QR code زاتكا' : '✗ No ZATCA QR code',
+                            isAr ? '✗ لا يتضمن رمز تحقق ضريبي' : '✗ No tax verification QR code',
                             isAr ? '✗ لا تقرير ضريبي' : '✗ No tax report',
                           ].map(f => (
                             <li key={f} className={cn(
@@ -996,11 +1080,10 @@ export default function SettingsPage() {
                         <ul className="space-y-1">
                           {[
                             { text: isAr ? '✓ فاتورة ضريبية رسمية'                      : '✓ Official tax invoice',          cls: 'text-slate-600' },
-                            { text: isAr ? '✓ QR code المرحلة الأولى (TLV)'             : '✓ QR code Phase 1 (TLV)',          cls: 'text-slate-600' },
+                            { text: isAr ? '✓ رمز تحقق ضريبي على الفاتورة'              : '✓ Tax verification QR code',      cls: 'text-slate-600' },
                             { text: isAr ? '✓ قيد محاسبي مع ضريبة'                      : '✓ Journal entry with VAT',         cls: 'text-slate-600' },
                             { text: isAr ? '✓ تقرير ضريبة القيمة المضافة'               : '✓ VAT report',                    cls: 'text-slate-600' },
                             { text: isAr ? '✓ السجل التجاري + الرقم الضريبي'            : '✓ CR + VAT numbers',              cls: 'text-slate-600' },
-                            { text: isAr ? '— زاتكا المرحلة الثانية: قريباً'            : '— ZATCA Phase 2: coming soon',    cls: 'text-amber-600 font-medium' },
                           ].map(f => (
                             <li key={f.text} className={`text-[11px] ${f.cls}`}>{f.text}</li>
                           ))}
@@ -1014,7 +1097,7 @@ export default function SettingsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {isVatRegistered && (
                     <Input
-                      label={isAr ? 'الرقم الضريبي (VAT)' : 'VAT Number'}
+                      label={isAr ? 'الرقم الضريبي' : 'VAT Number'}
                       value={vatNumber}
                       onChange={e => setVatNumber(e.target.value)}
                       hint={isAr ? '15 خانة تبدأ بـ 300' : '15 digits starting with 300'}
@@ -1065,52 +1148,18 @@ export default function SettingsPage() {
                 <div className="border-t border-surface-border pt-5 space-y-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-700">
-                      {isAr ? 'معدلات التأمينات الاجتماعية (GOSI)' : 'GOSI Rates'}
+                      {isAr ? 'التأمينات الاجتماعية (GOSI)' : 'GOSI'}
                     </p>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {isAr ? 'القيم مخزّنة كنقاط أساس × 100 (مثال: 1200 = 12.00%). المعدلات الافتراضية وفق إصلاح 2024.' : 'Values stored as basis points × 100 (e.g. 1200 = 12.00%). Defaults follow the Saudi 2024 reform.'}
+                      {isAr
+                        ? 'تُحدد فئة كل موظف من ملفه، ويختار النظام النسبة النظامية النافذة في شهر الراتب ويحفظها في القسيمة. لم تعد النسب العامة القابلة للتعديل تُستخدم في الرواتب.'
+                        : 'Set each employee’s scheme in their profile. Payroll resolves the statutory rate effective for the salary month and snapshots it on the payslip; editable agency-wide rates are no longer used.'}
                     </p>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        {isAr ? 'صاحب العمل — سعودي (نقطة أساس)' : 'Employer — Saudi (bps)'}
-                      </label>
-                      <input
-                        type="number" min="0" max="3000" step="1"
-                        value={gosiEmployerRateSaudi}
-                        onChange={e => setGosiEmployerRateSaudi(Math.max(0, Math.min(3000, parseInt(e.target.value) || 0)))}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-                        dir="ltr"
-                      />
-                      <p className="text-[11px] text-slate-400 mt-0.5">{(gosiEmployerRateSaudi / 100).toFixed(2)}%</p>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        {isAr ? 'الموظف — سعودي (نقطة أساس)' : 'Employee — Saudi (bps)'}
-                      </label>
-                      <input
-                        type="number" min="0" max="3000" step="1"
-                        value={gosiEmployeeRateSaudi}
-                        onChange={e => setGosiEmployeeRateSaudi(Math.max(0, Math.min(3000, parseInt(e.target.value) || 0)))}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-                        dir="ltr"
-                      />
-                      <p className="text-[11px] text-slate-400 mt-0.5">{(gosiEmployeeRateSaudi / 100).toFixed(2)}%</p>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        {isAr ? 'صاحب العمل — وافد (نقطة أساس)' : 'Employer — Expat (bps)'}
-                      </label>
-                      <input
-                        type="number" min="0" max="3000" step="1"
-                        value={gosiEmployerRateExpat}
-                        onChange={e => setGosiEmployerRateExpat(Math.max(0, Math.min(3000, parseInt(e.target.value) || 0)))}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-                        dir="ltr"
-                      />
-                      <p className="text-[11px] text-slate-400 mt-0.5">{(gosiEmployerRateExpat / 100).toFixed(2)}%</p>
-                    </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div className="rounded-lg bg-slate-50 p-3"><p className="font-semibold text-slate-700">{isAr ? 'سعودي — النظام السابق' : 'Saudi — legacy'}</p><p className="text-slate-500 mt-1">{isAr ? '9.75% موظف · 11.75% صاحب العمل' : '9.75% employee · 11.75% employer'}</p></div>
+                    <div className="rounded-lg bg-slate-50 p-3"><p className="font-semibold text-slate-700">{isAr ? 'سعودي — النظام الجديد' : 'Saudi — new system'}</p><p className="text-slate-500 mt-1">{isAr ? 'تدرج مؤرخ حتى 11% للمعاشات لكل طرف' : 'Effective-dated pension ramp to 11% per side'}</p></div>
+                    <div className="rounded-lg bg-slate-50 p-3"><p className="font-semibold text-slate-700">{isAr ? 'وافد' : 'Expatriate'}</p><p className="text-slate-500 mt-1">{isAr ? '2% أخطار مهنية على صاحب العمل' : '2% occupational risk, employer-paid'}</p></div>
                   </div>
                 </div>
 
@@ -1125,38 +1174,9 @@ export default function SettingsPage() {
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Input
-                      label={isAr ? 'اسم الشارع' : 'Street Name'}
-                      value={streetName}
-                      onChange={e => setStreetName(e.target.value)}
-                      placeholder={isAr ? 'طريق الملك عبدالعزيز' : 'King Abdul Aziz Road'}
-                    />
-                    <Input
-                      label={isAr ? 'رقم المبنى' : 'Building Number'}
-                      value={buildingNumber}
-                      onChange={e => setBuildingNumber(e.target.value)}
-                      dir="ltr"
-                      placeholder="3246"
-                    />
-                    <Input
-                      label={isAr ? 'الحي' : 'District'}
-                      value={district}
-                      onChange={e => setDistrict(e.target.value)}
-                      placeholder={isAr ? 'العليا' : 'Al Olaya'}
-                    />
-                    <Input
-                      label={isAr ? 'المدينة' : 'City'}
-                      value={city}
-                      onChange={e => setCity(e.target.value)}
-                      placeholder={isAr ? 'الرياض' : 'Riyadh'}
-                    />
-                    <Input
-                      label={isAr ? 'الرمز البريدي' : 'Postal Code'}
-                      value={postalCode}
-                      onChange={e => setPostalCode(e.target.value)}
-                      dir="ltr"
-                      placeholder="12271"
-                    />
+                    <Input label={isAr ? 'تفاصيل العنوان' : 'Address details'} value={addressAr} onChange={e => setAddressAr(e.target.value)}
+                      hint={isAr ? 'الشارع، رقم المبنى، الحي، الرمز البريدي' : 'Street, building number, district, and postal code'} />
+                    <Input label={isAr ? 'المدينة' : 'City'} value={city} onChange={e => setCity(e.target.value)} />
                   </div>
                 </div>
 
@@ -1384,16 +1404,35 @@ export default function SettingsPage() {
           {activeTab === 'users' && (
             <Card>
               <CardHeader>
-                <CardTitle>{isAr ? 'المستخدمون' : 'Users'}</CardTitle>
-                <Button size="sm" onClick={() => setShowInviteModal(true)}>
-                  <UserPlus size={14} />
-                  {isAr ? 'دعوة مستخدم' : 'Invite User'}
-                </Button>
+                <CardTitle>{isAr ? 'إدارة المستخدمين' : 'User Management'}</CardTitle>
+                {isAdmin && (
+                  <Button size="sm" disabled={loadingUsers || usersLoadFailed || seatsFull} onClick={() => setShowInviteModal(true)}>
+                    <UserPlus size={14} />
+                    {isAr ? 'دعوة مستخدم' : 'Invite User'}
+                  </Button>
+                )}
               </CardHeader>
 
+              {seatsFull && !loadingUsers && !usersLoadFailed && (
+                <p className="pb-3 text-sm text-amber-800" role="status">{isAr
+                  ? `بلغت الوكالة حد المستخدمين (${agencyUsers.length}/${maxUsers}).`
+                  : `The agency has reached its user limit (${agencyUsers.length}/${maxUsers}).`}</p>
+              )}
+              {invitationStatusFailed && (
+                <p className="py-2 text-xs text-amber-800" role="status">
+                  {isAr ? 'تعذّر تحميل حالات الدعوات.' : 'Could not load invitation statuses.'}
+                </p>
+              )}
               <div className="divide-y divide-surface-border min-h-[60px]">
                 {loadingUsers ? (
                   <div className="py-8 flex justify-center"><Spinner size="sm" /></div>
+                ) : usersLoadFailed ? (
+                  <div className="py-5 flex items-center justify-center gap-3 text-sm" role="alert">
+                    <span>{isAr ? 'تعذّر تحميل المستخدمين' : 'Could not load users'}</span>
+                    <Button size="sm" variant="outline" onClick={() => void loadAgencyUsers()}>
+                      {isAr ? 'إعادة المحاولة' : 'Retry'}
+                    </Button>
+                  </div>
                 ) : agencyUsers.length === 0 ? (
                   <p className="py-8 text-center text-sm text-slate-400">
                     {isAr ? 'لا يوجد مستخدمون مسجّلون بعد' : 'No users registered yet'}
@@ -1403,6 +1442,7 @@ export default function SettingsPage() {
                     const displayName  = isAr ? (u.nameAr || u.nameEn) : (u.nameEn || u.nameAr);
                     const initials     = (displayName || u.email || '?').charAt(0).toUpperCase();
                     const isCurrentUser = user?.uid === u.id;
+                    const invitationStatus = invitationStatuses[u.id];
                     return (
                       <div key={u.id} className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0">
                         <div className="flex items-center gap-3">
@@ -1419,17 +1459,37 @@ export default function SettingsPage() {
                               )}
                             </p>
                             <p className="text-xs text-slate-400 mt-0.5">{u.email}</p>
+                            {isAdmin && invitationStatus && (
+                              <UserInvitationActions id={u.id} status={invitationStatus} isAr={isAr}
+                                onChange={status => {
+                                  setInvitationStatuses(previous => ({ ...previous, [u.id]: status }));
+                                  if (status === 'disabled') setAgencyUsers(previous => previous.map(row => row.id === u.id ? { ...row, isActive: false } : row));
+                                }} />
+                            )}
                           </div>
                         </div>
                         <div className="flex items-center gap-3">
-                          {u.role && (
+                          {(identityRoles[u.id] || u.role) && (
                             <span className="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-medium">
-                              {u.role}
+                              {({
+                                owner: isAr ? 'مالك' : 'Owner',
+                                admin: isAr ? 'مدير' : 'Admin',
+                                accountant: isAr ? 'محاسب' : 'Accountant',
+                                agent: isAr ? 'موظف حجوزات' : 'Booking agent',
+                                manager: isAr ? 'مدير عمليات' : 'Manager',
+                                viewer: isAr ? 'مشاهد' : 'Viewer',
+                                staff: isAr ? 'موظف' : 'Staff',
+                              } as Record<string, string>)[identityRoles[u.id] || u.role] ?? (isAr ? 'دور مخصص' : 'Custom role')}
                             </span>
                           )}
                           {u.isActive
                             ? <CheckCircle2 size={16} className="text-emerald-500 flex-shrink-0" />
                             : <XCircle     size={16} className="text-slate-300   flex-shrink-0" />}
+                          {isAdmin && identityRoles[u.id] && identityRoles[u.id] !== 'owner' && (
+                            <Button size="sm" variant="outline" onClick={() => setEditingUser(u)}>
+                              {isAr ? 'الصلاحيات' : 'Permissions'}
+                            </Button>
+                          )}
                         </div>
                       </div>
                     );
@@ -1441,8 +1501,8 @@ export default function SettingsPage() {
               <div className="mt-5 p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <p className="text-xs text-slate-500">
                   {isAr
-                    ? 'خطة المبتدئ تدعم حتى 3 مستخدمين. قم بالترقية لإضافة المزيد.'
-                    : 'The Starter plan supports up to 3 users. Upgrade to add more.'}
+                    ? `حد الاشتراك الحالي ${maxUsers} مستخدمين. لزيادة الحد، تواصل مع إدارة النظام.`
+                    : `Your current subscription allows ${maxUsers} users. Contact support to add seats.`}
                 </p>
               </div>
             </Card>
@@ -1456,8 +1516,8 @@ export default function SettingsPage() {
                 <p className="text-sm text-amber-800 flex items-start gap-2">
                   <AlertTriangle size={16} className="flex-shrink-0 mt-0.5 text-amber-600" />
                   {isAr
-                    ? 'تفعيل الوحدات أو تعطيلها يؤثر فوراً على القائمة الجانبية وصلاحيات جميع المستخدمين.'
-                    : 'Enabling or disabling modules immediately affects the sidebar and all user permissions.'}
+                    ? 'الوحدات تحدّد خطوط الأعمال التي تعمل بها الوكالة. تعطيل وحدة يُخفي قسمها من القائمة الجانبية لكل المستخدمين فوراً. (صلاحيات كل موظف تُدار من تبويب إدارة المستخدمين).'
+                    : "Modules define the business lines your agency works in. Disabling one immediately hides its section from everyone's sidebar. (Per-user access is managed in the Users tab.)"}
                 </p>
               </Card>
 
@@ -1540,7 +1600,6 @@ export default function SettingsPage() {
                         <p className="text-sm font-medium text-slate-900">
                           {isAr ? svc.ar : svc.en}
                         </p>
-                        <p className="text-xs text-slate-400">{isAr ? svc.en : svc.ar}</p>
                       </div>
                       <ToggleSwitch
                         checked={defaultToggles[svc.id] ?? true}
@@ -1550,7 +1609,7 @@ export default function SettingsPage() {
                             [svc.id]: !(prev[svc.id] ?? true),
                           }))
                         }
-                        label={`Toggle ${svc.en}`}
+                        label={isAr ? `تبديل حالة ${svc.ar}` : `Toggle ${svc.en}`}
                       />
                     </div>
                   ))}
@@ -1690,7 +1749,12 @@ export default function SettingsPage() {
                 )}
 
                 {/* Custom types list */}
-                {customTypes.length === 0 && !showAddForm && (
+                {customTypesState === 'loading' && <div className="py-8 text-center"><Spinner /></div>}
+                {customTypesState === 'failed' && <div role="alert" className="space-y-3 py-5 text-sm text-red-700">
+                  <p>{isAr ? 'تعذّر تحميل الخدمات المخصصة' : 'Unable to load custom services'}</p>
+                  <Button variant="outline" onClick={() => setTick(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button>
+                </div>}
+                {customTypesState === 'ready' && customTypes.length === 0 && !showAddForm && (
                   <div className="text-center py-8">
                     <Layers size={36} className="text-slate-200 mx-auto mb-3" />
                     <p className="text-sm text-slate-500">
@@ -1705,7 +1769,7 @@ export default function SettingsPage() {
                 )}
 
                 <div className="space-y-2">
-                  {customTypes.map(ct => (
+                  {customTypesState === 'ready' && customTypes.map(ct => (
                     <div key={ct.id} className="border border-slate-200 rounded-xl overflow-hidden">
                       {editingId === ct.id ? (
                         /* Edit mode */
@@ -1809,9 +1873,8 @@ export default function SettingsPage() {
                             <Layers size={16} />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-slate-900">{ct.nameAr}</p>
+                            <p className="text-sm font-medium text-slate-900">{isAr ? ct.nameAr : (ct.nameEn || ct.nameAr)}</p>
                             <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                              {ct.nameEn && <p className="text-xs text-slate-400">{ct.nameEn}</p>}
                               <span className={cn(
                                 'text-[10px] font-bold px-1.5 py-0.5 rounded-full',
                                 (ct.revenueMode ?? 'principal') === 'agent'
@@ -1827,7 +1890,7 @@ export default function SettingsPage() {
                           <ToggleSwitch
                             checked={ct.isActive}
                             onChange={() => handleToggleServiceType(ct.id)}
-                            label={`Toggle ${ct.nameEn}`}
+                            label={isAr ? `تبديل حالة ${ct.nameAr}` : `Toggle ${ct.nameEn || ct.nameAr}`}
                           />
                           <button
                             onClick={() => {
@@ -1853,16 +1916,18 @@ export default function SettingsPage() {
             </div>
           )}
 
-          {/* ── ZATCA Phase 2 ───────────────────────────────────────────── */}
+          {/* ── Electronic invoicing ───────────────────────────────────── */}
           {activeTab === 'zatca' && (
             <div className="space-y-5">
+              {developerZatcaAvailable && <DeveloperDocuments locale={locale} />}
+              {isVatRegistered && <>
 
               {/* ── Status card ── */}
               <Card>
                 <CardHeader>
                   <CardTitle>
                     <Shield size={18} className="text-brand-600" />
-                    ZATCA {isAr ? 'المرحلة الثانية' : 'Phase 2'}
+                    {isAr ? 'الفوترة الإلكترونية — هيئة الزكاة والضريبة والجمارك' : 'E-Invoicing — ZATCA'}
                   </CardTitle>
                   <div className="flex items-center gap-2">
                     {loadingZatca ? (
@@ -1883,20 +1948,23 @@ export default function SettingsPage() {
                   </div>
                 </CardHeader>
 
+                {zatcaStatusData && (
+                  <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p className="mb-1 text-xs font-medium text-slate-600">
+                      {isAr ? 'بيئة ZATCA المهيأة حاليًا' : 'Currently configured ZATCA environment'}
+                    </p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {zatcaStatusData.environment === 'production'
+                        ? (isAr ? 'إنتاج' : 'Production')
+                        : (isAr ? 'محاكاة (اختبار)' : 'Simulation (Testing)')}
+                    </p>
+                  </div>
+                )}
+
                 {/* ── Connected info ── */}
                 {zatcaStatusData && (zatcaStatusData.status === 'compliance' || zatcaStatusData.status === 'production') && (
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
-                        <p className="text-xs font-medium text-emerald-700 mb-1">
-                          {isAr ? 'البيئة' : 'Environment'}
-                        </p>
-                        <p className="text-sm font-bold text-emerald-900">
-                          {zatcaStatusData.environment === 'production'
-                            ? (isAr ? 'إنتاج' : 'Production')
-                            : (isAr ? 'محاكاة / اختبار' : 'Simulation / Testing')}
-                        </p>
-                      </div>
                       {zatcaStatusData.onboardedAt && (
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
                           <p className="text-xs font-medium text-slate-600 mb-1">
@@ -1934,13 +2002,16 @@ export default function SettingsPage() {
                         <Shield size={16} className="text-blue-600 flex-shrink-0 mt-0.5" />
                         <div>
                           <p className="text-sm font-semibold text-blue-900">
-                            {isAr ? 'وضع الامتثال (Compliance Mode)' : 'Compliance Mode'}
+                            {isAr ? 'وضع اختبار الامتثال' : 'Compliance Testing'}
                           </p>
                           <p className="text-xs text-blue-700 mt-1 leading-relaxed">
                             {isAr
                               ? 'النظام في مرحلة الاختبار مع ZATCA. بعد اجتياز اختبارات الامتثال، يمكن الانتقال إلى وضع الإنتاج.'
                               : 'The system is in ZATCA compliance testing mode. After passing compliance tests, you can switch to Production mode.'}
                           </p>
+                          {isAdmin && <Button type="button" size="sm" variant="outline" className="mt-2" loading={zatcaSubmitting}
+                            onClick={() => void handleZatcaOnboard(true)}>{isAr ? 'إكمال تأهيل البيئة' : 'Complete environment onboarding'}</Button>}
+                          {zatcaError && <p role="alert" className="mt-2 text-sm text-red-700">{zatcaError}</p>}
                         </div>
                       </div>
                     )}
@@ -1965,7 +2036,7 @@ export default function SettingsPage() {
               {(!zatcaStatusData || zatcaStatusData.status === 'not_started' || zatcaStatusData.status === 'error') && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>{isAr ? 'ربط بـ ZATCA' : 'Connect to ZATCA'}</CardTitle>
+                    <CardTitle>{isAr ? 'ربط الفوترة الإلكترونية' : 'Connect E-Invoicing'}</CardTitle>
                   </CardHeader>
 
                   <div className="space-y-5">
@@ -1997,7 +2068,7 @@ export default function SettingsPage() {
 
                     {/* VAT number */}
                     <Input
-                      label={isAr ? 'الرقم الضريبي (VAT)' : 'VAT Number'}
+                      label={isAr ? 'الرقم الضريبي' : 'VAT Number'}
                       value={zatcaVatNumber}
                       onChange={e => setZatcaVatNumber(e.target.value)}
                       hint={isAr
@@ -2023,29 +2094,29 @@ export default function SettingsPage() {
                     {/* Environment selector */}
                     <div>
                       <p className="text-sm font-medium text-slate-700 mb-1">
-                        {isAr ? 'البيئة' : 'Environment'}
+                        {isAr ? 'بيئة الربط' : 'Connection environment'}
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {(
                           [
                             {
                               value: 'simulation' as const,
-                              ar: 'اختبار (Simulation)',
-                              en: 'Testing (Simulation)',
-                              descAr: 'للتجربة والتطوير — يُنصح للبدء',
+                              ar: 'محاكاة (اختبار)',
+                              en: 'Simulation (Testing)',
+                              descAr: 'للتحقق من الإعداد قبل التفعيل الفعلي',
                               descEn: 'For testing & development — recommended to start',
                               safe: true,
                             },
                             {
                               value: 'production' as const,
-                              ar: 'إنتاج (Production)',
+                              ar: 'إنتاج',
                               en: 'Production',
                               descAr: 'للفواتير الحقيقية — قرار نهائي',
                               descEn: 'For real invoices — final decision',
                               safe: false,
                             },
                           ] as const
-                        ).map(env => (
+                        ).filter(env => env.value !== 'production' || zatcaStatusData?.enabledProduction).map(env => (
                           <label
                             key={env.value}
                             className={cn(
@@ -2086,11 +2157,11 @@ export default function SettingsPage() {
                     {/* OTP input */}
                     <div>
                       <Input
-                        label={isAr ? 'رمز OTP من بوابة فاتورة' : 'OTP from Fatoora Portal'}
+                        label={isAr ? 'رمز التحقق من بوابة فاتورة' : 'OTP from Fatoora Portal'}
                         value={zatcaOtp}
                         onChange={e => setZatcaOtp(e.target.value)}
                         required
-                        placeholder={isAr ? '123456 (للاختبار)' : '123456 (for testing)'}
+                        placeholder={isAr ? 'ست خانات من بوابة فاتورة' : 'Six digits from the Fatoora portal'}
                         dir="ltr"
                         maxLength={6}
                       />
@@ -2130,7 +2201,7 @@ export default function SettingsPage() {
                         <Shield size={15} />
                         {zatcaSubmitting
                           ? (isAr ? 'جارٍ الربط...' : 'Connecting...')
-                          : (isAr ? 'ربط بـ ZATCA' : 'Connect to ZATCA')}
+                          : (isAr ? 'ربط الفوترة الإلكترونية' : 'Connect E-Invoicing')}
                       </Button>
                     </div>
                   </div>
@@ -2144,7 +2215,7 @@ export default function SettingsPage() {
                     <AlertTriangle size={16} className="text-amber-600 flex-shrink-0 mt-0.5" />
                     <div>
                       <p className="text-sm font-semibold text-amber-900">
-                        {isAr ? 'في انتظار تأكيد OTP' : 'Waiting for OTP Confirmation'}
+                        {isAr ? 'في انتظار تأكيد رمز التحقق' : 'Waiting for OTP Confirmation'}
                       </p>
                       <p className="text-xs text-amber-700 mt-1">
                         {isAr
@@ -2156,35 +2227,7 @@ export default function SettingsPage() {
                 </Card>
               )}
 
-              {/* ── Phase 1 vs Phase 2 info box ── */}
-              <div className="flex items-start gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold text-slate-700 mb-2">
-                    {isAr ? 'المرحلة الأولى مقابل المرحلة الثانية' : 'Phase 1 vs Phase 2'}
-                  </p>
-                  <div className="flex items-center gap-4 text-[11px] flex-wrap">
-                    <span className="flex items-center gap-1.5 text-emerald-700">
-                      <CheckCircle2 size={11} className="text-emerald-500" />
-                      {isAr ? 'المرحلة الأولى (ورقية): مدعومة' : 'Phase 1 (paper): supported'}
-                    </span>
-                    <span className={cn(
-                      'flex items-center gap-1.5',
-                      zatcaStatusData?.isReady ? 'text-emerald-700' : 'text-slate-400',
-                    )}>
-                      {zatcaStatusData?.isReady
-                        ? <CheckCircle2 size={11} className="text-emerald-500" />
-                        : <span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block" />}
-                      {isAr ? 'المرحلة الثانية (إلكترونية)' : 'Phase 2 (e-invoicing)'}
-                      {!zatcaStatusData?.isReady && (
-                        <span className="text-slate-400">
-                          {isAr ? ' — يتطلب الربط' : ' — requires connection'}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
+              </>}
             </div>
           )}
 
@@ -2207,9 +2250,7 @@ export default function SettingsPage() {
 
             const statusLine = (() => {
               if (isTrial && daysRemaining !== null) {
-                return isAr
-                  ? `متبقي ${daysRemaining} ${daysRemaining === 1 ? 'يوم' : 'أيام'} على انتهاء الفترة التجريبية`
-                  : `${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left in free trial`;
+                return formatTrialDaysRemaining(daysRemaining, locale);
               }
               if (isLifetime)  return isAr ? 'اشتراك مدى الحياة — لا تنتهي صلاحيته' : 'Lifetime subscription — never expires';
               if (subStatus === 'active')  return isAr ? 'اشتراك نشط' : 'Active subscription';
@@ -2243,7 +2284,7 @@ export default function SettingsPage() {
                       )}>
                         <p className={cn('text-3xl font-bold', daysRemaining <= 3 ? 'text-red-600' : 'text-amber-600')}>{daysRemaining}</p>
                         <p className={cn('text-xs mt-0.5', daysRemaining <= 3 ? 'text-red-500' : 'text-amber-500')}>
-                          {isAr ? 'يوم متبقي' : 'days left'}
+                          {remainingDaysUnit(daysRemaining, locale)}
                         </p>
                       </div>
                     )}
@@ -2365,22 +2406,7 @@ export default function SettingsPage() {
                           className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400"
                         >
                           <option value="amadeus">Amadeus</option>
-                          <option value="sabre">Sabre (قريباً)</option>
-                          <option value="galileo">Galileo (قريباً)</option>
-                          <option value="worldspan">Worldspan (قريباً)</option>
                         </select>
-                      </div>
-                    )}
-
-                    {/* Coming-soon notice for providers not yet integrated */}
-                    {providerForm.providerCode !== 'amadeus' && (
-                      <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                        <AlertTriangle size={16} className="mt-0.5 flex-shrink-0 text-amber-500" />
-                        <span>
-                          {isAr
-                            ? `${providerForm.providerCode.toUpperCase()} قيد التطوير — التكامل الكامل مع هذا المزود غير متاح بعد. المزود المدعوم حالياً هو Amadeus فقط.`
-                            : `${providerForm.providerCode.toUpperCase()} is not yet integrated — full GDS connectivity is under development. Only Amadeus is currently supported.`}
-                        </span>
                       </div>
                     )}
 
@@ -2401,19 +2427,20 @@ export default function SettingsPage() {
                       <>
                         <div>
                           <label className="block text-xs font-medium text-slate-600 mb-1">
-                            Client ID
+                            {isAr ? 'معرّف العميل' : 'Client ID'}
                             {editingProvider && <span className="text-slate-400 ms-1">({isAr ? 'اتركه فارغاً للإبقاء على القديم' : 'leave blank to keep current'})</span>}
                           </label>
                           <Input
                             value={providerForm.clientId}
                             onChange={e => setProviderForm(f => ({ ...f, clientId: e.target.value }))}
-                            placeholder="Client ID"
+                            error={providerFields.clientId}
+                            placeholder={isAr ? 'معرّف العميل' : 'Client ID'}
                             dir="ltr"
                           />
                         </div>
                         <div>
                           <label className="block text-xs font-medium text-slate-600 mb-1">
-                            Client Secret
+                            {isAr ? 'مفتاح العميل' : 'Client Secret'}
                             {editingProvider && <span className="text-slate-400 ms-1">({isAr ? 'اتركه فارغاً للإبقاء على القديم' : 'leave blank to keep current'})</span>}
                           </label>
                           <div className="relative">
@@ -2421,7 +2448,8 @@ export default function SettingsPage() {
                               type={showSecret ? 'text' : 'password'}
                               value={providerForm.clientSecret}
                               onChange={e => setProviderForm(f => ({ ...f, clientSecret: e.target.value }))}
-                              placeholder="Client Secret"
+                              error={providerFields.clientSecret}
+                              placeholder={isAr ? 'مفتاح العميل' : 'Client Secret'}
                               dir="ltr"
                               className="pe-10"
                             />
@@ -2444,9 +2472,10 @@ export default function SettingsPage() {
                             className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400"
                             dir="ltr"
                           >
-                            <option value="test.api.amadeus.com">Test — test.api.amadeus.com</option>
-                            <option value="api.amadeus.com">Production — api.amadeus.com</option>
+                            <option value="test.api.amadeus.com">{isAr ? 'اختبار' : 'Test'} — test.api.amadeus.com</option>
+                            <option value="api.amadeus.com">{isAr ? 'إنتاج' : 'Production'} — api.amadeus.com</option>
                           </select>
+                          {providerFields.hostname && <p role="alert" className="text-xs text-red-700">{providerFields.hostname}</p>}
                         </div>
                       </>
                     )}
@@ -2494,7 +2523,7 @@ export default function SettingsPage() {
                             </p>
                             <p className="text-xs text-slate-400 mt-0.5">{p.providerCode}</p>
                             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                              {p.isActive
+                              {p.isActive && p.testStatus === 'success'
                                 ? <span className="text-[10px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded-full font-medium">{isAr ? 'نشط' : 'Active'}</span>
                                 : <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full font-medium">{isAr ? 'معطّل' : 'Inactive'}</span>}
                               {p.testStatus === 'success' && (
@@ -2521,13 +2550,14 @@ export default function SettingsPage() {
                         <div className="flex items-center gap-1.5 flex-shrink-0">
                           <button
                             onClick={() => handleTestProvider(p.id)}
-                            disabled={testingId === p.id || !p.isActive}
+                            disabled={testingId === p.id || !isAdmin}
                             className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 flex items-center gap-1.5 transition-colors"
                           >
                             {testingId === p.id
                               ? <Spinner size="sm" />
                               : <RefreshCw size={11} />}
-                            {isAr ? 'اختبار' : 'Test'}
+                            {p.isActive && p.testStatus === 'success' ? (isAr ? 'اختبار الاتصال' : 'Test connection')
+                              : (isAr ? 'اختبار وتفعيل' : 'Test and activate')}
                           </button>
                           {isAdmin && (
                             <>
@@ -2655,11 +2685,12 @@ export default function SettingsPage() {
                             </div>
                             <button
                               onClick={() => void handleTestProvider(p.id)}
-                              disabled={testingId === p.id || !p.isActive}
+                              disabled={testingId === p.id || !isAdmin}
                               className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 flex items-center gap-1.5 flex-shrink-0 transition-colors"
                             >
                               {testingId === p.id ? <Spinner size="sm" /> : <RefreshCw size={11} />}
-                              {isAr ? 'اختبار' : 'Test'}
+                              {p.isActive && p.testStatus === 'success' ? (isAr ? 'اختبار الاتصال' : 'Test connection')
+                                : (isAr ? 'اختبار وتفعيل' : 'Test and activate')}
                             </button>
                           </div>
                         ))}
@@ -2783,11 +2814,26 @@ export default function SettingsPage() {
       </div>
     </div>
 
-    {showInviteModal && (
+    {showInviteModal && !seatsFull && (
       <InviteUserModal
         isAr={isAr}
         onClose={() => setShowInviteModal(false)}
-        onDone={() => setShowInviteModal(false)}
+        onInvited={() => void loadAgencyUsers()}
+      />
+    )}
+
+    {editingUser && (
+      <EditUserModal
+        isAr={isAr}
+        user={editingUser}
+        effectiveRole={identityRoles[editingUser.id] ?? editingUser.role}
+        isSelf={user?.uid === editingUser.id}
+        onClose={() => setEditingUser(null)}
+        onSaved={(updated) => {
+          setAgencyUsers(prev => prev.map(u => (u.id === updated.id ? { ...u, ...updated } : u)));
+          setEditingUser(null);
+          void loadAgencyUsers();
+        }}
       />
     )}
     </>

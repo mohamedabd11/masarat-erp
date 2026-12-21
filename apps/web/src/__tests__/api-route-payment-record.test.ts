@@ -3,6 +3,14 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+// These fixtures model an agency without configured treasury accounts.
+// Real account selection and posting run in treasury-cycle.integration.test.ts.
+vi.mock('@/lib/treasury', () => ({
+  treasuryAccount: vi.fn().mockResolvedValue(null),
+  moveFunds: vi.fn().mockResolvedValue(undefined),
+  reverseFunds: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('next/server', () => ({
   NextResponse: {
     json: (data: unknown, init?: { status?: number }) => ({
@@ -38,10 +46,9 @@ vi.mock('@/lib/api-auth', () => ({
   ROLES_ACCOUNTANT_UP: ['owner', 'admin', 'manager', 'accountant'],
 }));
 
-vi.mock('@/lib/idempotency', () => ({
-  withIdempotency:        (_k: string, _a: string, _o: string, fn: () => Promise<unknown>) => fn(),
-  buildIdempotencyInsert: vi.fn().mockReturnValue({}),
-  markIdempotencyComplete: vi.fn().mockResolvedValue(undefined),
+vi.mock('@/lib/post-once', () => ({
+  postOnce: async (_agency: string, _operation: string, _body: unknown, fn: (tx: unknown) => Promise<unknown>) =>
+    ({ replayed: false, result: await mockDb.transaction(fn) }),
 }));
 
 vi.mock('@/lib/invoice-counter', () => ({
@@ -63,7 +70,7 @@ vi.mock('drizzle-orm', () => ({
 }));
 
 vi.mock('@/lib/schema', () => ({
-  invoices:        { id: 'id', agencyId: 'agencyId', paidHalalas: 'paidHalalas', totalHalalas: 'totalHalalas' },
+  invoices:        { id: 'id', agencyId: 'agencyId', paidHalalas: 'paidHalalas', creditedHalalas: 'creditedHalalas', totalHalalas: 'totalHalalas' },
   bookings:        { id: 'id', paidHalalas: 'paidHalalas' },
   payments:        {},
   journalEntries:  {},
@@ -82,7 +89,7 @@ const { mockTxSelect, mockTxUpdateResult, mockDb } = vi.hoisted(() => {
   const makeSelectChain = (rows: unknown[]) => {
     const p = Promise.resolve(rows);
     const c: Record<string, unknown> = {};
-    for (const m of ['from', 'where', 'limit', 'offset', 'orderBy']) c[m] = vi.fn().mockReturnValue(c);
+    for (const m of ['from', 'where', 'for', 'limit', 'offset', 'orderBy']) c[m] = vi.fn().mockReturnValue(c);
     c['then']  = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => p.then(res, rej);
     c['catch'] = (rej: (e: unknown) => unknown) => p.catch(rej);
     return c;
@@ -100,7 +107,7 @@ const { mockTxSelect, mockTxUpdateResult, mockDb } = vi.hoisted(() => {
   };
 
   // UPDATE chain — resolves to configurable result (needed for .set().where().returning())
-  const updateResult = { value: [{ paidHalalas: 115_00, totalHalalas: 115_00 }] };
+  const updateResult = { value: [{ paidHalalas: 115_00, creditedHalalas: 0, totalHalalas: 115_00 }] };
   const makeUpdateChain = () => {
     const p = new Promise<unknown[]>((res) => res(updateResult.value));
     const c: Record<string, unknown> = {};
@@ -146,10 +153,11 @@ function makeRequest(body: unknown): Request {
   });
 }
 
-const INVOICE = {
+const INVOICE = { type: '388',
   id: 'inv-1', agencyId: 'agency-1', invoiceNumber: 'INV-2024-000001',
   bookingId: 'booking-1', customerId: null, buyerNameAr: 'أحمد',
   totalHalalas: 115_00, paidHalalas: 0, status: 'issued',
+  creditedHalalas: 0,
 };
 
 const VALID_BODY = { invoiceId: 'inv-1', amountHalalas: 115_00, paymentMethod: 'cash' as const };
@@ -161,7 +169,7 @@ describe('POST /api/payments/record', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockTxSelect.results.length = 0;
-    mockTxUpdateResult.value = [{ paidHalalas: 115_00, totalHalalas: 115_00 }];
+    mockTxUpdateResult.value = [{ paidHalalas: 115_00, creditedHalalas: 0, totalHalalas: 115_00 }];
     mockVerifyAuth.mockResolvedValue(DEFAULT_USER);
     mockAssertRole.mockReturnValue(undefined);
   });
@@ -207,6 +215,12 @@ describe('POST /api/payments/record', () => {
     expect(res.status).toBe(400);
   });
 
+  it('400 لطريقة دفع غير معروفة بدلاً من تسجيلها وربطها بحساب مختلف', async () => {
+    const res = await POST(makeRequest({ ...VALID_BODY, paymentMethod: 'crypto' }));
+    expect(res.status).toBe(400);
+    expect(mockDb.transaction).not.toHaveBeenCalled();
+  });
+
   // ── Business rules ────────────────────────────────────────────────────────────
 
   it('404 إذا لم توجد الفاتورة', async () => {
@@ -230,6 +244,37 @@ describe('POST /api/payments/record', () => {
     const data = await res.json();
     expect(data.error).toMatch(/لا تنتمي/);
   });
+
+  it('400 إذا تجاوز المبلغ الرصيد بعد خصم إشعار دائن جزئي', async () => {
+    mockTxSelect.next([{
+      ...INVOICE,
+      totalHalalas: 100_00,
+      paidHalalas: 30_00,
+      creditedHalalas: 20_00,
+      status: 'partial',
+    }]);
+    const res = await POST(makeRequest({ ...VALID_BODY, amountHalalas: 51_00 }));
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toMatch(/50/);
+  });
+
+  it('400 إذا حاول الطلب إرفاق حجز بفاتورة مباشرة غير مرتبطة بحجز', async () => {
+    mockTxSelect.next([{ ...INVOICE, bookingId: null }]);
+    const res = await POST(makeRequest({ ...VALID_BODY, bookingId: 'booking-1' }));
+    expect(res.status).toBe(400);
+    const data = await res.json();
+    expect(data.error).toMatch(/لا تنتمي/);
+  });
+
+  it.each(['draft', 'pending', 'paid', 'cancelled', 'refunded', 'credit_noted'])(
+    '422 عند محاولة تحصيل فاتورة حالتها %s', async (status) => {
+      mockTxSelect.next([{ ...INVOICE, status }]);
+      const res = await POST(makeRequest(VALID_BODY));
+      expect(res.status).toBe(422);
+      expect(mockDb.transaction).toHaveBeenCalledTimes(1);
+    },
+  );
 
   // ── Payment methods ───────────────────────────────────────────────────────────
 
@@ -255,7 +300,7 @@ describe('POST /api/payments/record', () => {
 
   it('200 — دفعة كاملة: invoiceStatus = fully_paid', async () => {
     mockTxSelect.next([INVOICE]);
-    mockTxUpdateResult.value = [{ paidHalalas: 115_00, totalHalalas: 115_00 }];
+    mockTxUpdateResult.value = [{ paidHalalas: 115_00, creditedHalalas: 0, totalHalalas: 115_00 }];
     const res = await POST(makeRequest(VALID_BODY));
     const data = await res.json();
     expect(data.invoiceStatus).toBe('fully_paid');
@@ -264,7 +309,7 @@ describe('POST /api/payments/record', () => {
 
   it('200 — دفعة جزئية: invoiceStatus = partial', async () => {
     mockTxSelect.next([INVOICE]);
-    mockTxUpdateResult.value = [{ paidHalalas: 50_00, totalHalalas: 115_00 }];
+    mockTxUpdateResult.value = [{ paidHalalas: 50_00, creditedHalalas: 0, totalHalalas: 115_00 }];
     const res = await POST(makeRequest({ ...VALID_BODY, amountHalalas: 50_00 }));
     const data = await res.json();
     expect(data.invoiceStatus).toBe('partial');

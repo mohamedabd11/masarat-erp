@@ -1,11 +1,16 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { useFirestoreBookings } from '@/hooks/useFirestoreBookings';
-import type { Booking } from '@/lib/schema';
+import { useSubscription } from '@/providers/SubscriptionProvider';
+import { useEffect, useState, useMemo } from 'react';
+import { useFirestoreBookings, type BookingListItem } from '@/hooks/useFirestoreBookings';
+import { useAuth } from '@masarat/firebase';
+import { onDataChange } from '@/lib/data-refresh';
+import { apiFetch } from '@/lib/api-client';
+import { collectibleBalance, invoiceSettlementStatus } from '@/lib/invoice-presentation';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { MobileList, MobileListItem, MobileItemHeader, MobileItemFooter } from '@/components/ui/MobileList';
 import { formatCurrency, formatDate, formatCount } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
@@ -15,12 +20,24 @@ import {
 import Link from 'next/link';
 
 interface PaymentsClientProps { locale: string }
-type PaymentFilter = 'all' | 'unpaid' | 'partial' | 'paid';
+type PaymentFilter = 'all' | 'unpaid' | 'partial' | 'paid' | 'refunded';
 
-function paymentStatus(b: Booking): string {
-  if (b.paidHalalas <= 0) return 'unpaid';
-  if (b.paidHalalas >= b.totalPriceHalalas) return 'paid';
-  return 'partial';
+function paymentAmounts(b: BookingListItem) {
+  const total = b.invoiceTotalHalalas ?? b.totalPriceHalalas;
+  const paid = b.invoicePaidHalalas ?? b.paidHalalas;
+  const credited = b.invoiceCreditedHalalas ?? 0;
+  return { total, paid, credited, due: collectibleBalance({ totalHalalas: total, paidHalalas: paid, creditedHalalas: credited }) };
+}
+
+function paymentStatus(b: BookingListItem): string {
+  const { total, paid, credited } = paymentAmounts(b);
+  const status = invoiceSettlementStatus({
+    status: b.invoiceStatus ?? b.status,
+    totalHalalas: total,
+    paidHalalas: paid,
+    creditedHalalas: credited,
+  }, b.status === 'cancelled' || b.status === 'refunded' || b.invoiceStatus === 'refunded');
+  return status === 'fully_paid' ? 'paid' : status;
 }
 
 function PaymentStatusBadge({ status, isAr }: { status: string; isAr: boolean }) {
@@ -28,6 +45,8 @@ function PaymentStatusBadge({ status, isAr }: { status: string; isAr: boolean })
     unpaid:  { ar: 'غير مدفوع', en: 'Unpaid',   cls: 'bg-red-100 text-red-700',        icon: AlertCircle },
     partial: { ar: 'دفع جزئي',  en: 'Partial',  cls: 'bg-amber-100 text-amber-700',     icon: Clock },
     paid:    { ar: 'مكتمل',     en: 'Paid',     cls: 'bg-emerald-100 text-emerald-700', icon: CheckCircle2 },
+    settled: { ar: 'تمت التسوية', en: 'Settled', cls: 'bg-purple-100 text-purple-700', icon: CheckCircle2 },
+    refunded:{ ar: 'مسترد',     en: 'Refunded', cls: 'bg-purple-100 text-purple-700',    icon: Clock },
   };
   const m = map[status] ?? { ar: status, en: status, cls: 'bg-slate-100 text-slate-600', icon: Clock };
   const Icon = m.icon;
@@ -43,19 +62,51 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
-  const { bookings, loading, error } = useFirestoreBookings({ pageSize: 200 });
+  const { bookings, loading, error, refresh } = useFirestoreBookings({ pageSize: 200 });
+  const { user } = useAuth();
   const [filter, setFilter] = useState<PaymentFilter>('all');
   const [search, setSearch] = useState('');
+  const [summary, setSummary] = useState<{ netCollected: number; outstanding: number } | null>(null);
 
-  const totalPaid = bookings.reduce((s, b) => s + b.paidHalalas, 0);
-  const totalDue  = bookings.reduce((s, b) => s + Math.max(0, b.totalPriceHalalas - b.paidHalalas), 0);
+  const { canAccess, isLoading } = useSubscription();
+  const maySeeVouchers = !isLoading && canAccess('receipt_vouchers');
+  const [vouchers, setVouchers] = useState<{ id: string; voucherNumber: string; customerName: string; amountHalalas: number; isRefund: boolean }[]>([]);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => onDataChange('finance', () => {
+    refresh();
+    setReload(value => value + 1);
+  }), [refresh]);
+
+  useEffect(() => {
+    if (!user?.agencyId) return;
+    let cancelled = false;
+    apiFetch<{ summary?: { netCollected: number; outstanding: number } }>('/api/payments?limit=1', { cache: 'no-store' })
+      .then((data) => { if (!cancelled) setSummary(data.summary ?? null); })
+      .catch(() => { if (!cancelled) setSummary(null); });
+    return () => { cancelled = true; };
+  }, [user?.agencyId, reload]);
+
+  useEffect(() => {
+    if (!user?.agencyId || !maySeeVouchers) return;
+    const controller = new AbortController();
+    apiFetch<{ vouchers: typeof vouchers }>('/api/receipts?view=register&limit=8', { signal: controller.signal, cache: 'no-store' })
+      .then(data => { if (!controller.signal.aborted) setVouchers(data.vouchers); })
+      .catch(() => { if (!controller.signal.aborted) setVouchers([]); });
+    return () => controller.abort();
+  }, [user?.agencyId, maySeeVouchers, reload]);
+
+  const activeBookings = bookings.filter(b => b.status !== 'cancelled' && b.status !== 'refunded');
+  const totalPaid = summary?.netCollected ?? activeBookings.reduce((s, b) => s + paymentAmounts(b).paid, 0);
+  const totalDue  = summary?.outstanding  ?? activeBookings.reduce((s, b) => s + paymentAmounts(b).due, 0);
   const collectionRate = (totalPaid + totalDue) > 0 ? Math.round((totalPaid / (totalPaid + totalDue)) * 100) : 0;
 
   const now   = Date.now();
   const aging = useMemo(() => {
     const buckets: number[] = [0, 0, 0, 0, 0];
     bookings.forEach(b => {
-      const outstanding = Math.max(0, b.totalPriceHalalas - b.paidHalalas);
+      if (b.status === 'cancelled' || b.status === 'refunded') return;
+      const outstanding = paymentAmounts(b).due;
       if (outstanding <= 0) return;
       const created = new Date(b.createdAt as unknown as string).getTime();
       const ageDays = Math.floor((now - created) / 86_400_000);
@@ -84,6 +135,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
     { key: 'unpaid',  ar: 'غير مدفوع', en: 'Unpaid' },
     { key: 'partial', ar: 'دفع جزئي',  en: 'Partial' },
     { key: 'paid',    ar: 'مكتمل',     en: 'Paid' },
+    { key: 'refunded',ar: 'مسترد',     en: 'Refunded' },
   ];
 
   if (loading) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
@@ -118,9 +170,26 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
         ))}
       </div>
 
+      {maySeeVouchers && vouchers.length > 0 && <Card>
+        <div className="mb-3 flex justify-between gap-2">
+          <h2 className="text-sm font-bold">{isAr ? 'آخر سندات التحصيل والاسترداد' : 'Recent collections and refunds'}</h2>
+          <Link href={`/${locale}/receipt-vouchers`} className="text-sm text-brand-700">{isAr ? 'عرض السندات' : 'View vouchers'}</Link>
+        </div>
+        <ul className="divide-y divide-slate-100">
+          {vouchers.map(voucher => <li key={voucher.id}>
+            <Link href={`/${locale}/payments/${voucher.id}`} className="flex items-center justify-between gap-2 py-2 text-sm">
+              <span><bdi>{voucher.voucherNumber}</bdi> · {voucher.customerName}</span>
+              <bdi className={voucher.isRefund ? 'text-red-700' : 'text-emerald-700'}>
+                {formatCurrency(voucher.isRefund ? -voucher.amountHalalas : voucher.amountHalalas, fmtLocale)}
+              </bdi>
+            </Link>
+          </li>)}
+        </ul>
+      </Card>}
+
       <Card>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-slate-900">{isAr ? 'تقرير تقادم الديون (Aging Report)' : 'Aging Report — Outstanding by Age'}</h2>
+          <h2 className="text-sm font-bold text-slate-900">{isAr ? 'تقرير تقادم الديون' : 'Aging Report — Outstanding by Age'}</h2>
           <span className="text-xs text-slate-400">{isAr ? 'المبالغ المستحقة حسب عمر الدين' : 'Outstanding balances by age'}</span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -177,7 +246,35 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
           description={isAr ? 'جرب تغيير الفلتر' : 'Try changing the filter'} />
       ) : (
         <Card padding="none">
-          <div className="overflow-x-auto">
+          {/* Mobile cards */}
+          <MobileList>
+            {filtered.map(b => {
+              const name    = isAr ? (b.customerNameAr ?? '') : (b.customerNameEn ?? b.customerNameAr ?? '');
+              const { paid: paidAmt, credited, due: dueAmt } = paymentAmounts(b);
+              const displayedDue = b.status === 'cancelled' || b.status === 'refunded' ? 0 : dueAmt;
+              const status  = paymentStatus(b);
+              return (
+                <MobileListItem key={b.id} href={`/${locale}/bookings/${b.id}`}>
+                  <MobileItemHeader>
+                    <span className="font-mono text-xs font-bold text-brand-700">{b.bookingNumber}</span>
+                    <PaymentStatusBadge status={status} isAr={isAr} />
+                  </MobileItemHeader>
+                  <p className="text-sm font-semibold text-slate-900 truncate">{name || '—'}</p>
+                  <MobileItemFooter>
+                    <span className="text-xs text-slate-400">{formatDate(b.createdAt as unknown as string, fmtLocale)}</span>
+                    <span className="inline-flex items-center gap-2">
+                      {paidAmt > 0 && <span className="text-xs font-semibold tabular-nums text-emerald-700">{formatCurrency(paidAmt, fmtLocale)}</span>}
+                      {credited > 0 && <span className="text-xs font-semibold tabular-nums text-purple-700">{isAr ? 'دائن ' : 'Credit '}{formatCurrency(credited, fmtLocale)}</span>}
+                      {displayedDue > 0 && <span className="text-sm font-bold tabular-nums text-red-600">{isAr ? 'مستحق ' : 'Due '}{formatCurrency(displayedDue, fmtLocale)}</span>}
+                    </span>
+                  </MobileItemFooter>
+                </MobileListItem>
+              );
+            })}
+          </MobileList>
+
+          {/* Desktop table */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-surface-border bg-slate-50/60">
@@ -187,15 +284,16 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
                   <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'حالة الدفع' : 'Status'}</th>
                   <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden md:table-cell">{isAr ? 'تقدم التحصيل' : 'Progress'}</th>
                   <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'المدفوع' : 'Paid'}</th>
+                  <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'إشعارات دائنة' : 'Credit Notes'}</th>
                   <th className="text-end pe-6 px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'المستحق' : 'Due'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-border">
                 {filtered.map(b => {
                   const name    = isAr ? (b.customerNameAr ?? '') : (b.customerNameEn ?? b.customerNameAr ?? '');
-                  const paidAmt = b.paidHalalas;
-                  const dueAmt  = Math.max(0, b.totalPriceHalalas - paidAmt);
-                  const pct     = b.totalPriceHalalas > 0 ? Math.min(100, Math.round((paidAmt / b.totalPriceHalalas) * 100)) : 0;
+                  const { total, paid: paidAmt, credited, due } = paymentAmounts(b);
+                  const dueAmt  = b.status === 'cancelled' || b.status === 'refunded' ? 0 : due;
+                  const pct     = total > 0 ? Math.min(100, Math.round(((paidAmt + credited) / total) * 100)) : 0;
                   const status  = paymentStatus(b);
 
                   return (
@@ -219,7 +317,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
                         <div className="w-36">
                           <div className="flex justify-between text-[10px] text-slate-400 mb-1">
                             <span>{pct}%</span>
-                            <span>{formatCurrency(paidAmt, fmtLocale)}</span>
+                            <span>{formatCurrency(paidAmt + credited, fmtLocale)}</span>
                           </div>
                           <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                             <div className={cn('h-full rounded-full', pct === 100 ? 'bg-emerald-500' : 'bg-amber-400')}
@@ -230,6 +328,11 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
                       <td className="px-3 py-4 text-end">
                         <span className="text-sm font-semibold tabular-nums text-emerald-700">
                           {paidAmt > 0 ? formatCurrency(paidAmt, fmtLocale) : <span className="text-slate-300">—</span>}
+                        </span>
+                      </td>
+                      <td className="px-3 py-4 text-end">
+                        <span className="text-sm font-semibold tabular-nums text-purple-700">
+                          {credited > 0 ? formatCurrency(credited, fmtLocale) : <span className="text-slate-300">—</span>}
                         </span>
                       </td>
                       <td className="pe-6 px-3 py-4 text-end">

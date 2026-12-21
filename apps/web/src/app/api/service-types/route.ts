@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { serviceTypes } from '@/lib/schema';
+import { auditLog, serviceTypes } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
 
 export async function GET(request: Request) {
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { agencyId, role } = await verifyAuth(request);
+    const { agencyId, role, uid } = await verifyAuth(request);
     assertRole(role, [...ROLES_MANAGER_UP]);
     const body = await request.json() as { nameAr: string; nameEn?: string; icon?: string };
     if (!body.nameAr) return NextResponse.json({ error: 'الاسم مطلوب' }, { status: 400 });
@@ -29,6 +29,10 @@ export async function POST(request: Request) {
       await tx.insert(serviceTypes).values({
         id, agencyId, nameAr: body.nameAr, nameEn: body.nameEn ?? body.nameAr,
         icon: body.icon ?? 'layers',
+      });
+      await tx.insert(auditLog).values({
+        id: crypto.randomUUID(), agencyId, userId: uid, action: 'create', resource: 'service_type',
+        resourceId: id, after: { nameAr: body.nameAr, nameEn: body.nameEn },
       });
     });
     return NextResponse.json({ success: true, id });

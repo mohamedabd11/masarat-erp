@@ -8,18 +8,28 @@ import { Spinner } from '@/components/ui/Spinner';
 import { formatCurrency, formatCount } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/api-client';
-import { useReportsData, type MonthlyRow, type TypeMixRow, type VatInvoice } from '@/hooks/useReportsData';
+import { useReportOutput } from '@/hooks/useReportOutput';
+import { downloadCSV as saveCSV } from '@/lib/csv-download';
+import { useReportsData, type MonthlyRow, type TypeMixRow } from '@/hooks/useReportsData';
+import { dashboardCsvRows, type ReportPeriod } from '@/lib/reports-dashboard-model';
+import { validateReportRange } from '@/lib/report-dates';
 import { useChartOfAccounts, type ChartAccountWithBalance as ChartAccount } from '@/hooks/useChartOfAccounts';
 import { useIncomeStatement } from '@/hooks/useIncomeStatement';
 import { ArAgingTab } from '@/components/reports/ArAgingTab';
 import { TrialBalanceTab } from '@/components/accounting/TrialBalanceTab';
-import { UpgradeGate } from '@/components/ui/UpgradeGate';
+import { useSubscription } from '@/providers/SubscriptionProvider';
+import {
+  rollupAccountAmounts,
+  type CoaAmountRow,
+  type CoaHierarchyAccount,
+  type CoaReportDepth,
+} from '@/lib/coa-hierarchy';
 import {
   TrendingUp, TrendingDown, BarChart3, Download,
   FileText, CheckCircle2, AlertCircle, Printer,
   ChevronDown, ChevronRight, Receipt, Wallet,
   Building2, Scale, ListTree, Stamp, Calendar,
-  PieChart, Users, X, Send, ChevronLeft,
+  PieChart, ChevronLeft,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -27,6 +37,29 @@ import {
 interface VatDateRange {
   from: string;
   to: string;
+}
+interface VatReturnData {
+  period: { from: string; to: string };
+  sales: { count: number; netAmount: number; vatAmount: number; grossAmount: number };
+  creditNotes: { count: number; netAmount: number; vatAmount: number };
+  purchases: { count: number; netAmount: number; vatAmount: number; linkedInputVat: number; inputVatDifference: number; unmatchedCount: number };
+  summary: {
+    standardRatedSales: number;
+    zeroRatedSales: number;
+    exemptSales: number;
+    outOfScopeSales: number;
+    unclassifiedSales: number;
+    unclassifiedCount: number;
+    outputVat: number;
+    inputVat: number;
+    netVatPayable: number;
+  };
+  reconciliation: {
+    outputVatFromInvoices: number;
+    outputVatFromGl: number;
+    difference: number;
+    reconciled: boolean;
+  };
 }
 
 interface TrialAccount {
@@ -43,23 +76,14 @@ interface TrialAccount {
 
 
 
+const VAT_REPORT_YEAR = new Date().getUTCFullYear();
 const VAT_QUICK_PERIODS: { id: string; labelAr: string; labelEn: string; from: string; to: string }[] = [
-  { id: 'q1', labelAr: 'ر١ 2026', labelEn: 'Q1 2026', from: '2026-01-01', to: '2026-03-31' },
-  { id: 'q2', labelAr: 'ر٢ 2026', labelEn: 'Q2 2026', from: '2026-04-01', to: '2026-06-30' },
-  { id: 'h1', labelAr: 'ن١ 2026', labelEn: 'H1 2026', from: '2026-01-01', to: '2026-06-30' },
-  { id: 'fy', labelAr: 'سنوي 2026', labelEn: 'FY 2026', from: '2026-01-01', to: '2026-12-31' },
+  { id: 'q1', labelAr: `ر١ ${VAT_REPORT_YEAR}`, labelEn: `Q1 ${VAT_REPORT_YEAR}`, from: `${VAT_REPORT_YEAR}-01-01`, to: `${VAT_REPORT_YEAR}-03-31` },
+  { id: 'q2', labelAr: `ر٢ ${VAT_REPORT_YEAR}`, labelEn: `Q2 ${VAT_REPORT_YEAR}`, from: `${VAT_REPORT_YEAR}-04-01`, to: `${VAT_REPORT_YEAR}-06-30` },
+  { id: 'q3', labelAr: `ر٣ ${VAT_REPORT_YEAR}`, labelEn: `Q3 ${VAT_REPORT_YEAR}`, from: `${VAT_REPORT_YEAR}-07-01`, to: `${VAT_REPORT_YEAR}-09-30` },
+  { id: 'q4', labelAr: `ر٤ ${VAT_REPORT_YEAR}`, labelEn: `Q4 ${VAT_REPORT_YEAR}`, from: `${VAT_REPORT_YEAR}-10-01`, to: `${VAT_REPORT_YEAR}-12-31` },
+  { id: 'fy', labelAr: `سنوي ${VAT_REPORT_YEAR}`, labelEn: `FY ${VAT_REPORT_YEAR}`, from: `${VAT_REPORT_YEAR}-01-01`, to: `${VAT_REPORT_YEAR}-12-31` },
 ];
-
-// ─── CSV Export Helper ────────────────────────────────────────────────────────
-
-function downloadCSV(rows: (string | number)[][], filename: string) {
-  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
-}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -128,12 +152,12 @@ function YearNav({ year, setYear, isAr }: { year: number; setYear: (y: number) =
   const currentYear = new Date().getFullYear();
   return (
     <div className="flex items-center gap-1">
-      <button onClick={() => setYear(year - 1)}
+      <button onClick={() => setYear(year - 1)} aria-label={isAr ? 'السنة السابقة' : 'Previous year'}
         className="p-1 rounded hover:bg-slate-100 text-slate-500 transition-colors">
         <ChevronLeft size={16} />
       </button>
       <span className="text-sm font-semibold text-slate-700 w-14 text-center tabular-nums">{year}</span>
-      <button onClick={() => setYear(year + 1)} disabled={year >= currentYear}
+      <button onClick={() => setYear(year + 1)} disabled={year >= currentYear} aria-label={isAr ? 'السنة التالية' : 'Next year'}
         className="p-1 rounded hover:bg-slate-100 text-slate-500 transition-colors disabled:opacity-30">
         <ChevronRight size={16} />
       </button>
@@ -143,164 +167,112 @@ function YearNav({ year, setYear, isAr }: { year: number; setYear: (y: number) =
 
 // ─── Overview Tab ─────────────────────────────────────────────────────────────
 
-function OverviewTab({ monthly, typeMix, loading, year, setYear, isAr, fmtLocale }: {
-  monthly: MonthlyRow[]; typeMix: TypeMixRow[]; loading: boolean;
+function ReportLoadError({ isAr }: { isAr: boolean }) {
+  return <Card><p role="alert" className="text-sm text-red-700 text-center py-8">
+    {isAr ? 'تعذّر تحميل التقرير. لم تُعرض أرقام صفرية بديلة؛ أعد المحاولة.' : 'Report failed to load. No substitute zero values were shown; please retry.'}
+  </p></Card>;
+}
+
+function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, isAr, fmtLocale }: {
+  monthly: MonthlyRow[]; typeMix: TypeMixRow[]; loading: boolean; error: boolean;
+  period: { from: string; to: string } | null;
   year: number; setYear: (y: number) => void; isAr: boolean; fmtLocale: string;
 }) {
-  const totalRev  = monthly.reduce((s, m) => s + m.rev, 0);
-  const totalCost = monthly.reduce((s, m) => s + m.cost, 0);
-  const totalVat  = monthly.reduce((s, m) => s + m.vat, 0);
+  const totalRev = monthly.reduce((s, m) => s + m.rev, 0);
+  const totalVat = monthly.reduce((s, m) => s + m.vat, 0);
   const totalBook = monthly.reduce((s, m) => s + m.bookings, 0);
-  const maxRev    = Math.max(...monthly.map(m => m.rev), 1);
-
+  const totalDocs = monthly.reduce((s, m) => s + m.documents, 0);
+  const totalRevenue = monthly.reduce((s, m) => s + m.revenue, 0);
+  const totalExpenses = monthly.reduce((s, m) => s + m.expenses, 0);
+  const totalNet = monthly.reduce((s, m) => s + m.netIncome, 0);
+  const maxRev = Math.max(...monthly.map(m => Math.abs(m.rev)), 1);
   if (loading) return <LoadingPane />;
-
+  if (error) return <ReportLoadError isAr={isAr} />;
   return (
     <div className="space-y-6">
-      {/* KPIs */}
+      {period && <p className="text-xs text-slate-500">
+        {isAr ? `الفترة حتى ${period.to} · الحجوزات بتاريخ إنشائها، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
+          : `Through ${period.to} · booking creation, invoice issue, and journal dates`}
+      </p>}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard icon={<TrendingUp size={20} />} iconBg="bg-brand-50" iconColor="text-brand-600"
-          label={isAr ? 'حجم الأعمال' : 'Gross Bookings'}
-          value={formatCurrency(totalRev, fmtLocale)}
-          sub={isAr ? 'إجمالي فواتير العملاء قبل الضريبة' : 'Gross customer invoices excl. VAT'} />
+          label={isAr ? 'صافي الفواتير قبل الضريبة' : 'Net Invoices excl. VAT'} value={formatCurrency(totalRev, fmtLocale)}
+          sub={isAr ? `${formatCount(totalDocs, fmtLocale)} مستند بعد الإشعارات` : `${formatCount(totalDocs, fmtLocale)} documents after notes`} />
         <KpiCard icon={<BarChart3 size={20} />} iconBg="bg-sky-50" iconColor="text-sky-600"
-          label={isAr ? 'إجمالي الحجوزات' : 'Total Bookings'}
-          value={formatCount(totalBook, fmtLocale)}
-          sub={isAr ? 'جميع الخدمات' : 'All services'} />
-        <KpiCard icon={<Wallet size={20} />} iconBg="bg-emerald-50" iconColor="text-emerald-600"
-          label={isAr ? 'إجمالي الربح الإجمالي' : 'Gross Profit'}
-          value={totalRev > 0 ? formatCurrency(totalRev - totalCost, fmtLocale) : '—'}
-          sub={totalRev > 0 ? `${Math.round(((totalRev - totalCost) / totalRev) * 100)}% ${isAr ? 'هامش' : 'margin'}` : undefined} />
+          label={isAr ? 'إجمالي الحجوزات' : 'Total Bookings'} value={formatCount(totalBook, fmtLocale)}
+          sub={isAr ? 'عمليات الحجز وليست مستندات الفوترة' : 'Booking records, not invoice documents'} />
+        <KpiCard icon={<Wallet size={20} />} iconBg={totalNet >= 0 ? 'bg-emerald-50' : 'bg-red-50'}
+          iconColor={totalNet >= 0 ? 'text-emerald-600' : 'text-red-600'}
+          label={isAr ? 'صافي الربح / الخسارة' : 'Net Profit / Loss'} value={formatCurrency(totalNet, fmtLocale)}
+          sub={isAr ? 'من القيود المحاسبية المرحلة' : 'From posted accounting journals'} />
         <KpiCard icon={<Receipt size={20} />} iconBg="bg-amber-50" iconColor="text-amber-600"
-          label={isAr ? 'ضريبة محصّلة' : 'VAT Collected'}
-          value={formatCurrency(totalVat, fmtLocale)}
-          sub={isAr ? 'صافي المستحق لهيئة الزكاة' : 'Net due to ZATCA'} />
+          label={isAr ? 'صافي ضريبة الفواتير' : 'Net Invoice VAT'} value={formatCurrency(totalVat, fmtLocale)}
+          sub={isAr ? 'بعد الإشعارات وقبل خصم ضريبة المدخلات' : 'After notes, before input VAT'} />
       </div>
-
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        {/* Monthly bar chart */}
         <Card>
           <div className="flex items-center justify-between mb-5">
-            <h2 className="text-base font-semibold text-slate-900">{isAr ? 'حجم الأعمال الشهري' : 'Monthly Gross Bookings'}</h2>
+            <h2 className="text-base font-semibold text-slate-900">{isAr ? 'صافي الفواتير الشهري' : 'Monthly Net Invoices'}</h2>
             <YearNav year={year} setYear={setYear} isAr={isAr} />
           </div>
-          {monthly.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-8">{isAr ? 'لا توجد بيانات لهذه السنة' : 'No data for this year'}</p>
-          ) : (
-            <div className="space-y-3.5">
-              {monthly.map(m => {
-                const widthPct = Math.round((m.rev / maxRev) * 100);
-                const profitPct = m.rev > 0 ? Math.round(((m.rev - m.cost) / m.rev) * 100) : 0;
-                return (
-                  <div key={m.month} className="flex items-center gap-3">
-                    <span className="w-12 text-xs text-slate-500 flex-shrink-0 text-end font-medium">
-                      {isAr ? m.nameAr : m.nameEn}
-                    </span>
-                    <div className="flex-1 bg-slate-100 rounded-full h-7 overflow-hidden relative">
-                      <div
-                        className="h-full bg-gradient-to-r from-brand-600 to-brand-400 rounded-full flex items-center justify-end pe-3 transition-all duration-700"
-                        style={{ width: `${widthPct}%` }}
-                      >
-                        <span className="text-xs font-semibold text-white whitespace-nowrap">
-                          {m.bookings} {isAr ? 'حجز' : 'bk'}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="w-32 flex-shrink-0">
-                      <p className="text-xs font-bold text-slate-900 tabular-nums">{formatCurrency(m.rev, fmtLocale)}</p>
-                      {m.cost > 0 && <p className="text-[10px] text-emerald-600 font-medium">+{profitPct}% {isAr ? 'هامش' : 'margin'}</p>}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
-
-        {/* Service type mix */}
-        <Card>
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="text-base font-semibold text-slate-900">{isAr ? 'توزيع الحجوزات حسب الخدمة' : 'Bookings by Service Type'}</h2>
-          </div>
-          {typeMix.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-8">{isAr ? 'لا توجد حجوزات بعد' : 'No bookings yet'}</p>
-          ) : (
-            <div className="space-y-3">
-              {typeMix.map(t => (
-                <div key={t.type}>
-                  <div className="flex items-center justify-between text-sm mb-1.5">
-                    <span className="flex items-center gap-2 font-medium text-slate-700">
-                      <span className={cn('w-2 h-2 rounded-full flex-shrink-0', t.dot)} />
-                      {isAr ? t.nameAr : t.nameEn}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs font-bold tabular-nums text-slate-900">{formatCount(t.count, fmtLocale)}</span>
-                      <span className="text-xs text-slate-400 w-8 text-end">{t.pct}%</span>
-                    </div>
-                  </div>
-                  <div className="w-full bg-slate-100 rounded-full h-2">
-                    <div className={cn('h-2 rounded-full transition-all duration-700', t.color)} style={{ width: `${t.pct}%` }} />
+          {monthly.length === 0 ? <p className="text-sm text-slate-400 text-center py-8">{isAr ? 'لا توجد حركة لهذه السنة' : 'No activity for this year'}</p> :
+            <div className="space-y-3.5">{monthly.map(m => {
+              const widthPct = Math.round(Math.abs(m.rev) / maxRev * 100);
+              return <div key={m.month} className="flex items-center gap-3">
+                <span className="w-12 text-xs text-slate-500 flex-shrink-0 text-end font-medium">{isAr ? m.nameAr : m.nameEn}</span>
+                <div className="flex-1 bg-slate-100 rounded-full h-7 overflow-hidden relative">
+                  <div className={cn('h-full rounded-full flex items-center justify-end pe-3 transition-all duration-700',
+                    m.rev < 0 ? 'bg-red-500' : 'bg-brand-500')} style={{ width: `${widthPct}%` }}>
+                    {widthPct > 18 && <span className="text-xs font-semibold text-white whitespace-nowrap">{m.documents} {isAr ? 'مستند' : 'docs'}</span>}
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-          <div className="mt-5 pt-4 border-t border-surface-border flex items-center justify-between">
-            <span className="text-sm font-bold text-slate-900">{isAr ? 'الإجمالي' : 'Total'}</span>
-            <span className="text-sm font-bold text-brand-700 tabular-nums">{formatCount(totalBook, fmtLocale)} {isAr ? 'حجز' : 'bookings'}</span>
+                <div className="w-32 flex-shrink-0 text-end">
+                  <p className="text-xs font-bold text-slate-900 tabular-nums">{formatCurrency(m.rev, fmtLocale)}</p>
+                  <p className={cn('text-[10px] font-medium', m.netIncome < 0 ? 'text-red-600' : 'text-emerald-600')}>
+                    {isAr ? 'صافي الربح: ' : 'Net: '}{formatCurrency(m.netIncome, fmtLocale)}
+                  </p>
+                </div>
+              </div>;
+            })}</div>}
+        </Card>
+        <Card>
+          <h2 className="text-base font-semibold text-slate-900 mb-5">{isAr ? 'توزيع الحجوزات حسب الخدمة' : 'Bookings by Service Type'}</h2>
+          {typeMix.length === 0 ? <p className="text-sm text-slate-400 text-center py-8">{isAr ? 'لا توجد حجوزات بعد' : 'No bookings yet'}</p> :
+            <div className="space-y-3">{typeMix.map(t => <div key={t.type}>
+              <div className="flex items-center justify-between text-sm mb-1.5">
+                <span className="flex items-center gap-2 font-medium text-slate-700"><span className={cn('w-2 h-2 rounded-full', t.dot)} />{isAr ? t.nameAr : t.nameEn}</span>
+                <span className="text-xs font-bold tabular-nums text-slate-900">{formatCount(t.count, fmtLocale)} · {t.pct}%</span>
+              </div>
+              <div className="w-full bg-slate-100 rounded-full h-2"><div className={cn('h-2 rounded-full', t.color)} style={{ width: `${t.pct}%` }} /></div>
+            </div>)}</div>}
+          <div className="mt-5 pt-4 border-t border-surface-border flex justify-between text-sm font-bold">
+            <span>{isAr ? 'الإجمالي' : 'Total'}</span><span className="text-brand-700">{formatCount(totalBook, fmtLocale)} {isAr ? 'حجز' : 'bookings'}</span>
           </div>
         </Card>
       </div>
-
-      {/* Detailed monthly table */}
       <Card padding="none">
         <div className="px-6 py-4 border-b border-surface-border flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900">{isAr ? 'التقرير الشهري التفصيلي' : 'Detailed Monthly Report'}</h2>
           <YearNav year={year} setYear={setYear} isAr={isAr} />
         </div>
-        {monthly.length === 0 ? (
-          <p className="text-sm text-slate-400 text-center py-12">{isAr ? 'لا توجد فواتير لهذه السنة' : 'No invoices for this year'}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 border-b border-surface-border">
-                  {[
-                    { label: isAr ? 'الشهر' : 'Month',                  align: 'start ps-6' },
-                    { label: isAr ? 'الحجوزات' : 'Bookings',            align: 'end' },
-                    { label: isAr ? 'حجم الأعمال (قبل الضريبة)' : 'Gross Bookings (excl. VAT)', align: 'end' },
-                    { label: isAr ? 'الإجمالي' : 'Grand Total',          align: 'end' },
-                    { label: isAr ? 'ضريبة VAT' : 'VAT',                align: 'end pe-6' },
-                  ].map((col, i) => (
-                    <th key={i} className={`text-${col.align} py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider`}>
-                      {col.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border">
-                {monthly.map(m => (
-                  <tr key={m.month} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="ps-6 py-3.5 font-semibold text-slate-900">{isAr ? m.nameAr : m.nameEn}</td>
-                    <td className="py-3.5 text-end text-slate-700 tabular-nums">{formatCount(m.bookings, fmtLocale)}</td>
-                    <td className="py-3.5 text-end font-mono tabular-nums text-slate-800">{formatCurrency(m.rev, fmtLocale)}</td>
-                    <td className="py-3.5 text-end font-mono tabular-nums text-slate-700">{formatCurrency(m.grandTotal, fmtLocale)}</td>
-                    <td className="pe-6 py-3.5 text-end font-mono tabular-nums text-amber-700">{formatCurrency(m.vat, fmtLocale)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-slate-300 bg-slate-50">
-                  <td className="ps-6 py-3.5 font-bold text-slate-900">{isAr ? 'الإجمالي' : 'Total'}</td>
-                  <td className="py-3.5 text-end font-bold text-slate-900 tabular-nums">{formatCount(totalBook, fmtLocale)}</td>
-                  <td className="py-3.5 text-end font-bold font-mono tabular-nums text-brand-700">{formatCurrency(totalRev, fmtLocale)}</td>
-                  <td className="py-3.5 text-end font-bold font-mono tabular-nums text-slate-800">{formatCurrency(monthly.reduce((s, m) => s + m.grandTotal, 0), fmtLocale)}</td>
-                  <td className="pe-6 py-3.5 text-end font-bold font-mono tabular-nums text-amber-700">{formatCurrency(totalVat, fmtLocale)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
+        {monthly.length === 0 ? <p className="text-sm text-slate-400 text-center py-12">{isAr ? 'لا توجد حركة لهذه السنة' : 'No activity for this year'}</p> :
+          <div className="overflow-x-auto"><table className="w-full text-sm whitespace-nowrap">
+            <thead><tr className="bg-slate-50 border-b border-surface-border">
+              {(isAr ? ['الشهر','الحجوزات','مستندات الفوترة','صافي الفواتير','ضريبة الفواتير','الإيرادات المحاسبية','المصروفات','صافي الربح / الخسارة']
+                : ['Month','Bookings','Invoice docs','Net invoices','Invoice VAT','Accounting revenue','Expenses','Net profit / loss'])
+                .map((label, i) => <th key={label} className={cn('py-3 px-3 text-xs font-semibold text-slate-500', i ? 'text-end' : 'text-start ps-6')}>{label}</th>)}
+            </tr></thead>
+            <tbody className="divide-y divide-surface-border">{monthly.map(m => <tr key={m.month}>
+              <td className="ps-6 py-3 font-semibold">{isAr ? m.nameAr : m.nameEn}</td>
+              <td className="px-3 py-3 text-end">{formatCount(m.bookings, fmtLocale)}</td><td className="px-3 py-3 text-end">{formatCount(m.documents, fmtLocale)}</td>
+              {[m.rev,m.vat,m.revenue,m.expenses,m.netIncome].map((value, i) => <td key={i} className={cn('px-3 py-3 text-end font-mono', i === 4 && (value < 0 ? 'text-red-700' : 'text-emerald-700'))}>{formatCurrency(value, fmtLocale)}</td>)}
+            </tr>)}</tbody>
+            <tfoot><tr className="border-t-2 border-slate-300 bg-slate-50 font-bold">
+              <td className="ps-6 py-3">{isAr ? 'الإجمالي' : 'Total'}</td>
+              <td className="px-3 py-3 text-end">{formatCount(totalBook, fmtLocale)}</td><td className="px-3 py-3 text-end">{formatCount(totalDocs, fmtLocale)}</td>
+              {[totalRev,totalVat,totalRevenue,totalExpenses,totalNet].map((value, i) => <td key={i} className="px-3 py-3 text-end font-mono">{formatCurrency(value, fmtLocale)}</td>)}
+            </tr></tfoot>
+          </table></div>}
       </Card>
     </div>
   );
@@ -318,57 +290,120 @@ const QUARTER_OPTS: { value: 0 | 1 | 2 | 3 | 4; ar: string; en: string }[] = [
   { value: 4, ar: 'ر٤ (أكتوبر–ديسمبر)',en: 'Q4 Oct–Dec' },
 ];
 
-function IncomeStatementTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
+function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAccount[]; isAr: boolean; fmtLocale: string }) {
+  const { downloadCSV, printReport } = useReportOutput('standard', isAr);
+  const [customPeriod, setCustomPeriod] = useState<ReportPeriod | null>(null);
+  const [dateDraft, setDateDraft] = useState<ReportPeriod | null>(null);
   const {
-    revenueLines, expenseLines,
+    revenueLines: directRevenueLines, expenseLines: directExpenseLines,
     totalRevenue, totalExpense,
     grossProfit, netProfit,
     grossMargin, netMargin,
-    loading, year, quarter, setYear, setQuarter,
-    fromDate, toDate,
-  } = useIncomeStatement();
+    loading, error, year, quarter, setYear, setQuarter,
+    fromDate, toDate, period,
+  } = useIncomeStatement(customPeriod);
+  const dates = dateDraft ?? period;
+  const validDates = validateReportRange(dates.from, dates.to).valid;
+  const [reportDepth, setReportDepth] = useState<CoaReportDepth>(3);
+  const { revenueLines, expenseLines } = useMemo(() => {
+    const knownCodes = new Set(accounts.map(account => account.code));
+    const hierarchyAccounts: CoaHierarchyAccount[] = [
+      ...accounts as CoaHierarchyAccount[],
+      ...directRevenueLines.filter(line => !knownCodes.has(line.code)).map(line => ({
+        id: `unmapped-revenue-${line.code}`, code: line.code, nameAr: line.nameAr, nameEn: line.nameEn,
+        type: 'revenue' as const, parentId: null, level: 1, allowDirectEntry: true,
+      })),
+      ...directExpenseLines.filter(line => !knownCodes.has(line.code)).map(line => ({
+        id: `unmapped-expense-${line.code}`, code: line.code, nameAr: line.nameAr, nameEn: line.nameEn,
+        type: 'expense' as const, parentId: null, level: 1, allowDirectEntry: true,
+      })),
+    ];
+    return {
+      revenueLines: rollupAccountAmounts(
+        hierarchyAccounts,
+        new Map(directRevenueLines.map(line => [line.code, line.halalas])),
+        reportDepth,
+      ).filter(line => line.type === 'revenue').map(line => ({ ...line, halalas: line.amount })),
+      expenseLines: rollupAccountAmounts(
+        hierarchyAccounts,
+        new Map(directExpenseLines.map(line => [line.code, line.halalas])),
+        reportDepth,
+      ).filter(line => line.type === 'expense').map(line => ({ ...line, halalas: line.amount })),
+    };
+  }, [accounts, directExpenseLines, directRevenueLines, reportDepth]);
 
   function handleExport() {
     downloadCSV([
-      ['النوع', 'الكود', 'البند', 'المبلغ (ر.س)'],
-      ...revenueLines.map(l => ['إيرادات', l.code, l.nameAr, l.halalas / 100]),
-      ...expenseLines.map(l => ['مصروفات', l.code, l.nameAr, l.halalas / 100]),
-    ], `قائمة-الدخل-${year}${quarter > 0 ? `-Q${quarter}` : ''}.csv`);
+      [isAr ? 'من تاريخ' : 'Start date', period.from, isAr ? 'إلى تاريخ' : 'End date', period.to],
+      isAr
+        ? ['النوع', 'الكود', 'البند', 'المستوى', 'نوع السطر', 'المبلغ (ر.س)']
+        : ['Type', 'Code', 'Account', 'Level', 'Row Type', 'Amount (SAR)'],
+      ...revenueLines.map(line => [
+        isAr ? 'إيرادات' : 'Revenue', line.code, isAr ? line.nameAr : (line.nameEn || line.nameAr), line.level,
+        line.isSummary ? (isAr ? 'تجميعي' : 'Summary') : (isAr ? 'ترحيلي' : 'Posting'), line.halalas / 100,
+      ]),
+      ...expenseLines.map(line => [
+        isAr ? 'مصروفات' : 'Expenses', line.code, isAr ? line.nameAr : (line.nameEn || line.nameAr), line.level,
+        line.isSummary ? (isAr ? 'تجميعي' : 'Summary') : (isAr ? 'ترحيلي' : 'Posting'), line.halalas / 100,
+      ]),
+      ['', '', isAr ? 'إجمالي الإيرادات' : 'Total revenue', '', '', totalRevenue / 100],
+      ['', '', isAr ? 'إجمالي المصروفات' : 'Total expenses', '', '', totalExpense / 100],
+      ['', '', isAr ? 'صافي الربح أو الخسارة' : 'Net profit or loss', '', '', netProfit / 100],
+    ], `${isAr ? 'قائمة-الدخل' : 'income-statement'}-${period.from}-${period.to}.csv`);
   }
 
   const periodLabel = (() => {
-    const fmt = (d: Date) => d.toLocaleDateString(isAr ? 'ar-SA' : 'en-SA', { year: 'numeric', month: 'short', day: 'numeric' });
+    const fmt = (d: Date) => d.toLocaleDateString(isAr ? 'ar-SA' : 'en-SA', { calendar: 'gregory', timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
     const endDisplay = new Date(toDate.getTime() - 1);
     return `${fmt(fromDate)} — ${fmt(endDisplay)}`;
   })();
-
-  if (loading) return <LoadingPane />;
 
   return (
     <div className="space-y-5">
 
       {/* Period selector */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 print:hidden">
         <div className="flex items-center gap-1 flex-shrink-0">
-          <YearNav year={year} setYear={setYear} isAr={isAr} />
+          <YearNav year={year} setYear={value => { setCustomPeriod(null); setDateDraft(null); setYear(value); }} isAr={isAr} />
         </div>
         <div className="flex gap-1 flex-wrap">
           {QUARTER_OPTS.map(q => (
             <button key={q.value}
-              onClick={() => setQuarter(q.value)}
+              onClick={() => { setCustomPeriod(null); setDateDraft(null); setQuarter(q.value); }}
+              disabled={q.value > 0 && new Date(Date.UTC(year, (q.value - 1) * 3, 1)) > new Date()}
               className={cn('px-3 py-1.5 rounded-lg text-xs font-bold transition-colors',
-                quarter === q.value
+                !customPeriod && quarter === q.value
                   ? 'bg-brand-600 text-white'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50')}>
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50',
+                'disabled:opacity-30 disabled:cursor-not-allowed')}>
               {isAr ? q.ar : q.en}
             </button>
           ))}
         </div>
+        <ReportDepthSelect value={reportDepth} onChange={setReportDepth} isAr={isAr} />
         <span className="text-xs text-slate-400 font-mono ms-auto hidden sm:block">{periodLabel}</span>
       </div>
+      <form className="flex flex-wrap items-end gap-3 print:hidden" onSubmit={event => {
+        event.preventDefault();
+        if (validDates) setCustomPeriod(dates);
+      }}>
+        <label className="grid gap-1 text-sm">
+          {isAr ? 'من تاريخ' : 'Start date'}
+          <input type="date" required value={dates.from} onChange={event => setDateDraft({ ...dates, from: event.target.value })} className="rounded-lg border px-2 py-1" />
+        </label>
+        <label className="grid gap-1 text-sm">
+          {isAr ? 'إلى تاريخ' : 'End date'}
+          <input type="date" required value={dates.to} onChange={event => setDateDraft({ ...dates, to: event.target.value })} className="rounded-lg border px-2 py-1" />
+        </label>
+        <button type="submit" disabled={!validDates} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          {isAr ? 'تطبيق الفترة' : 'Apply dates'}
+        </button>
+        {!validDates && <p role="alert" className="text-sm text-red-700">{isAr ? 'اختر تاريخ بداية يسبق تاريخ النهاية أو يساويه.' : 'Choose a start date on or before the end date.'}</p>}
+      </form>
+      {loading ? <LoadingPane /> : error ? <ReportLoadError isAr={isAr} /> : <>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
         <KpiCard icon={<TrendingUp size={18} />} iconBg="bg-brand-50" iconColor="text-brand-600"
           label={isAr ? 'إجمالي الإيرادات' : 'Total Revenue'}
           value={formatCurrency(totalRevenue, fmtLocale)} />
@@ -380,14 +415,14 @@ function IncomeStatementTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: str
           iconBg={grossProfit >= 0 ? 'bg-sky-50' : 'bg-red-50'}
           iconColor={grossProfit >= 0 ? 'text-sky-600' : 'text-red-600'}
           label={isAr ? 'مجمل الربح' : 'Gross Profit'}
-          value={formatCurrency(Math.abs(grossProfit), fmtLocale)}
+          value={formatCurrency(grossProfit, fmtLocale)}
           sub={`${grossMargin >= 0 ? '+' : '-'}${Math.abs(grossMargin)}% ${isAr ? 'هامش' : 'margin'}`} />
         <KpiCard
           icon={<Scale size={18} />}
           iconBg={netProfit >= 0 ? 'bg-emerald-50' : 'bg-red-50'}
           iconColor={netProfit >= 0 ? 'text-emerald-600' : 'text-red-600'}
-          label={isAr ? 'صافي الربح' : 'Net Profit'}
-          value={formatCurrency(Math.abs(netProfit), fmtLocale)}
+          label={netProfit < 0 ? (isAr ? 'صافي الخسارة' : 'Net Loss') : (isAr ? 'صافي الربح' : 'Net Profit')}
+          value={formatCurrency(netProfit, fmtLocale)}
           sub={`${netMargin >= 0 ? '+' : '-'}${Math.abs(netMargin)}% ${isAr ? 'هامش صافي' : 'net margin'}`} />
       </div>
 
@@ -397,14 +432,17 @@ function IncomeStatementTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: str
             <h2 className="text-base font-bold text-slate-900">
               {isAr ? 'قائمة الدخل (الأرباح والخسائر)' : 'Income Statement (Profit & Loss)'}
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">{isAr ? `من القيود المحاسبية · ${periodLabel}` : `From journal entries · ${periodLabel}`}</p>
+            <p className="text-xs text-slate-600 mt-0.5 print:hidden">{isAr ? `من القيود المحاسبية · ${periodLabel}` : `From journal entries · ${periodLabel}`}</p>
+            <p className="hidden text-xs text-slate-700 print:block">
+              {isAr ? 'الفترة من ' : 'Period from '}<bdi>{period.from}</bdi>{isAr ? ' إلى ' : ' to '}<bdi>{period.to}</bdi>
+            </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 print:hidden">
             <button onClick={handleExport}
               className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50 transition-colors">
               <Download size={13} />{isAr ? 'تصدير CSV' : 'Export CSV'}
             </button>
-            <button onClick={() => window.print()}
+            <button onClick={printReport}
               className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50 transition-colors">
               <Printer size={13} />{isAr ? 'طباعة' : 'Print'}
             </button>
@@ -426,8 +464,8 @@ function IncomeStatementTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: str
                 </span>
               </div>
               {revenueLines.map(l => (
-                <div key={l.code} className="flex items-center justify-between px-6 py-3 hover:bg-slate-50/60 transition-colors">
-                  <span className="text-sm ps-4 text-slate-600 flex items-center gap-2">
+                <div key={l.code} className={cn('flex items-center justify-between px-6 py-3 hover:bg-slate-50/60 transition-colors', l.isSummary && 'bg-slate-50/60 font-semibold')}>
+                  <span className="text-sm text-slate-600 flex items-center gap-2" style={{ paddingInlineStart: `${16 + Math.max(0, l.level - 1) * 16}px` }}>
                     <span className="font-mono text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{l.code}</span>
                     {isAr ? l.nameAr : l.nameEn}
                   </span>
@@ -450,8 +488,8 @@ function IncomeStatementTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: str
                 </span>
               </div>
               {expenseLines.map(l => (
-                <div key={l.code} className="flex items-center justify-between px-6 py-3 hover:bg-slate-50/60 transition-colors">
-                  <span className="text-sm ps-4 text-slate-600 flex items-center gap-2">
+                <div key={l.code} className={cn('flex items-center justify-between px-6 py-3 hover:bg-slate-50/60 transition-colors', l.isSummary && 'bg-slate-50/60 font-semibold')}>
+                  <span className="text-sm text-slate-600 flex items-center gap-2" style={{ paddingInlineStart: `${16 + Math.max(0, l.level - 1) * 16}px` }}>
                     <span className="font-mono text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{l.code}</span>
                     {isAr ? l.nameAr : l.nameEn}
                   </span>
@@ -477,11 +515,11 @@ function IncomeStatementTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: str
         )}
 
         {/* Net Profit footer */}
-        <div className={cn('px-6 py-5 border-t-2 flex items-center justify-between',
+        <div className={cn('px-6 py-5 border-t-2 flex items-center justify-between print:break-inside-avoid',
           netProfit >= 0 ? 'bg-gradient-to-r from-emerald-50 to-white border-emerald-300' : 'bg-gradient-to-r from-red-50 to-white border-red-300')}>
           <div>
             <p className={cn('text-[11px] font-black uppercase tracking-widest mb-1', netProfit >= 0 ? 'text-emerald-600' : 'text-red-600')}>
-              {isAr ? 'صافي الربح النهائي' : 'NET PROFIT / (LOSS)'}
+              {netProfit < 0 ? (isAr ? 'صافي الخسارة' : 'Net loss') : (isAr ? 'صافي الربح' : 'Net profit')}
             </p>
             <p className={cn('text-xs', netProfit >= 0 ? 'text-emerald-600' : 'text-red-600')}>
               {netMargin >= 0 ? '+' : ''}{netMargin}% {isAr ? 'هامش الربح الصافي' : 'net profit margin'}
@@ -492,48 +530,137 @@ function IncomeStatementTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: str
           </p>
         </div>
       </Card>
+      </>}
+    </div>
+  );
+}
+
+interface VATBoxDef {
+  box: string;
+  labelAr: string;
+  labelEn: string;
+  noteAr: string;
+  noteEn: string;
+  base: number;
+  vat: number;
+  rate?: '15%' | '0%' | 'exempt' | 'reverse';
+  highlight: 'output' | 'input' | 'net-due';
+}
+
+const VAT_RATE_BADGES: Record<string, string> = {
+  '15%': 'bg-red-100 text-red-700',
+  '0%': 'bg-sky-100 text-sky-700',
+  exempt: 'bg-slate-100 text-slate-500',
+};
+
+function VATBoxRow({ box, isAr, fmtLocale }: { box: VATBoxDef; isAr: boolean; fmtLocale: string }) {
+  const rateBadge = box.rate ? (VAT_RATE_BADGES[box.rate] ?? '') : '';
+  const dotColor = box.highlight === 'output' ? 'bg-brand-600' : box.highlight === 'input' ? 'bg-sky-600' : 'bg-emerald-600';
+  return (
+    <div className="border-b border-slate-100 last:border-0 p-4">
+      <div className="flex items-start gap-3">
+        <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-black flex-shrink-0 mt-0.5 text-white', dotColor)}>{box.box}</span>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start gap-2 flex-wrap mb-0.5">
+            <p className="text-sm font-semibold text-slate-900 flex-1">{isAr ? box.labelAr : box.labelEn}</p>
+            {box.rate ? <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0', rateBadge)}>{box.rate}</span> : null}
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed mb-2">{isAr ? box.noteAr : box.noteEn}</p>
+          <div className="flex items-center gap-6 pt-2 border-t border-slate-100">
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-0.5">{isAr ? 'الوعاء الضريبي' : 'Tax Base'}</p>
+              <p className="text-sm font-mono tabular-nums font-semibold text-slate-700">{box.base !== 0 ? formatCurrency(box.base, fmtLocale) : <span className="text-slate-300">—</span>}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-0.5">{isAr ? 'مبلغ الضريبة' : 'VAT Amount'}</p>
+              <p className={cn('text-sm font-mono tabular-nums font-bold', box.box === '13' ? 'text-emerald-700 text-base' : 'text-slate-900')}>
+                {box.vat !== 0 ? formatCurrency(box.vat, fmtLocale) : <span className="text-slate-300">—</span>}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReportDepthSelect({ value, onChange, isAr }: {
+  value: CoaReportDepth;
+  onChange: (value: CoaReportDepth) => void;
+  isAr: boolean;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+      <span>{isAr ? 'مستوى العرض' : 'Display depth'}</span>
+      <select
+        value={value}
+        onChange={event => onChange(event.target.value === 'all' ? 'all' : Number(event.target.value) as 3 | 4)}
+        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+      >
+        <option value="3">{isAr ? 'المستوى 3 — قوائم' : 'Level 3 — statements'}</option>
+        <option value="4">{isAr ? 'المستوى 4 — إداري' : 'Level 4 — management'}</option>
+        <option value="all">{isAr ? 'كل المستويات — تفصيلي' : 'All levels — detailed'}</option>
+      </select>
+    </label>
+  );
+}
+
+function VATSection({ title, boxes, accentBg, accentBorder, isAr, fmtLocale }: {
+  title: string;
+  boxes: VATBoxDef[];
+  accentBg: string;
+  accentBorder: string;
+  isAr: boolean;
+  fmtLocale: string;
+}) {
+  return (
+    <div className={cn('rounded-xl border overflow-hidden', accentBorder)}>
+      <div className={cn('px-5 py-3', accentBg)}><h3 className="text-xs font-black uppercase tracking-widest text-slate-700">{title}</h3></div>
+      {boxes.map((box) => <VATBoxRow key={box.box} box={box} isAr={isAr} fmtLocale={fmtLocale} />)}
     </div>
   );
 }
 
 // ─── VAT Return Tab ───────────────────────────────────────────────────────────
 
-function VATReturnTab({ vatInvoices, loadingVat, isAr, fmtLocale, vatRange, onVatRangeChange }: {
-  vatInvoices: VatInvoice[]; loadingVat: boolean;
+function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange }: {
   isAr: boolean; fmtLocale: string;
   vatRange: VatDateRange; onVatRangeChange: (r: VatDateRange) => void;
 }) {
-  const { standardBase, standardVat, zeroBase, totalBase, totalVat, netVat } = useMemo(() => {
-    const from = new Date(vatRange.from + 'T00:00:00');
-    const to   = new Date(vatRange.to   + 'T23:59:59');
-    const filtered = vatInvoices.filter(inv => inv.createdAt >= from && inv.createdAt <= to);
-    const registered    = filtered.filter(inv => inv.isVatRegistered);
-    const nonRegistered = filtered.filter(inv => !inv.isVatRegistered);
-    const standardBase = registered.reduce((s, inv) => s + inv.subtotalExclVat, 0);
-    const standardVat  = registered.reduce((s, inv) => s + inv.totalVat, 0);
-    const zeroBase     = nonRegistered.reduce((s, inv) => s + inv.subtotalExclVat, 0);
-    const totalBase    = standardBase + zeroBase;
-    const totalVat     = standardVat;
-    const netVat       = standardVat;
-    return { standardBase, standardVat, zeroBase, totalBase, totalVat, netVat };
-  }, [vatInvoices, vatRange]);
+  const [data, setData] = useState<VatReturnData | null>(null);
+  const [loadingVat, setLoadingVat] = useState(true);
+  const [vatError, setVatError] = useState('');
 
-  const [showSubmitModal, setShowSubmitModal] = useState(false);
-  const [submitted, setSubmitted]             = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingVat(true);
+    setVatError('');
+    apiFetch<VatReturnData & { error?: string }>(`/api/reports/vat-return?from=${vatRange.from}&to=${vatRange.to}`)
+      .then((response) => {
+        if (cancelled) return;
+        if (response.error) throw new Error(response.error);
+        setData(response);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setData(null);
+          setVatError(error instanceof Error ? error.message : (isAr ? 'تعذّر تحميل التقرير' : 'Failed to load report'));
+        }
+      })
+      .finally(() => { if (!cancelled) setLoadingVat(false); });
+    return () => { cancelled = true; };
+  }, [vatRange.from, vatRange.to, isAr]);
+
+  const standardBase = data?.summary.standardRatedSales ?? 0;
+  const standardVat = data?.summary.outputVat ?? 0;
+  const zeroBase = data?.summary.zeroRatedSales ?? 0;
+  const exemptBase = data?.summary.exemptSales ?? 0;
+  const inputVat = data?.summary.inputVat ?? 0;
+  const totalBase = standardBase + zeroBase + exemptBase;
+  const totalVat = standardVat;
+  const netVat = data?.summary.netVatPayable ?? 0;
 
   const activePreset = VAT_QUICK_PERIODS.find(p => p.from === vatRange.from && p.to === vatRange.to);
-
-  interface VATBoxDef {
-    box: string;
-    labelAr: string;
-    labelEn: string;
-    noteAr: string;
-    noteEn: string;
-    base: number;
-    vat: number;
-    rate?: '15%' | '0%' | 'exempt' | 'reverse';
-    highlight: 'output' | 'input' | 'net-due';
-  }
 
   const vatBoxes: VATBoxDef[] = [
     { box: '1', highlight: 'output', rate: '15%',
@@ -545,14 +672,17 @@ function VATReturnTab({ vatInvoices, loadingVat, isAr, fmtLocale, vatRange, onVa
     { box: '2', highlight: 'output', rate: '0%',
       labelAr: 'الإمدادات الخاضعة للضريبة بالسعر الصفري (0%)',
       labelEn: 'Zero-Rated Supplies (0%)',
-      noteAr: 'فواتير غير مسجلة ضريبياً (صفري / معفى)',
-      noteEn: 'Non-VAT-registered invoices (zero-rated / exempt)',
+      noteAr: 'بنود مصنفة بالنسبة الصفرية',
+      noteEn: 'Items explicitly classified as zero-rated',
       base: zeroBase, vat: 0 },
+    { box: 'E', highlight: 'output',
+      labelAr: 'المبيعات المعفاة', labelEn: 'Exempt sales',
+      noteAr: 'بنود مصنفة معفاة', noteEn: 'Items classified as exempt', base: exemptBase, vat: 0 },
     { box: '6', highlight: 'output',
-      labelAr: 'إجمالي المبيعات (1+2)',
-      labelEn: 'Total Sales (1+2)',
-      noteAr: 'الإجمالي الكلي لجميع الإمدادات',
-      noteEn: 'Grand total of all supplies',
+      labelAr: 'إجمالي المبيعات المصنفة داخل النطاق',
+      labelEn: 'Classified in-scope sales',
+      noteAr: 'الأساسية والصفرية والمعفاة',
+      noteEn: 'Standard, zero-rated and exempt sales',
       base: totalBase, vat: totalVat },
     { box: '11', highlight: 'net-due',
       labelAr: 'إجمالي ضريبة المبيعات المستحقة',
@@ -560,6 +690,12 @@ function VATReturnTab({ vatInvoices, loadingVat, isAr, fmtLocale, vatRange, onVa
       noteAr: 'مجموع ضريبة المخرجات',
       noteEn: 'Sum of output VAT',
       base: 0, vat: totalVat },
+    { box: '7', highlight: 'input',
+      labelAr: 'ضريبة المدخلات القابلة للاسترداد',
+      labelEn: 'Deductible Input VAT',
+      noteAr: 'صافي حركة حساب ضريبة المدخلات 1230 بعد العكس',
+      noteEn: 'Net movement on input VAT account 1230 after reversals',
+      base: 0, vat: inputVat },
     { box: '13', highlight: 'net-due',
       labelAr: 'صافي الضريبة المستحقة',
       labelEn: 'Net VAT Due',
@@ -569,108 +705,93 @@ function VATReturnTab({ vatInvoices, loadingVat, isAr, fmtLocale, vatRange, onVa
   ];
 
   const outputBoxes = vatBoxes.filter(b => b.highlight === 'output');
+  const inputBoxes  = vatBoxes.filter(b => b.highlight === 'input');
   const netBoxes    = vatBoxes.filter(b => b.highlight === 'net-due');
 
-  const rateBadgeMap: Record<string, string> = {
-    '15%':    'bg-red-100 text-red-700',
-    '0%':     'bg-sky-100 text-sky-700',
-    'exempt': 'bg-slate-100 text-slate-500',
-  };
-
-  function BoxRow({ b }: { b: VATBoxDef }) {
-    const rateBadge = b.rate ? (rateBadgeMap[b.rate] ?? '') : '';
-    const dotColor  = b.highlight === 'output' ? 'bg-brand-600' : 'bg-emerald-600';
-    return (
-      <div className="border-b border-slate-100 last:border-0 p-4">
-        <div className="flex items-start gap-3">
-          <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-black flex-shrink-0 mt-0.5 text-white', dotColor)}>
-            {b.box}
-          </span>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-start gap-2 flex-wrap mb-0.5">
-              <p className="text-sm font-semibold text-slate-900 flex-1">{isAr ? b.labelAr : b.labelEn}</p>
-              {b.rate && <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0', rateBadge)}>{b.rate}</span>}
-            </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed mb-2">{isAr ? b.noteAr : b.noteEn}</p>
-            <div className="flex items-center gap-6 pt-2 border-t border-slate-100">
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-0.5">{isAr ? 'الوعاء الضريبي' : 'Tax Base'}</p>
-                <p className="text-sm font-mono tabular-nums font-semibold text-slate-700">
-                  {b.base > 0 ? formatCurrency(b.base, fmtLocale) : <span className="text-slate-300">—</span>}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-0.5">{isAr ? 'مبلغ الضريبة' : 'VAT Amount'}</p>
-                <p className={cn('text-sm font-mono tabular-nums font-bold',
-                  b.box === '13' ? 'text-emerald-700 text-base' : 'text-slate-900')}>
-                  {b.vat > 0 ? formatCurrency(b.vat, fmtLocale) : <span className="text-slate-300">—</span>}
-                </p>
-              </div>
-            </div>
+  const selector = (
+    <div className="rounded-xl border-2 border-brand-200 bg-brand-50 p-4 space-y-3">
+      <div className="flex items-center gap-2 text-brand-700">
+        <Stamp size={20} />
+        <div>
+          <p className="font-black text-base">{isAr ? 'إقرار ضريبة القيمة المضافة' : 'VAT Return — ZATCA'}</p>
+          <p className="text-xs text-brand-600">{isAr ? 'مسودة مراجعة من دفتر الحسابات' : 'Ledger-based review draft'}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {VAT_QUICK_PERIODS.map(p => (
+          <button key={p.id} onClick={() => onVatRangeChange({ from: p.from, to: p.to })}
+            className={cn('px-3 py-1.5 rounded-lg text-xs font-bold transition-colors',
+              activePreset?.id === p.id ? 'bg-brand-600 text-white' : 'bg-white border border-brand-200 text-brand-700 hover:bg-brand-100')}>
+            {isAr ? p.labelAr : p.labelEn}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+        <Calendar size={14} className="text-brand-600 flex-shrink-0 hidden sm:block" />
+        <div className="flex items-center gap-2 flex-wrap">
+          <div>
+            <label className="text-[10px] font-bold text-brand-700 block mb-0.5">{isAr ? 'من تاريخ' : 'From'}</label>
+            <input type="date" value={vatRange.from} onChange={e => onVatRangeChange({ ...vatRange, from: e.target.value })}
+              className="border border-brand-200 rounded-lg px-3 py-1.5 text-sm text-brand-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400" />
+          </div>
+          <span className="text-brand-400 mt-4 hidden sm:block">—</span>
+          <div>
+            <label className="text-[10px] font-bold text-brand-700 block mb-0.5">{isAr ? 'إلى تاريخ' : 'To'}</label>
+            <input type="date" value={vatRange.to} onChange={e => onVatRangeChange({ ...vatRange, to: e.target.value })}
+              className="border border-brand-200 rounded-lg px-3 py-1.5 text-sm text-brand-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400" />
           </div>
         </div>
       </div>
-    );
+    </div>
+  );
+  if (loadingVat || vatError || !data || data.period.from !== vatRange.from || data.period.to !== vatRange.to) {
+    return <div className="space-y-6">
+      {selector}
+      {vatError
+        ? <Card><p role="alert" className="text-red-600 text-sm py-6 text-center">{vatError}</p></Card>
+        : <LoadingPane />}
+    </div>;
   }
-
-  function Section({ title, boxes, accentBg, accentBorder }: {
-    title: string; boxes: VATBoxDef[]; accentBg: string; accentBorder: string;
-  }) {
-    return (
-      <div className={cn('rounded-xl border overflow-hidden', accentBorder)}>
-        <div className={cn('px-5 py-3', accentBg)}>
-          <h3 className="text-xs font-black uppercase tracking-widest text-slate-700">{title}</h3>
-        </div>
-        {boxes.map(b => <BoxRow key={b.box} b={b} />)}
-      </div>
-    );
-  }
-
-  if (loadingVat) return <LoadingPane />;
 
   return (
     <div className="space-y-6">
-      {/* Period selector */}
-      <div className="rounded-xl border-2 border-brand-200 bg-brand-50 p-4 space-y-3">
-        <div className="flex items-center gap-2 text-brand-700">
-          <Stamp size={20} />
+      {data.summary.unclassifiedCount > 0 && <p role="alert" className="text-amber-800 bg-amber-50 rounded-lg p-3">
+        {isAr ? 'مستندات تحتاج مراجعة التصنيف الضريبي قبل اعتماد الإقرار' : 'Documents needing tax classification review before filing'}
+        {' · '}{data.summary.unclassifiedCount}{' · '}{formatCurrency(data.summary.unclassifiedSales, fmtLocale)}
+      </p>}
+      {data.summary.outOfScopeSales !== 0 && <p className="text-sm">
+        {isAr ? 'مبيعات خارج النطاق' : 'Out-of-scope sales'}{' · '}{formatCurrency(data.summary.outOfScopeSales, fmtLocale)}
+      </p>}
+      {selector}
+      {data.purchases.unmatchedCount > 0 && <p role="alert" className="text-amber-800 bg-amber-50 rounded-lg p-3">
+        {isAr ? 'سندات صرف بلا قيد مرحّل مطابق في الفترة' : 'Vouchers without a matching posted journal in this period'}
+        {' · '}{data.purchases.unmatchedCount}
+      </p>}
+      {data.purchases.inputVatDifference !== 0 && <p role="alert" className="text-amber-800 bg-amber-50 rounded-lg p-3">
+        {isAr ? 'راجع الفرق بين ضريبة المدخلات وقيود سندات الصرف' : 'Review the difference between input VAT and voucher journals'}
+        {' · '}{formatCurrency(data.purchases.inputVatDifference, fmtLocale)}
+      </p>}
+      {!data.reconciliation.reconciled && (
+        <div className="flex items-start gap-3 px-4 py-3 bg-amber-50 border border-amber-300 rounded-xl text-sm text-amber-800">
+          <AlertCircle size={18} className="flex-shrink-0 mt-0.5" />
           <div>
-            <p className="font-black text-base">{isAr ? 'إقرار ضريبة القيمة المضافة' : 'VAT Return — ZATCA'}</p>
-            <p className="text-xs text-brand-600">{isAr ? 'متوافق مع هيئة الزكاة والضريبة والجمارك' : 'Compliant with Saudi ZATCA requirements'}</p>
+            <p className="font-bold">{isAr ? 'يوجد فرق يحتاج مراجعة قبل اعتماد الإقرار' : 'A difference requires review before filing'}</p>
+            <p className="text-xs mt-0.5">
+              {isAr ? 'الفرق بين الفواتير ودفتر الحسابات: ' : 'Invoice-to-ledger difference: '}
+              {formatCurrency(data.reconciliation.difference, fmtLocale)}
+            </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {VAT_QUICK_PERIODS.map(p => (
-            <button key={p.id} onClick={() => onVatRangeChange({ from: p.from, to: p.to })}
-              className={cn('px-3 py-1.5 rounded-lg text-xs font-bold transition-colors',
-                activePreset?.id === p.id ? 'bg-brand-600 text-white' : 'bg-white border border-brand-200 text-brand-700 hover:bg-brand-100')}>
-              {isAr ? p.labelAr : p.labelEn}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-          <Calendar size={14} className="text-brand-600 flex-shrink-0 hidden sm:block" />
-          <div className="flex items-center gap-2 flex-wrap">
-            <div>
-              <label className="text-[10px] font-bold text-brand-700 block mb-0.5">{isAr ? 'من تاريخ' : 'From'}</label>
-              <input type="date" value={vatRange.from} onChange={e => onVatRangeChange({ ...vatRange, from: e.target.value })}
-                className="border border-brand-200 rounded-lg px-3 py-1.5 text-sm text-brand-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400" />
-            </div>
-            <span className="text-brand-400 mt-4 hidden sm:block">—</span>
-            <div>
-              <label className="text-[10px] font-bold text-brand-700 block mb-0.5">{isAr ? 'إلى تاريخ' : 'To'}</label>
-              <input type="date" value={vatRange.to} onChange={e => onVatRangeChange({ ...vatRange, to: e.target.value })}
-                className="border border-brand-200 rounded-lg px-3 py-1.5 text-sm text-brand-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400" />
-            </div>
-          </div>
-        </div>
-      </div>
+      )}
 
-      <Section title={isAr ? 'القسم الأول — المبيعات وضريبة المخرجات' : 'Part I — Sales & Output VAT'}
-        boxes={outputBoxes} accentBg="bg-brand-50" accentBorder="border-brand-200" />
+      <VATSection title={isAr ? 'القسم الأول — المبيعات وضريبة المخرجات' : 'Part I — Sales & Output VAT'}
+        boxes={outputBoxes} accentBg="bg-brand-50" accentBorder="border-brand-200" isAr={isAr} fmtLocale={fmtLocale} />
 
-      <Section title={isAr ? 'القسم الثاني — صافي الضريبة المستحقة' : 'Part II — Net VAT Due'}
-        boxes={netBoxes} accentBg="bg-emerald-50" accentBorder="border-emerald-200" />
+      <VATSection title={isAr ? 'القسم الثاني — المشتريات وضريبة المدخلات' : 'Part II — Purchases & Input VAT'}
+        boxes={inputBoxes} accentBg="bg-sky-50" accentBorder="border-sky-200" isAr={isAr} fmtLocale={fmtLocale} />
+
+      <VATSection title={isAr ? 'القسم الثالث — صافي الضريبة المستحقة' : 'Part III — Net VAT Due'}
+        boxes={netBoxes} accentBg="bg-emerald-50" accentBorder="border-emerald-200" isAr={isAr} fmtLocale={fmtLocale} />
 
       {/* Summary + submit */}
       <Card>
@@ -688,6 +809,10 @@ function VATReturnTab({ vatInvoices, loadingVat, isAr, fmtLocale, vatRange, onVa
             <span className="text-slate-600">{isAr ? 'إمدادات بالسعر الصفري' : 'Zero-Rated Supplies'}</span>
             <span className="font-bold font-mono tabular-nums text-slate-700">{formatCurrency(zeroBase, fmtLocale)}</span>
           </div>
+          <div className="flex items-center justify-between text-sm border-b border-slate-100 pb-3">
+            <span className="text-slate-600">{isAr ? 'صافي ضريبة المدخلات' : 'Net Input VAT'}</span>
+            <span className="font-bold font-mono tabular-nums text-sky-700">{formatCurrency(inputVat, fmtLocale)}</span>
+          </div>
           <div className="flex items-center justify-between pt-1">
             <span className="text-base font-black text-slate-900">{isAr ? 'صافي الضريبة المستحقة' : 'Net VAT Payable'}</span>
             <span className="text-xl font-black text-emerald-700 tabular-nums font-mono">
@@ -696,116 +821,137 @@ function VATReturnTab({ vatInvoices, loadingVat, isAr, fmtLocale, vatRange, onVa
           </div>
         </div>
 
-        {submitted ? (
-          <div className="mt-5 flex items-center gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-xl">
-            <CheckCircle2 size={20} className="text-emerald-600 flex-shrink-0" />
-            <div>
-              <p className="text-sm font-bold text-emerald-700">{isAr ? 'تم تقديم الإقرار بنجاح' : 'VAT Return submitted successfully'}</p>
-              <p className="text-xs text-emerald-600">{isAr ? 'سيتم الربط بهيئة الزكاة عند التفعيل' : 'Will sync with ZATCA portal when activated'}</p>
-            </div>
-          </div>
-        ) : (
-          <button onClick={() => setShowSubmitModal(true)}
-            className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-brand-600 text-white text-sm font-bold hover:bg-brand-700 transition-colors shadow-sm">
-            <Send size={16} />
-            {isAr ? 'تقديم الإقرار الضريبي' : 'Submit VAT Return'}
-          </button>
-        )}
-        <p className="text-[10px] text-center text-slate-400 mt-2">
-          {isAr ? 'سيتم ربط هذا القسم مع بوابة ZATCA عند تفعيل خاصية الإرسال الإلكتروني' : 'Will connect to ZATCA portal when e-filing is enabled'}
-        </p>
-      </Card>
-
-      {/* Submit modal */}
-      {showSubmitModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-surface-border">
-              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Stamp size={20} className="text-brand-600" />
-                {isAr ? 'تأكيد تقديم الإقرار الضريبي' : 'Confirm VAT Return Submission'}
-              </h2>
-              <button onClick={() => setShowSubmitModal(false)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"><X size={18} /></button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                <p className="text-sm font-bold text-amber-700 mb-1">{isAr ? 'تحقق قبل التقديم' : 'Verify before submitting'}</p>
-                <p className="text-xs text-amber-600">{isAr ? 'تأكد من مراجعة جميع الخانات والأرقام قبل تقديم الإقرار' : 'Please review all boxes and amounts before submitting to ZATCA'}</p>
-              </div>
-              <div className="space-y-2 bg-slate-50 rounded-xl p-4">
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">{isAr ? 'الفترة الضريبية' : 'Tax Period'}</span>
-                  <span className="font-semibold text-slate-900">{vatRange.from} → {vatRange.to}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">{isAr ? 'إجمالي ضريبة المخرجات' : 'Output VAT'}</span>
-                  <span className="font-semibold text-red-700">{formatCurrency(standardVat, fmtLocale)}</span>
-                </div>
-                <div className="flex justify-between text-sm font-bold border-t border-slate-200 pt-2 mt-2">
-                  <span className="text-slate-900">{isAr ? 'صافي الضريبة المستحقة' : 'Net VAT Due'}</span>
-                  <span className="text-brand-700 text-base">{formatCurrency(netVat, fmtLocale)}</span>
-                </div>
-              </div>
-            </div>
-            <div className="px-6 py-4 border-t border-surface-border flex gap-3">
-              <button onClick={() => setShowSubmitModal(false)}
-                className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors">
-                {isAr ? 'مراجعة الإقرار' : 'Review Return'}
-              </button>
-              <button onClick={() => { setShowSubmitModal(false); setSubmitted(true); }}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-bold hover:bg-brand-700 transition-colors flex items-center justify-center gap-2">
-                <Send size={15} />
-                {isAr ? 'تأكيد التقديم' : 'Confirm Submission'}
-              </button>
-            </div>
-          </div>
+        <div className="mt-5 flex items-start gap-3 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl">
+          <AlertCircle size={18} className="text-slate-500 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-slate-600">
+            {isAr
+              ? 'هذه مسودة مراجعة مبنية على دفتر الحسابات. لا ترسل أي بيانات إلى هيئة الزكاة تلقائياً، ويجب اعتمادها من المحاسب قبل التقديم.'
+              : 'This is a ledger-based review draft. It does not submit anything to ZATCA and must be approved by the accountant before filing.'}
+          </p>
         </div>
-      )}
+      </Card>
     </div>
   );
 }
 
 // ─── Balance Sheet Tab ────────────────────────────────────────────────────────
 
-function BalanceSheetTab({ accounts, loadingAccounts, isAr, fmtLocale }: {
-  accounts: ChartAccount[]; loadingAccounts: boolean; isAr: boolean; fmtLocale: string;
+function BalanceSheetAccountRow({ account, isAr, fmtLocale }: {
+  account: CoaAmountRow;
+  isAr: boolean;
+  fmtLocale: string;
 }) {
-  const { assetAccounts, liabilityAccounts, equityAccounts, revenueAccounts, expenseAccounts,
-          totalAssets, totalLiabilities, totalEquity, netProfit } = useMemo(() => {
-    const assetAccounts     = accounts.filter(a => a.type === 'asset'     && a.balanceHalalas !== 0).sort((a, b) => a.code.localeCompare(b.code));
-    const liabilityAccounts = accounts.filter(a => a.type === 'liability' && a.balanceHalalas !== 0).sort((a, b) => a.code.localeCompare(b.code));
-    const equityAccounts    = accounts.filter(a => a.type === 'equity'    && a.balanceHalalas !== 0).sort((a, b) => a.code.localeCompare(b.code));
-    const revenueAccounts   = accounts.filter(a => a.type === 'revenue');
-    const expenseAccounts   = accounts.filter(a => a.type === 'expense');
-    const totalAssets       = assetAccounts.reduce((s, a) => s + a.balanceHalalas, 0);
-    const totalLiabilities  = liabilityAccounts.reduce((s, a) => s + a.balanceHalalas, 0);
-    const totalEquity       = equityAccounts.reduce((s, a) => s + a.balanceHalalas, 0);
-    const totalRevenue      = revenueAccounts.reduce((s, a) => s + a.balanceHalalas, 0);
-    const totalExpense      = expenseAccounts.reduce((s, a) => s + a.balanceHalalas, 0);
-    const netProfit         = totalRevenue - totalExpense;
-    return { assetAccounts, liabilityAccounts, equityAccounts, revenueAccounts, expenseAccounts,
-             totalAssets, totalLiabilities, totalEquity, netProfit };
-  }, [accounts]);
+  return (
+    <div className={cn('flex items-center justify-between px-5 py-2.5 border-b border-slate-100 last:border-0 hover:bg-slate-50/40 transition-colors', account.isSummary && 'bg-slate-50/60 font-semibold')}>
+      <span className="text-sm text-slate-700 flex items-center gap-2" style={{ paddingInlineStart: `${Math.max(0, account.level - 1) * 16}px` }}>
+        <span className="font-mono text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{account.code}</span>
+        {isAr ? account.nameAr : (account.nameEn || account.nameAr)}
+      </span>
+      <span className="text-sm font-mono tabular-nums text-slate-800">{formatCurrency(account.amount, fmtLocale)}</span>
+    </div>
+  );
+}
 
-  const totalLiabEquity = totalLiabilities + totalEquity + netProfit;
-  const balanced = Math.abs(totalAssets - totalLiabEquity) < 1;
+interface SheetLine {
+  code: string;
+  nameAr: string;
+  nameEn: string | null;
+  balance: number;
+  synthetic?: boolean;
+}
 
-  if (loadingAccounts) return <LoadingPane />;
+interface SheetData {
+  asOf: string;
+  accounts: CoaHierarchyAccount[];
+  assets: SheetLine[];
+  liabilities: SheetLine[];
+  equity: SheetLine[];
+  totalAssets: number;
+  totalLiabilities: number;
+  totalEquity: number;
+  totalLiabilitiesAndEquity: number;
+  netProfit: number;
+  balanced: boolean;
+}
 
-  function AccountRow({ a }: { a: ChartAccount }) {
-    return (
-      <div className="flex items-center justify-between px-5 py-2.5 border-b border-slate-100 last:border-0 hover:bg-slate-50/40 transition-colors">
-        <span className="text-sm text-slate-700 flex items-center gap-2">
-          <span className="font-mono text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{a.code}</span>
-          {isAr ? a.nameAr : a.nameEn}
-        </span>
-        <span className="text-sm font-mono tabular-nums text-slate-800">{formatCurrency(a.balanceHalalas, fmtLocale)}</span>
-      </div>
-    );
+function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
+  const { downloadCSV } = useReportOutput('standard', isAr);
+  const [reportDepth, setReportDepth] = useState<CoaReportDepth>(3);
+  const [asOf, setAsOf] = useState(() => new Date().toISOString().slice(0, 10));
+  const [result, setResult] = useState<{ date: string; data: SheetData | null } | null>(null);
+  useEffect(() => {
+    if (!asOf) return;
+    let cancelled = false;
+    setResult(null);
+    apiFetch<SheetData>(`/api/reports/balance-sheet?asOf=${asOf}`)
+      .then(data => { if (!cancelled) setResult({ date: asOf, data }); })
+      .catch(() => { if (!cancelled) setResult({ date: asOf, data: null }); });
+    return () => { cancelled = true; };
+  }, [asOf]);
+  const data = result?.date === asOf ? result.data : null;
+  const sections = useMemo(() => {
+    if (!data) return null;
+    const known = new Set(data.accounts.map(a => a.code));
+    function project(type: 'asset' | 'liability' | 'equity', lines: SheetLine[]) {
+      const direct = lines.filter(line => !line.synthetic);
+      const missing = direct.filter(line => !known.has(line.code)).map(line => ({
+        id: 'unmapped-' + line.code, code: line.code, nameAr: line.nameAr, nameEn: line.nameEn,
+        type, parentId: null, level: 1, allowDirectEntry: true,
+      }));
+      return rollupAccountAmounts([...data!.accounts.filter(a => a.type === type), ...missing],
+        new Map(direct.map(line => [line.code, line.balance])), reportDepth);
+    }
+    return {
+      assetAccounts: project('asset', data.assets),
+      liabilityAccounts: project('liability', data.liabilities),
+      equityAccounts: project('equity', data.equity),
+    };
+  }, [data, reportDepth]);
+  const picker = (
+    <label className="flex items-center gap-2 text-sm text-slate-600">
+      {isAr ? 'كما في تاريخ' : 'As of'}
+      <input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} className="rounded-lg border px-3 py-2" />
+    </label>
+  );
+  if (!data || !sections) return <div className="space-y-4">{picker}
+    {asOf && result?.date !== asOf ? <LoadingPane /> :
+      <p className="text-sm text-red-600">{isAr ? 'تعذر عرض الميزانية لهذا التاريخ' : 'Balance sheet unavailable for this date'}</p>}
+  </div>;
+  const { assetAccounts, liabilityAccounts, equityAccounts } = sections;
+  const { totalAssets, totalLiabilities, netProfit, totalLiabilitiesAndEquity: totalLiabEquity, balanced } = data;
+  const totalEquity = data.totalEquity - netProfit;
+
+  function handleExport() {
+    const accountRows = (classification: string, rows: CoaAmountRow[]) => rows.map(account => [
+      classification,
+      account.code,
+      isAr ? account.nameAr : (account.nameEn || account.nameAr),
+      account.level,
+      account.isSummary ? (isAr ? 'تجميعي' : 'Summary') : (isAr ? 'ترحيلي' : 'Posting'),
+      account.amount / 100,
+    ]);
+    downloadCSV([
+      isAr
+        ? ['التصنيف', 'الكود', 'الحساب', 'المستوى', 'نوع السطر', 'الرصيد (ر.س)']
+        : ['Classification', 'Code', 'Account', 'Level', 'Row Type', 'Balance (SAR)'],
+      ...accountRows(isAr ? 'أصول' : 'Assets', assetAccounts),
+      ...accountRows(isAr ? 'التزامات' : 'Liabilities', liabilityAccounts),
+      ...accountRows(isAr ? 'حقوق ملكية' : 'Equity', equityAccounts),
+      [isAr ? 'حقوق ملكية' : 'Equity', '', isAr ? 'صافي الربح غير المقفل' : 'Unclosed net profit', '', '', netProfit / 100],
+    ], `${isAr ? 'الميزانية-العمومية' : 'balance-sheet'}-${asOf}.csv`);
   }
+
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end items-center gap-2 flex-wrap">
+        {picker}
+        <ReportDepthSelect value={reportDepth} onChange={setReportDepth} isAr={isAr} />
+        <button onClick={handleExport}
+          className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50 transition-colors">
+          <Download size={13} />{isAr ? 'تصدير CSV' : 'Export CSV'}
+        </button>
+      </div>
       {/* Summary chips */}
       <div className="grid grid-cols-3 gap-4">
         {[
@@ -851,7 +997,7 @@ function BalanceSheetTab({ accounts, loadingAccounts, isAr, fmtLocale }: {
               {assetAccounts.length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-4">{isAr ? 'لا أرصدة' : 'No balances'}</p>
               ) : (
-                assetAccounts.map(a => <AccountRow key={a.id} a={a} />)
+                assetAccounts.map(account => <BalanceSheetAccountRow key={account.id} account={account} isAr={isAr} fmtLocale={fmtLocale} />)
               )}
             </Card>
           </div>
@@ -866,7 +1012,7 @@ function BalanceSheetTab({ accounts, loadingAccounts, isAr, fmtLocale }: {
               {liabilityAccounts.length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-4">{isAr ? 'لا أرصدة' : 'No balances'}</p>
               ) : (
-                liabilityAccounts.map(a => <AccountRow key={a.id} a={a} />)
+                liabilityAccounts.map(account => <BalanceSheetAccountRow key={account.id} account={account} isAr={isAr} fmtLocale={fmtLocale} />)
               )}
             </Card>
 
@@ -875,11 +1021,11 @@ function BalanceSheetTab({ accounts, loadingAccounts, isAr, fmtLocale }: {
                 <h3 className="text-sm font-bold text-purple-700">{isAr ? 'حقوق الملكية' : 'Equity'}</h3>
                 <span className="text-sm font-extrabold tabular-nums text-purple-700">{formatCurrency(totalEquity + netProfit, fmtLocale)}</span>
               </div>
-              {equityAccounts.map(a => <AccountRow key={a.id} a={a} />)}
+              {equityAccounts.map(account => <BalanceSheetAccountRow key={account.id} account={account} isAr={isAr} fmtLocale={fmtLocale} />)}
               {/* Current period net profit */}
               <div className="flex items-center justify-between px-5 py-2.5 border-b border-slate-100 last:border-0 hover:bg-slate-50/40 transition-colors">
                 <span className={cn('text-sm flex items-center gap-2', netProfit >= 0 ? 'text-emerald-700' : 'text-red-700')}>
-                  {isAr ? 'صافي ربح الفترة الحالية' : 'Current Period Net Profit'}
+                  {isAr ? 'صافي الربح غير المقفل' : 'Unclosed net profit'}
                 </span>
                 <span className={cn('text-sm font-mono tabular-nums font-semibold', netProfit >= 0 ? 'text-emerald-700' : 'text-red-700')}>
                   {netProfit < 0 ? '(' : ''}{formatCurrency(Math.abs(netProfit), fmtLocale)}{netProfit < 0 ? ')' : ''}
@@ -895,107 +1041,75 @@ function BalanceSheetTab({ accounts, loadingAccounts, isAr, fmtLocale }: {
 
 // ─── Profitability Tab ────────────────────────────────────────────────────────
 
-function ProfitabilityTab({ monthly, typeMix, loading, isAr, fmtLocale }: {
-  monthly: MonthlyRow[]; typeMix: TypeMixRow[]; loading: boolean;
+
+// ─── Booking Profitability Tab ────────────────────────────────────────────────
+
+function ProfitabilityTab({ monthly, typeMix, loading, error, isAr, fmtLocale }: {
+  monthly: MonthlyRow[]; typeMix: TypeMixRow[]; loading: boolean; error: boolean;
   isAr: boolean; fmtLocale: string;
 }) {
-  const totalRev  = monthly.reduce((s, m) => s + m.rev, 0);
-  const totalVat  = monthly.reduce((s, m) => s + m.vat, 0);
-  const maxRev    = Math.max(...monthly.map(m => m.rev), 1);
-
+  const totalRev = monthly.reduce((s, m) => s + m.rev, 0);
+  const totalVat = monthly.reduce((s, m) => s + m.vat, 0);
+  const totalRevenue = monthly.reduce((s, m) => s + m.revenue, 0);
+  const totalExpenses = monthly.reduce((s, m) => s + m.expenses, 0);
+  const totalNet = monthly.reduce((s, m) => s + m.netIncome, 0);
+  const maxNet = Math.max(...monthly.map(m => Math.abs(m.netIncome)), 1);
   if (loading) return <LoadingPane />;
-
+  if (error) return <ReportLoadError isAr={isAr} />;
   return (
     <div className="space-y-6">
-      {/* KPIs */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard icon={<TrendingUp size={20} />} iconBg="bg-brand-50" iconColor="text-brand-600"
-          label={isAr ? 'حجم الأعمال' : 'Gross Bookings'} value={formatCurrency(totalRev, fmtLocale)} />
+          label={isAr ? 'صافي الفواتير قبل الضريبة' : 'Net Invoices excl. VAT'} value={formatCurrency(totalRev, fmtLocale)} />
         <KpiCard icon={<Receipt size={20} />} iconBg="bg-amber-50" iconColor="text-amber-600"
-          label={isAr ? 'ضريبة محصّلة' : 'VAT Collected'} value={formatCurrency(totalVat, fmtLocale)} />
-        <KpiCard icon={<Wallet size={20} />} iconBg="bg-emerald-50" iconColor="text-emerald-600"
-          label={isAr ? 'عدد الخدمات' : 'Service Types'} value={typeMix.length} />
-        <KpiCard icon={<Users size={20} />} iconBg="bg-purple-50" iconColor="text-purple-600"
-          label={isAr ? 'عدد الأنواع' : 'Service Types'} value={typeMix.length} />
+          label={isAr ? 'صافي ضريبة الفواتير' : 'Net Invoice VAT'} value={formatCurrency(totalVat, fmtLocale)} />
+        <KpiCard icon={<Wallet size={20} />} iconBg="bg-sky-50" iconColor="text-sky-600"
+          label={isAr ? 'الإيرادات المحاسبية' : 'Accounting Revenue'} value={formatCurrency(totalRevenue, fmtLocale)} />
+        <KpiCard icon={<Scale size={20} />} iconBg={totalNet >= 0 ? 'bg-emerald-50' : 'bg-red-50'}
+          iconColor={totalNet >= 0 ? 'text-emerald-600' : 'text-red-600'}
+          label={isAr ? 'صافي الربح / الخسارة' : 'Net Profit / Loss'} value={formatCurrency(totalNet, fmtLocale)}
+          sub={isAr ? `المصروفات: ${formatCurrency(totalExpenses, fmtLocale)}` : `Expenses: ${formatCurrency(totalExpenses, fmtLocale)}`} />
       </div>
-
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        {/* By Service (from real typeMix data) */}
         <Card>
           <h2 className="text-base font-semibold text-slate-900 mb-5">{isAr ? 'الحجوزات حسب الخدمة' : 'Bookings by Service'}</h2>
-          {typeMix.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-8">{isAr ? 'لا توجد حجوزات بعد' : 'No bookings yet'}</p>
-          ) : (
-            <div className="space-y-4">
-              {typeMix.map(t => {
-                const maxCount = Math.max(...typeMix.map(x => x.count), 1);
-                const barW = Math.round((t.count / maxCount) * 100);
-                return (
-                  <div key={t.type}>
-                    <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${t.dot}`} />
-                        <span className="text-sm font-semibold text-slate-800">{isAr ? t.nameAr : t.nameEn}</span>
-                      </div>
-                      <div className="text-end flex-shrink-0">
-                        <span className="text-sm font-bold tabular-nums text-slate-900 block">{formatCount(t.count, fmtLocale)} {isAr ? 'حجز' : 'bk'}</span>
-                        <span className="text-xs text-slate-400">{t.pct}%</span>
-                      </div>
-                    </div>
-                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <div className={`h-full ${t.color} rounded-full transition-all duration-700`} style={{ width: `${barW}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {typeMix.length === 0 ? <p className="text-sm text-slate-400 text-center py-8">{isAr ? 'لا توجد حجوزات بعد' : 'No bookings yet'}</p> :
+            <div className="space-y-4">{typeMix.map(t => {
+              const maxCount = Math.max(...typeMix.map(x => x.count), 1);
+              return <div key={t.type}>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="flex items-center gap-2 text-sm font-semibold"><span className={cn('w-2.5 h-2.5 rounded-full', t.dot)} />{isAr ? t.nameAr : t.nameEn}</span>
+                  <span className="text-sm font-bold">{formatCount(t.count, fmtLocale)} {isAr ? 'حجز' : 'bk'} · {t.pct}%</span>
+                </div>
+                <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className={cn('h-full rounded-full', t.color)} style={{ width: `${Math.round(t.count / maxCount * 100)}%` }} /></div>
+              </div>;
+            })}</div>}
         </Card>
-
-        {/* Bookings by agent — empty state until real data exists */}
         <Card>
-          <h2 className="text-base font-semibold text-slate-900 mb-4">{isAr ? 'أداء الموظفين' : 'Agent Performance'}</h2>
-          <p className="text-sm text-slate-400 text-center py-8">{isAr ? 'ستظهر البيانات بعد إضافة حجوزات' : 'Data will appear after adding bookings'}</p>
+          <h2 className="text-base font-semibold text-slate-900 mb-4">{isAr ? 'أداء الموظفين' : 'Employee Performance'}</h2>
+          <p className="text-sm text-slate-400 text-center py-8">{isAr ? 'يُختبر ويُستكمل في مرحلة الموظفين المخصصة' : 'Covered in the dedicated employee audit stage'}</p>
         </Card>
       </div>
-
-      {/* Monthly trend (real data) */}
-      {monthly.length > 0 && (
-        <Card>
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="text-base font-semibold text-slate-900">{isAr ? 'الاتجاه الشهري — الإيرادات' : 'Monthly Revenue Trend'}</h2>
-          </div>
-          <div className="space-y-3">
-            {monthly.map(m => {
-              const revW = Math.round((m.rev / maxRev) * 100);
-              return (
-                <div key={m.month} className="grid grid-cols-[80px_1fr_120px] gap-3 items-center">
-                  <span className="text-xs font-medium text-slate-500 text-end">{isAr ? m.nameAr : m.nameEn}</span>
-                  <div className="relative h-8 bg-slate-100 rounded-lg overflow-hidden">
-                    <div className="absolute inset-y-0 start-0 bg-brand-500/20 rounded-lg transition-all" style={{ width: `${revW}%` }} />
-                    <div className="absolute inset-y-0 start-0 bg-brand-600 rounded-lg transition-all h-1.5 top-1/2 -translate-y-1/2 ms-1" style={{ width: `${revW}%` }} />
-                  </div>
-                  <div className="text-end">
-                    <p className="text-xs font-bold tabular-nums text-slate-900">{formatCurrency(m.rev, fmtLocale)}</p>
-                    <p className="text-[10px] text-slate-400">{m.bookings} {isAr ? 'حجز' : 'bk'}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-      )}
-
-      {/* Top Customers — empty state until real data exists */}
-      <Card>
-        <h2 className="text-base font-semibold text-slate-900 mb-4">{isAr ? 'أفضل العملاء' : 'Top Customers'}</h2>
-        <p className="text-sm text-slate-400 text-center py-8">{isAr ? 'ستظهر البيانات بعد إضافة حجوزات' : 'Data will appear after adding bookings'}</p>
-      </Card>
+      {monthly.length > 0 && <Card>
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-base font-semibold text-slate-900">{isAr ? 'الاتجاه الشهري — صافي الربح / الخسارة' : 'Monthly Net Profit / Loss'}</h2>
+        </div>
+        <div className="space-y-3">{monthly.map(m => {
+          const width = Math.round(Math.abs(m.netIncome) / maxNet * 100);
+          return <div key={m.month} className="grid grid-cols-[80px_1fr_120px] gap-3 items-center">
+            <span className="text-xs font-medium text-slate-500 text-end">{isAr ? m.nameAr : m.nameEn}</span>
+            <div className="relative h-8 bg-slate-100 rounded-lg overflow-hidden">
+              <div className={cn('absolute inset-y-0 start-0 rounded-lg', m.netIncome < 0 ? 'bg-red-500/20' : 'bg-emerald-500/20')} style={{ width: `${width}%` }} />
+              <div className={cn('absolute start-0 h-1.5 top-1/2 -translate-y-1/2 ms-1 rounded-lg', m.netIncome < 0 ? 'bg-red-600' : 'bg-emerald-600')} style={{ width: `${width}%` }} />
+            </div>
+            <div className="text-end"><p className={cn('text-xs font-bold tabular-nums', m.netIncome < 0 ? 'text-red-700' : 'text-emerald-700')}>{formatCurrency(m.netIncome, fmtLocale)}</p>
+              <p className="text-[10px] text-slate-400">{isAr ? 'من القيود المرحلة' : 'posted journals'}</p></div>
+          </div>;
+        })}</div>
+      </Card>}
     </div>
   );
 }
-
-// ─── Booking Profitability Tab ────────────────────────────────────────────────
 
 interface ProfitRow {
   groupKey:     string;
@@ -1014,23 +1128,35 @@ interface ProfitTotals {
   marginPct:    number;
 }
 
+interface BookingPriceBasis {
+  operationalGrossHalalas: number;
+  operationalVatHalalas: number;
+  cancelledGrossHalalas: number;
+  cancelledVatHalalas: number;
+}
+
 function BookingProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
   const [groupBy, setGroupBy] = useState<'serviceType' | 'employee' | 'month' | 'booking'>('serviceType');
   const [rows,    setRows]    = useState<ProfitRow[]>([]);
   const [totals,  setTotals]  = useState<ProfitTotals | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [basis, setBasis] = useState<BookingPriceBasis | null>(null);
+  const [loading, setLoading] = useState(true);
   const [err,     setErr]     = useState('');
 
   useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setErr('');
-    apiFetch<{ rows: ProfitRow[]; totals: ProfitTotals }>(`/api/reports/booking-profitability?groupBy=${groupBy}`)
+    apiFetch<{ rows: ProfitRow[]; totals: ProfitTotals; priceBasis: BookingPriceBasis }>(`/api/reports/booking-profitability?groupBy=${groupBy}`, { signal: controller.signal })
       .then((d) => {
+        if (controller.signal.aborted) return;
         setRows(d.rows ?? []);
         setTotals(d.totals ?? null);
+        setBasis(d.priceBasis);
       })
-      .catch(() => setErr(isAr ? 'تعذّر تحميل البيانات' : 'Failed to load data'))
-      .finally(() => setLoading(false));
+      .catch(() => { if (!controller.signal.aborted) setErr(isAr ? 'تعذّر تحميل البيانات' : 'Failed to load data'); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
   }, [groupBy, isAr]);
 
   const GROUP_OPTIONS = [
@@ -1042,6 +1168,21 @@ function BookingProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale
 
   return (
     <div className="space-y-5">
+      {!loading && !err && basis && (
+        <Card className="space-y-2">
+          <p className="text-sm">{isAr
+            ? 'ربحية الحجوزات تقدير تشغيلي قبل الضريبة مشتق من أسعار الحجوزات وتكاليفها. تظهر نتيجة الإشعارات الدائنة والمبيعات اليدوية في قائمة الدخل.'
+            : 'Booking profitability is an operational estimate before VAT, based on booked prices and costs. The income statement includes posted credits and direct sales.'}</p>
+          <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+            {[
+              [isAr ? 'قيمة الحجوزات النشطة شاملة الضريبة' : 'Active booking value including VAT', basis.operationalGrossHalalas],
+              [isAr ? 'ضريبة الحجوزات النشطة' : 'VAT on active bookings', basis.operationalVatHalalas],
+              [isAr ? 'قيمة الحجوزات النشطة دون الضريبة' : 'Active booking value excluding VAT', basis.operationalGrossHalalas - basis.operationalVatHalalas],
+              [isAr ? 'ضريبة الحجوزات الملغاة المستبعدة' : 'Excluded VAT on cancelled bookings', basis.cancelledVatHalalas],
+            ].map(([label, value]) => <div key={label}><dt className="text-slate-600">{label}</dt><dd className="font-bold tabular-nums">{formatCurrency(Number(value), fmtLocale)}</dd></div>)}
+          </dl>
+        </Card>
+      )}
       {/* Group-by selector */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-sm font-medium text-slate-600">{isAr ? 'التجميع حسب:' : 'Group by:'}</span>
@@ -1079,7 +1220,7 @@ function BookingProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale
                 <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-400">
                   <th className="py-3 pe-4 text-start">{isAr ? 'التصنيف' : 'Group'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'الحجوزات' : 'Bookings'}</th>
-                  <th className="py-3 px-3 text-end">{isAr ? 'الإيرادات' : 'Revenue'}</th>
+                  <th className="py-3 px-3 text-end">{isAr ? 'قيمة الحجز دون الضريبة' : 'Booking value excluding VAT'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'التكلفة' : 'Cost'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'الربح الإجمالي' : 'Gross Profit'}</th>
                   <th className="py-3 ps-3 text-end">{isAr ? 'الهامش' : 'Margin'}</th>
@@ -1262,11 +1403,16 @@ interface CashFlowData {
   investing: { lines: CfLine[]; total: number };
   financing: { lines: CfLine[]; total: number };
   netCashChange:     number;
+  exchangeRateEffect: number;
   cashAndBankChange: number;
+  difference: number;
+  unclassified: CfLine[];
+  mixedFinancingCount: number;
   isReconciled:      boolean;
 }
 
 function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
+  const { downloadCSV } = useReportOutput('standard', isAr);
   const currentYear = new Date().getFullYear();
   const [from, setFrom] = useState(`${currentYear}-01-01`);
   const [to,   setTo]   = useState(`${currentYear}-12-31`);
@@ -1274,20 +1420,40 @@ function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) 
   const [loading, setLoading] = useState(false);
   const [err,     setErr]     = useState('');
 
-  function load() {
+  const [query, setQuery] = useState({ from, to });
+  useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     setErr('');
-    apiFetch<CashFlowData & { error?: string }>(`/api/reports/cash-flow?from=${from}&to=${to}`)
-      .then((d) => {
-        if (d.error) { setErr(d.error); return; }
-        if (!d.operating) { setErr(isAr ? 'استجابة غير صالحة من الخادم' : 'Invalid server response'); return; }
-        setData(d);
-      })
-      .catch(() => setErr(isAr ? 'تعذّر تحميل البيانات' : 'Failed to load data'))
-      .finally(() => setLoading(false));
-  }
+    setData(null);
+    apiFetch<CashFlowData>(`/api/reports/cash-flow?from=${query.from}&to=${query.to}`)
+      .then(d => { if (!cancelled) setData(d); })
+      .catch(() => { if (!cancelled) setErr(isAr ? 'تعذّر تحميل البيانات' : 'Failed to load data'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [query, isAr]);
 
-  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const displayed = data && data.period.from === from && data.period.to === to ? data : null;
+  function exportFlow(d: CashFlowData) {
+    const rows: (string | number)[][] = [
+      [isAr ? 'من' : 'From', d.period.from], [isAr ? 'إلى' : 'To', d.period.to],
+      [isAr ? 'البند' : 'Item', isAr ? 'المبلغ (ر.س)' : 'SAR'],
+      [isAr ? 'صافي الدخل' : 'Net income', d.operating.netIncome / 100],
+      ...d.operating.adjustments.map(a => [isAr ? a.labelAr : a.labelEn, a.amount / 100]),
+      [isAr ? 'صافي النقد من التشغيل' : 'Operating total', d.operating.total / 100],
+      ...d.investing.lines.map(l => [isAr ? l.nameAr : l.nameEn, l.amount / 100]),
+      [isAr ? 'صافي النقد من الاستثمار' : 'Investing total', d.investing.total / 100],
+      ...d.financing.lines.map(l => [isAr ? l.nameAr : l.nameEn, l.amount / 100]),
+      [isAr ? 'صافي النقد من التمويل' : 'Financing total', d.financing.total / 100],
+      [isAr ? 'صافي التدفقات المصنفة' : 'Classified net change', d.netCashChange / 100],
+      [isAr ? 'أثر تغير أسعار الصرف على النقدية' : 'Exchange rate effect on cash', d.exchangeRateEffect / 100],
+      [isAr ? 'حركة الصندوق والبنك' : 'Cash and bank movement', d.cashAndBankChange / 100],
+      [isAr ? 'الفرق' : 'Difference', d.difference / 100],
+      [isAr ? 'عدد قيود الاستثمار والتمويل النقدية المختلطة التي تحتاج مراجعة' : 'Mixed investing and financing entries requiring review', d.mixedFinancingCount],
+      ...d.unclassified.map(l => [(isAr ? 'غير مصنف ' : 'Unclassified ') + l.code, l.amount / 100]),
+    ];
+    downloadCSV(rows, `cash-flow-${d.period.from}-${d.period.to}.csv`);
+  }
 
   function SectionHeader({ title, total, color }: { title: string; total: number; color: string }) {
     return (
@@ -1315,17 +1481,19 @@ function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) 
             <input type="date" value={to} onChange={e => setTo(e.target.value)}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
-          <button onClick={load} disabled={loading}
+          <button onClick={() => setQuery({ from, to })} disabled={loading || !from || !to || from > to}
             className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 transition-colors disabled:opacity-50">
             {loading ? '...' : (isAr ? 'تحديث' : 'Refresh')}
           </button>
+          <button onClick={() => displayed && exportFlow(displayed)} disabled={loading || !displayed}
+            className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50">{isAr ? 'تصدير CSV' : 'Export CSV'}</button>
         </div>
       </Card>
 
       {err && <Card><p className="text-red-600 text-sm py-4 text-center">{err}</p></Card>}
       {loading && <LoadingPane />}
 
-      {!loading && data && (
+      {!loading && data && displayed && (
         <div className="space-y-4">
           {/* Operating */}
           <Card padding="none" className="overflow-hidden">
@@ -1393,13 +1561,25 @@ function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) 
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-0.5">
-                  {isAr ? 'صافي التغير في النقدية' : 'Net Change in Cash'}
+                  {isAr ? 'صافي التدفقات المصنفة' : 'Classified net change'}
                 </p>
                 <p className="text-xs text-slate-400">
                   {data.isReconciled
-                    ? (isAr ? 'متوازن — يطابق حركة النقدية الفعلية' : 'Balanced — matches actual cash movement')
-                    : (isAr ? 'فرق صغير بسبب تقريب أو قيود غير مصنفة' : 'Minor difference due to rounding or unclassified entries')}
+                    ? (isAr ? 'يطابق حركة النقدية في دفتر الأستاذ بعد فروق الصرف' : 'Matches ledger movement after exchange effects')
+                    : (isAr ? 'تحتاج المطابقة إلى مراجعة' : 'Reconciliation requires review')}
                 </p>
+                <p className="text-xs mt-1">
+                  {isAr ? 'أثر تغير أسعار الصرف على النقدية' : 'Exchange rate effect on cash'} {formatCurrency(data.exchangeRateEffect, fmtLocale)}
+                  {' · '}{isAr ? 'حركة الصندوق والبنك' : 'Cash and bank movement'} {formatCurrency(data.cashAndBankChange, fmtLocale)}
+                  {' · '}{isAr ? 'الفرق' : 'Difference'} {formatCurrency(data.difference, fmtLocale)}
+                </p>
+                {data.mixedFinancingCount > 0 && <p role="alert" className="text-sm mt-1 text-amber-800">
+                  {isAr ? 'راجع توزيع النقد بين الاستثمار والتمويل قبل اعتماد الإجماليات' : 'Verify the cash split between investing and financing before relying on the totals'}
+                  {' · '}{data.mixedFinancingCount}
+                </p>}
+                {data.unclassified.map(line => <p key={line.code} className="text-xs mt-1 text-amber-700">
+                  {isAr ? 'غير مصنف' : 'Unclassified'} {line.code} · {formatCurrency(line.amount, fmtLocale)}
+                </p>)}
               </div>
               <p className={`text-2xl font-black tabular-nums ${data.netCashChange >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
                 {data.netCashChange < 0 ? '(' : ''}{formatCurrency(Math.abs(data.netCashChange), fmtLocale)}{data.netCashChange < 0 ? ')' : ''}
@@ -1422,6 +1602,7 @@ interface SupplierAgingRow {
   days31_60:    number;
   days61_90:    number;
   days91plus:   number;
+  unallocated:  number;
   total:        number;
 }
 
@@ -1430,7 +1611,18 @@ interface AgingTotals {
   days31_60:  number;
   days61_90:  number;
   days91plus: number;
+  unallocated: number;
   total:      number;
+}
+
+interface SupplierAgingReconciliation {
+  supplierBalanceTotal: number;
+  recoverableHalalas: number;
+  apGlBalance: number;
+  difference: number | null;
+  reconciled: boolean;
+  balanceSnapshotDate: string;
+  historicalSnapshotAvailable: boolean;
 }
 
 function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
@@ -1438,18 +1630,21 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
   const [asOf,    setAsOf]    = useState(today);
   const [rows,    setRows]    = useState<SupplierAgingRow[]>([]);
   const [totals,  setTotals]  = useState<AgingTotals | null>(null);
+  const [reconciliation, setReconciliation] = useState<SupplierAgingReconciliation | null>(null);
   const [loading, setLoading] = useState(false);
   const [err,     setErr]     = useState('');
 
   function load() {
     setLoading(true);
     setErr('');
-    apiFetch<{ rows: SupplierAgingRow[]; totals: AgingTotals }>(`/api/reports/supplier-aging?asOf=${asOf}`)
+    apiFetch<{ rows: SupplierAgingRow[]; totals: AgingTotals; reconciliation: SupplierAgingReconciliation; error?: string }>(`/api/reports/supplier-aging?asOf=${asOf}`)
       .then((d) => {
+        if (d.error) throw new Error(d.error);
         setRows(d.rows ?? []);
         setTotals(d.totals ?? null);
+        setReconciliation(d.reconciliation ?? null);
       })
-      .catch(() => setErr(isAr ? 'تعذّر تحميل البيانات' : 'Failed to load data'))
+      .catch((error: unknown) => setErr(error instanceof Error ? error.message : (isAr ? 'تعذّر تحميل البيانات' : 'Failed to load data')))
       .finally(() => setLoading(false));
   }
 
@@ -1461,7 +1656,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
         <div className="flex items-end gap-3">
           <div>
             <label className="text-xs font-medium text-slate-600 block mb-1">{isAr ? 'كما في تاريخ' : 'As of Date'}</label>
-            <input type="date" value={asOf} onChange={e => setAsOf(e.target.value)}
+            <input type="date" value={asOf} max={today} onChange={e => setAsOf(e.target.value)}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <button onClick={load} disabled={loading}
@@ -1473,6 +1668,36 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
 
       {err    && <Card><p className="text-red-600 text-sm py-4 text-center">{err}</p></Card>}
       {loading && <LoadingPane />}
+
+      {!loading && reconciliation && (
+        <div className={`flex items-start gap-3 px-4 py-3 rounded-xl border text-sm ${reconciliation.reconciled ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
+          {reconciliation.reconciled ? <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={18} className="mt-0.5 flex-shrink-0" />}
+          <div>
+            <p className="font-bold">
+              {!reconciliation.historicalSnapshotAvailable
+                ? (isAr ? 'المطابقة التاريخية غير متاحة' : 'Historical reconciliation unavailable')
+                : reconciliation.reconciled
+                ? (isAr ? 'تفاصيل الموردين مطابقة لدفتر الحسابات' : 'Supplier detail reconciles to the general ledger')
+                : (isAr ? 'يوجد فرق يحتاج مراجعة في ذمم الموردين' : 'Supplier payables require reconciliation review')}
+            </p>
+            <p className="text-xs mt-0.5">
+              {isAr ? 'رصيد الحساب 2000: ' : 'GL 2000 balance: '}{formatCurrency(reconciliation.apGlBalance, fmtLocale)}
+              {reconciliation.difference !== null && <>
+                {' · '}{isAr ? 'المسترد من الموردين: ' : 'Recoverable: '}{formatCurrency(reconciliation.recoverableHalalas, fmtLocale)}
+                {' · '}{isAr ? 'صافي الموردين: ' : 'Net suppliers: '}{formatCurrency(reconciliation.supplierBalanceTotal, fmtLocale)}
+                {' · '}{isAr ? 'الفرق: ' : 'Difference: '}{formatCurrency(reconciliation.difference, fmtLocale)}
+              </>}
+            </p>
+            {!reconciliation.historicalSnapshotAvailable && (
+              <p className="text-xs mt-1 font-semibold">
+                {isAr
+                  ? `أرصدة الموردين التفصيلية محفوظة بتاريخ ${reconciliation.balanceSnapshotDate}؛ التاريخ السابق تقريبي حتى إضافة سجل تاريخي للمورد.`
+                  : `Supplier detail is snapshotted at ${reconciliation.balanceSnapshotDate}; prior-date detail is approximate until supplier history is added.`}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {!loading && rows.length === 0 && !err && (
         <Card><p className="text-sm text-slate-400 text-center py-10">{isAr ? 'لا توجد ذمم دائنة مستحقة' : 'No outstanding AP balances'}</p></Card>
@@ -1489,6 +1714,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
                   <th className="py-3 px-3 text-end">{isAr ? '31-60 يوم' : '31-60 days'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? '61-90 يوم' : '61-90 days'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? '+90 يوم' : '90+ days'}</th>
+                  <th className="py-3 px-3 text-end">{isAr ? 'غير موزع' : 'Unallocated'}</th>
                   <th className="py-3 ps-3 text-end">{isAr ? 'الإجمالي' : 'Total'}</th>
                 </tr>
               </thead>
@@ -1500,6 +1726,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
                     <td className="py-3 px-3 text-end tabular-nums">{r.days31_60  > 0 ? <span className="text-amber-600 font-medium">{formatCurrency(r.days31_60,  fmtLocale)}</span> : '—'}</td>
                     <td className="py-3 px-3 text-end tabular-nums">{r.days61_90  > 0 ? <span className="text-orange-600 font-medium">{formatCurrency(r.days61_90,  fmtLocale)}</span> : '—'}</td>
                     <td className="py-3 px-3 text-end tabular-nums">{r.days91plus > 0 ? <span className="text-red-600 font-bold">{formatCurrency(r.days91plus, fmtLocale)}</span> : '—'}</td>
+                    <td className="py-3 px-3 text-end tabular-nums">{r.unallocated > 0 ? <span className="text-purple-600 font-bold">{formatCurrency(r.unallocated, fmtLocale)}</span> : '—'}</td>
                     <td className="py-3 ps-3 text-end font-bold text-slate-900 tabular-nums">{formatCurrency(r.total, fmtLocale)}</td>
                   </tr>
                 ))}
@@ -1512,6 +1739,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
                     <td className="py-3 px-3 text-end text-amber-600 tabular-nums">{formatCurrency(totals.days31_60,  fmtLocale)}</td>
                     <td className="py-3 px-3 text-end text-orange-600 tabular-nums">{formatCurrency(totals.days61_90,  fmtLocale)}</td>
                     <td className="py-3 px-3 text-end text-red-600 tabular-nums">{formatCurrency(totals.days91plus, fmtLocale)}</td>
+                    <td className="py-3 px-3 text-end text-purple-600 tabular-nums">{formatCurrency(totals.unallocated, fmtLocale)}</td>
                     <td className="py-3 ps-3 text-end text-slate-900 tabular-nums">{formatCurrency(totals.total,      fmtLocale)}</td>
                   </tr>
                 </tfoot>
@@ -1529,6 +1757,23 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
 type TabId = 'overview' | 'trial' | 'pl' | 'ar' | 'ap' | 'vat' | 'bs' | 'profit' | 'booking-profit' | 'supplier-profit' | 'cashflow';
 
 export default function ReportsPage() {
+  const isAr = useLocale() === 'ar';
+  const { user, loading } = useAuth();
+  const { isLoading, canAccess, managerReportsAvailable, trialAvailable, reportSubject } = useSubscription();
+  if (loading || isLoading) return <LoadingPane />;
+  if (!user?.agencyId || !canAccess('reports') ||
+      reportSubject !== JSON.stringify([user.uid, user.agencyId, user.claims.role])) {
+    return <Card><p role="alert">{isAr
+      ? 'التقارير المالية غير متاحة لهذا الحساب. راجع مسؤول الوكالة للتحقق من الصلاحيات.'
+      : 'Financial reports are unavailable for this account. Ask your agency administrator to check access.'}</p></Card>;
+  }
+  const canUseAccounting = trialAvailable && canAccess('accounting');
+  const canManage = managerReportsAvailable && ['owner', 'admin', 'manager'].includes(user.claims.role);
+  return <ReportsContent key={JSON.stringify([user.uid, user.agencyId, canUseAccounting, canManage])}
+    canUseAccounting={canUseAccounting} canManage={canManage} />;
+}
+
+function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boolean; canManage: boolean }) {
   const locale    = useLocale();
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
@@ -1536,105 +1781,77 @@ export default function ReportsPage() {
   const { user } = useAuth();
   const agencyId = (user?.agencyId as string | undefined) ?? null;
 
-  const { monthly, typeMix, vatInvoices, loading: loadingReports, year, setYear } = useReportsData(agencyId);
-  const { accounts, loading: loadingAccounts } = useChartOfAccounts();
+  const { monthly, typeMix, loading: loadingReports, error: reportsError, period: reportsPeriod, year, setYear } = useReportsData(agencyId);
+  const { accounts } = useChartOfAccounts(canUseAccounting);
 
   const [activeTab, setActiveTab]   = useState<TabId>('overview');
-  const [vatRange, setVatRange]     = useState<VatDateRange>({ from: '2026-01-01', to: '2026-06-30' });
+  const [vatRange, setVatRange]     = useState<VatDateRange>(() => ({ from: `${VAT_REPORT_YEAR}-01-01`, to: new Date().toISOString().slice(0, 10) }));
   const [showExport, setShowExport] = useState(false);
+
+  const scope = activeTab === 'trial' ? 'trial'
+    : activeTab === 'booking-profit' || activeTab === 'supplier-profit' ? 'manager' : 'standard';
+  const { run, printReport } = useReportOutput(scope, isAr,
+    JSON.stringify([activeTab, year, vatRange.from, vatRange.to]));
 
   function handleExportCSV() {
     setShowExport(false);
     const stamp = new Date().toISOString().slice(0, 10);
-    void (async () => {
-      try {
-        if (activeTab === 'overview') {
-          downloadCSV([
-            ['الشهر', 'الحجوزات', 'الإيرادات (ر.س)', 'الضريبة (ر.س)', 'الإجمالي (ر.س)'],
-            ...monthly.map(m => [m.nameAr, m.bookings, m.rev / 100, m.vat / 100, m.grandTotal / 100]),
-          ], `النظرة-العامة-${year}.csv`);
-        } else if (activeTab === 'trial') {
-          const d = await apiFetch<{ rows?: { code: string; nameAr: string; totalDebit: number; totalCredit: number }[] }>(`/api/accounting/trial-balance?asOf=${stamp}`);
-          if (!d.rows) return;
-          downloadCSV([
-            ['الكود', 'الحساب', 'مدين', 'دائن'],
-            ...d.rows.map(a => [a.code, a.nameAr, a.totalDebit / 100, a.totalCredit / 100]),
-          ], `ميزان-المراجعة-${stamp}.csv`);
-        } else if (activeTab === 'pl' || activeTab === 'ar') {
-          alert(isAr ? 'استخدم زر "تصدير CSV" داخل هذا التقرير' : 'Use the "Export CSV" button inside this report tab');
-        } else if (activeTab === 'vat') {
-          const from = new Date(vatRange.from + 'T00:00:00');
-          const to   = new Date(vatRange.to   + 'T23:59:59');
-          const filtered = vatInvoices.filter(inv => inv.createdAt >= from && inv.createdAt <= to);
-          downloadCSV([
-            ['رقم الفاتورة', 'التاريخ', 'مسجل ضريبياً', 'الوعاء الضريبي (ر.س)', 'ضريبة القيمة المضافة (ر.س)', 'الإجمالي (ر.س)'],
-            ...filtered.map(inv => [
-              inv.invoiceNumber,
-              inv.createdAt.toLocaleDateString('ar-SA'),
-              inv.isVatRegistered ? 'نعم' : 'لا',
-              inv.subtotalExclVat / 100,
-              inv.totalVat / 100,
-              inv.grandTotal / 100,
-            ]),
-          ], `الاقرار-الضريبي-${vatRange.from}-${vatRange.to}.csv`);
-        } else if (activeTab === 'bs') {
-          const label: Record<string, string> = { asset: 'أصول', liability: 'خصوم', equity: 'حقوق ملكية', revenue: 'إيرادات', expense: 'مصروفات' };
-          const rows = accounts.filter(a => a.balanceHalalas !== 0).sort((a, b) => a.code.localeCompare(b.code));
-          downloadCSV([
-            ['التصنيف', 'الكود', 'الحساب', 'الرصيد (ر.س)'],
-            ...rows.map(a => [label[a.type] ?? a.type, a.code, a.nameAr, a.balanceHalalas / 100]),
-          ], `الميزانية-العمومية-${stamp}.csv`);
-        } else if (activeTab === 'profit') {
-          downloadCSV([
-            ['الشهر', 'الحجوزات', 'الإيرادات (ر.س)', 'الضريبة (ر.س)'],
-            ...monthly.map(m => [m.nameAr, m.bookings, m.rev / 100, m.vat / 100]),
-            [],
-            ['الخدمة', 'عدد الحجوزات', 'النسبة %'],
-            ...typeMix.map(t => [t.nameAr, t.count, t.pct]),
-          ], `تحليل-الربحية-${year}.csv`);
-        } else if (activeTab === 'booking-profit') {
-          const d = await apiFetch<{ rows: { label?: string; groupKey?: string; bookingCount: number; totalRevenue: number; totalCost: number; totalProfit: number; marginPct: number }[] }>(`/api/reports/booking-profitability?groupBy=serviceType`);
-          downloadCSV([
-            ['البند', 'عدد الحجوزات', 'الإيراد (ر.س)', 'التكلفة (ر.س)', 'الربح (ر.س)', 'الهامش %'],
-            ...(d.rows ?? []).map(r => [r.label ?? r.groupKey ?? '', r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
-          ], `ربحية-الحجوزات-${stamp}.csv`);
-        } else if (activeTab === 'supplier-profit') {
-          const d = await apiFetch<{ rows: { supplierName: string; paymentCount: number; bookingCount: number; totalRevenue: number; totalCost: number; totalProfit: number; marginPct: number }[] }>(`/api/reports/supplier-profitability`);
-          downloadCSV([
-            ['المورد', 'عدد المدفوعات', 'عدد الحجوزات', 'الإيراد (ر.س)', 'التكلفة (ر.س)', 'الربح (ر.س)', 'الهامش %'],
-            ...(d.rows ?? []).map(r => [r.supplierName, r.paymentCount, r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
-          ], `ربحية-الموردين-${stamp}.csv`);
-        } else if (activeTab === 'ap') {
-          const d = await apiFetch<{ rows: { supplierName: string; current: number; days31_60: number; days61_90: number; days91plus: number; total: number }[] }>(`/api/reports/supplier-aging?asOf=${stamp}`);
-          downloadCSV([
-            ['المورد', 'جاري (ر.س)', '31-60 يوم', '61-90 يوم', '+91 يوم', 'الإجمالي (ر.س)'],
-            ...(d.rows ?? []).map(r => [r.supplierName, r.current / 100, r.days31_60 / 100, r.days61_90 / 100, r.days91plus / 100, r.total / 100]),
-          ], `اعمار-ذمم-الموردين-${stamp}.csv`);
-        } else if (activeTab === 'cashflow') {
-          const d = await apiFetch<{
-            operating: { netIncome: number; adjustments: { labelAr: string; amount: number }[]; total: number };
-            investing: { lines: { nameAr: string; amount: number }[]; total: number };
-            financing: { lines: { nameAr: string; amount: number }[]; total: number };
-            netCashChange: number;
-          }>(`/api/reports/cash-flow?from=${year}-01-01&to=${year}-12-31`);
-          const rows: (string | number)[][] = [['البند', 'المبلغ (ر.س)']];
-          rows.push(['— الأنشطة التشغيلية —', '']);
-          rows.push(['صافي الدخل', d.operating.netIncome / 100]);
-          for (const a of d.operating.adjustments) rows.push([a.labelAr, a.amount / 100]);
-          rows.push(['صافي النقد من التشغيل', d.operating.total / 100]);
-          rows.push(['— الأنشطة الاستثمارية —', '']);
-          for (const l of d.investing.lines) rows.push([l.nameAr, l.amount / 100]);
-          rows.push(['صافي النقد من الاستثمار', d.investing.total / 100]);
-          rows.push(['— الأنشطة التمويلية —', '']);
-          for (const l of d.financing.lines) rows.push([l.nameAr, l.amount / 100]);
-          rows.push(['صافي النقد من التمويل', d.financing.total / 100]);
-          rows.push(['صافي التغير في النقد', d.netCashChange / 100]);
-          downloadCSV(rows, `التدفق-النقدي-${year}.csv`);
-        }
-      } catch {
-        alert(isAr ? 'تعذّر تصدير التقرير' : 'Failed to export report');
+    if (['trial', 'pl', 'ar', 'bs', 'cashflow'].includes(activeTab)) {
+      alert(isAr
+        ? 'استخدم زر "تصدير CSV" داخل التقرير ليطابق مستوى العرض والفترة المختارين'
+        : 'Use the "Export CSV" button inside the report so the selected depth and period are preserved');
+      return;
+    }
+    void run(async signal => {
+      if (activeTab === 'overview') {
+        if (!reportsPeriod || reportsError) throw new Error('Report unavailable');
+        return () => saveCSV(dashboardCsvRows(monthly, reportsPeriod, isAr), `النظرة-العامة-${year}.csv`);
+      } else if (activeTab === 'vat') {
+        const d = await apiFetch<VatReturnData>(`/api/reports/vat-return?from=${vatRange.from}&to=${vatRange.to}`, { signal, cache: 'no-store' });
+        return () => saveCSV([
+          isAr ? ['البند', 'الوعاء الضريبي (ر.س)', 'الضريبة (ر.س)'] : ['Item', 'Tax base (SAR)', 'VAT (SAR)'],
+          [isAr ? 'إمدادات بالنسبة الأساسية' : 'Standard-rated supplies', d.summary.standardRatedSales / 100, d.summary.outputVat / 100],
+          [isAr ? 'إمدادات صفرية' : 'Zero-rated supplies', d.summary.zeroRatedSales / 100, 0],
+          [isAr ? 'إمدادات معفاة' : 'Exempt supplies', d.summary.exemptSales / 100, 0],
+          [isAr ? 'خارج النطاق' : 'Out of scope', d.summary.outOfScopeSales / 100, 0],
+          [(isAr ? 'تحتاج مراجعة التصنيف (' : 'Classification review (') + d.summary.unclassifiedCount + ')', d.summary.unclassifiedSales / 100, ''],
+          [isAr ? 'ضريبة المدخلات' : 'Input VAT', '', d.summary.inputVat / 100],
+          [(isAr ? 'سندات بلا قيد مرحّل مطابق (' : 'Unmatched vouchers (') + d.purchases.unmatchedCount + ')', '', ''],
+          [isAr ? 'فرق ضريبة المدخلات عن قيود الصرف' : 'Input VAT difference from vouchers', '', d.purchases.inputVatDifference / 100],
+          [isAr ? 'صافي الضريبة المستحقة' : 'Net VAT due', 0, d.summary.netVatPayable / 100],
+          [isAr ? 'فرق المطابقة مع الفواتير' : 'Invoice reconciliation difference', 0, d.reconciliation.difference / 100],
+        ], `${isAr ? 'الاقرار-الضريبي' : 'vat-return'}-${vatRange.from}-${vatRange.to}.csv`);
+      } else if (activeTab === 'profit') {
+        if (!reportsPeriod || reportsError) throw new Error('Report unavailable');
+        return () => saveCSV([
+          ...dashboardCsvRows(monthly, reportsPeriod, isAr),
+          [],
+          [isAr ? 'الخدمة' : 'Service', isAr ? 'عدد الحجوزات' : 'Bookings', isAr ? 'النسبة %' : 'Percent %'],
+          ...typeMix.map(t => [isAr ? t.nameAr : t.nameEn, t.count, t.pct]),
+        ], `تحليل-الربحية-${year}.csv`);
+      } else if (activeTab === 'booking-profit') {
+        const d = await apiFetch<{ from: string; to: string; priceBasis: BookingPriceBasis; rows: ProfitRow[] }>(`/api/reports/booking-profitability?groupBy=serviceType`, { signal, cache: 'no-store' });
+        return () => saveCSV([
+          ['من تاريخ', d.from, 'إلى تاريخ', d.to],
+          ['الضريبة المستبعدة من الربحية (ر.س)', d.priceBasis.operationalVatHalalas / 100],
+          ['البند', 'عدد الحجوزات', 'القيمة دون الضريبة (ر.س)', 'التكلفة (ر.س)', 'الربح (ر.س)', 'الهامش %'],
+          ...(d.rows ?? []).map(r => [r.label ?? r.groupKey ?? '', r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
+        ], `ربحية-الحجوزات-${stamp}.csv`);
+      } else if (activeTab === 'supplier-profit') {
+        const d = await apiFetch<{ rows: { supplierName: string; paymentCount: number; bookingCount: number; totalRevenue: number; totalCost: number; totalProfit: number; marginPct: number }[] }>(`/api/reports/supplier-profitability`, { signal, cache: 'no-store' });
+        return () => saveCSV([
+          ['المورد', 'عدد المدفوعات', 'عدد الحجوزات', 'الإيراد (ر.س)', 'التكلفة (ر.س)', 'الربح (ر.س)', 'الهامش %'],
+          ...(d.rows ?? []).map(r => [r.supplierName, r.paymentCount, r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
+        ], `ربحية-الموردين-${stamp}.csv`);
+      } else if (activeTab === 'ap') {
+        const d = await apiFetch<{ rows: { supplierName: string; current: number; days31_60: number; days61_90: number; days91plus: number; unallocated: number; total: number }[] }>(`/api/reports/supplier-aging?asOf=${stamp}`, { signal, cache: 'no-store' });
+        return () => saveCSV([
+          ['المورد', 'جاري (ر.س)', '31-60 يوم', '61-90 يوم', '+91 يوم', 'غير موزع', 'الإجمالي (ر.س)'],
+          ...(d.rows ?? []).map(r => [r.supplierName, r.current / 100, r.days31_60 / 100, r.days61_90 / 100, r.days91plus / 100, r.unallocated / 100, r.total / 100]),
+        ], `اعمار-ذمم-الموردين-${stamp}.csv`);
       }
-    })();
+      throw new Error('Report unavailable');
+    });
   }
 
   const tabs: { id: TabId; labelAr: string; labelEn: string; icon: ReactNode; badge?: string }[] = [
@@ -1652,10 +1869,9 @@ export default function ReportsPage() {
   ];
 
   return (
-    <UpgradeGate feature="reports">
     <div className="space-y-6">
       {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-4 print:hidden">
         <div className="flex-1">
           <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'التقارير المالية' : 'Financial Reports'}</h1>
           <p className="text-slate-500 text-sm mt-0.5">
@@ -1664,8 +1880,8 @@ export default function ReportsPage() {
               : 'Trial Balance, P&L, Balance Sheet, Profitability Analysis, and ZATCA VAT Return'}
           </p>
         </div>
-        <div className="flex items-center gap-2 relative">
-          <button onClick={() => window.print()}
+        {activeTab !== 'pl' && <div className="flex items-center gap-2 relative">
+          <button onClick={printReport}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
             <Printer size={14} />{isAr ? 'طباعة' : 'Print'}
           </button>
@@ -1689,11 +1905,12 @@ export default function ReportsPage() {
                     </p>
                   </div>
                   <button onClick={handleExportCSV}
+                    disabled={activeTab === 'vat' && (!vatRange.from || !vatRange.to || vatRange.from > vatRange.to)}
                     className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
                     <Download size={14} className="text-emerald-600" />
                     {isAr ? 'تصدير Excel / CSV' : 'Export Excel / CSV'}
                   </button>
-                  <button onClick={() => { window.print(); setShowExport(false); }}
+                  <button onClick={() => { printReport(); setShowExport(false); }}
                     className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
                     <FileText size={14} className="text-red-500" />
                     {isAr ? 'تصدير PDF (طباعة)' : 'Export PDF (Print)'}
@@ -1702,13 +1919,17 @@ export default function ReportsPage() {
               </>
             )}
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Tabs */}
       <div>
-        <div className="flex items-center gap-1 border-b border-surface-border mb-6 overflow-x-auto pb-px">
-          {tabs.map(tab => (
+        <div className="flex items-center gap-1 border-b border-surface-border mb-6 overflow-x-auto pb-px print:hidden">
+          {tabs.filter(tab => {
+            if (tab.id === 'trial') return canUseAccounting;
+            if (tab.id === 'booking-profit' || tab.id === 'supplier-profit') return canManage;
+            return true;
+          }).map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
@@ -1731,22 +1952,22 @@ export default function ReportsPage() {
 
         {activeTab === 'overview' && (
           <OverviewTab monthly={monthly} typeMix={typeMix} loading={loadingReports}
-            year={year} setYear={setYear} isAr={isAr} fmtLocale={fmtLocale} />
+            error={reportsError} period={reportsPeriod} year={year} setYear={setYear} isAr={isAr} fmtLocale={fmtLocale} />
         )}
         {activeTab === 'trial' && (
-          <TrialBalanceTab locale={locale} />
+          <TrialBalanceTab key={agencyId} locale={locale} />
         )}
         {activeTab === 'pl' && (
-          <IncomeStatementTab isAr={isAr} fmtLocale={fmtLocale} />
+          <IncomeStatementTab accounts={accounts} isAr={isAr} fmtLocale={fmtLocale} />
         )}
         {activeTab === 'ar' && (
           <ArAgingTab />
         )}
         {activeTab === 'bs' && (
-          <BalanceSheetTab accounts={accounts} loadingAccounts={loadingAccounts} isAr={isAr} fmtLocale={fmtLocale} />
+          <BalanceSheetTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} />
         )}
         {activeTab === 'profit' && (
-          <ProfitabilityTab monthly={monthly} typeMix={typeMix} loading={loadingReports} isAr={isAr} fmtLocale={fmtLocale} />
+          <ProfitabilityTab monthly={monthly} typeMix={typeMix} loading={loadingReports} error={reportsError} isAr={isAr} fmtLocale={fmtLocale} />
         )}
         {activeTab === 'booking-profit' && (
           <BookingProfitabilityTab isAr={isAr} fmtLocale={fmtLocale} />
@@ -1758,14 +1979,12 @@ export default function ReportsPage() {
           <SupplierAgingTab isAr={isAr} fmtLocale={fmtLocale} />
         )}
         {activeTab === 'cashflow' && (
-          <CashFlowTab isAr={isAr} fmtLocale={fmtLocale} />
+          <CashFlowTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} />
         )}
         {activeTab === 'vat' && (
-          <VATReturnTab vatInvoices={vatInvoices} loadingVat={loadingReports}
-            isAr={isAr} fmtLocale={fmtLocale} vatRange={vatRange} onVatRangeChange={setVatRange} />
+          <VATReturnTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} vatRange={vatRange} onVatRangeChange={setVatRange} />
         )}
       </div>
     </div>
-    </UpgradeGate>
   );
 }

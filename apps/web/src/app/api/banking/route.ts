@@ -17,6 +17,7 @@ export async function GET(request: Request) {
     // Map DB column names → frontend interface names
     const mappedAccounts = accounts.map(a => ({
       ...a,
+      currencyCode: a.currency,
       balanceHalalas:   a.currentBalanceHalalas,
       bankNameAr:       a.bankName ?? '',
       bankNameEn:       a.bankName ?? '',
@@ -26,6 +27,7 @@ export async function GET(request: Request) {
 
     const mappedTxs = transactions.map(t => ({
       ...t,
+      accountId: t.bankAccountId,
       date:        new Date(t.date).getTime(),
       descAr:      t.description ?? '',
       descEn:      t.description ?? '',

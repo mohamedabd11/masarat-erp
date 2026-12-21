@@ -1,162 +1,93 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { db } from '@/lib/db';
+import { checkCompliance, requestProductionCsid, ZatcaGatewayError } from '@masarat/zatca';
+import { assertRole, BusinessError, handleApiError, ROLES_ADMIN_ONLY, verifyAuth } from '@/lib/api-auth';
+import { decrypt, encrypt } from '@/lib/crypto';
+import { readForAgency } from '@/lib/db-context';
 import { agencies } from '@/lib/schema';
-import { verifyAuth, assertRole, ROLES_ADMIN_ONLY, ApiAuthError, BusinessError } from '@/lib/api-auth';
-import { encrypt, decrypt } from '@/lib/crypto';
 import { buildZatcaInvoiceRecord, ZATCA_GENESIS_PIH } from '@/lib/zatca-einvoice';
+import { developerSample, prepareZatcaSample } from '@/lib/zatca-developer-samples';
 import {
-  buildInvoiceXml,
-  signInvoiceXmlWithQr,
-  checkCompliance,
-  requestProductionCsid,
-  decodeCsid,
-} from '@masarat/zatca';
+  assertZatcaEnvironmentAccess, claimZatcaProfile, describeZatcaFailure, finishZatcaProfile, inspectZatcaCertificate,
+  parseZatcaEnvironment, readZatcaCertificate, zatcaFailureDiagnostic, zatcaMessages,
+} from '@/lib/zatca-profile';
 
-/**
- * POST /api/agencies/zatca/complete-onboarding
- *
- * Steps 2 + 3 of ZATCA onboarding:
- *   2. Submit a sample invoice against the compliance CSID
- *   3. Exchange compliance CSID for production CSID
- *
- * Requires the agency to be in 'compliance' status (step 1 done).
- */
-export async function POST(request: NextRequest) {
+export const maxDuration = 100;
+
+export async function POST(request: Request) {
   try {
-    const auth = await verifyAuth(request);
-    const { agencyId, role } = auth;
-    assertRole(role, ROLES_ADMIN_ONLY as unknown as string[]);
-
-    const [agency] = await db.select().from(agencies).where(eq(agencies.id, agencyId)).limit(1);
-    if (!agency) return NextResponse.json({ error: 'Agency not found' }, { status: 404 });
-
-    if (agency.zatcaOnboardingStatus !== 'compliance') {
-      return NextResponse.json(
-        { error: `Onboarding status must be 'compliance' to complete. Current: ${agency.zatcaOnboardingStatus}` },
-        { status: 400 },
-      );
-    }
-    if (!agency.zatcaComplianceRequestId || !agency.zatcaComplianceCsid
-      || !agency.zatcaComplianceSecret || !agency.zatcaPrivateKey || !agency.zatcaCertificatePem) {
-      return NextResponse.json({ error: 'Missing compliance credentials — repeat step 1' }, { status: 400 });
-    }
-
-    const env: 'production' | 'simulation' = agency.zatcaEnvironment === 'production' ? 'production' : 'simulation';
-
-    const [complianceCsid, complianceSecret, privateKeyPem] = await Promise.all([
-      decrypt(agency.zatcaComplianceCsid),
-      decrypt(agency.zatcaComplianceSecret),
-      decrypt(agency.zatcaPrivateKey),
-    ]);
-    const certificatePem = agency.zatcaCertificatePem;
-
+    const { agencyId, uid, role } = await verifyAuth(request);
+    assertRole(role, [...ROLES_ADMIN_ONLY]);
+    const body = await request.json().catch(() => ({}));
+    const [selected] = await readForAgency(agencyId, tx => tx.select({ environment: agencies.zatcaEnvironment })
+      .from(agencies).where(eq(agencies.id, agencyId)));
+    const environment = parseZatcaEnvironment(body?.environment ?? selected?.environment ?? 'simulation');
+    assertZatcaEnvironmentAccess(agencyId, environment);
+    const { agency, profile, operation } = await claimZatcaProfile(agencyId, environment, true);
+    const scope = { agencyId, uid, environment, operation, stage: 'final' as const };
+    const messages: ReturnType<typeof zatcaMessages> = [];
+    let step: 'compliance_documents' | 'gateway' | 'certificate' | 'save' = 'compliance_documents';
+    let sensitive: string[] = [];
     try {
-      // ── Step 2: Compliance check with a sample invoice ──────────────────
-
-      const sampleRecord = buildZatcaInvoiceRecord({
-        uuid:           crypto.randomUUID(),
-        invoiceNumber:  'COMP-CHECK-001',
-        issueDateTime:  new Date(),
-        sellerNameAr:   agency.nameAr,
-        sellerNameEn:   agency.nameEn,
-        vatNumber:      agency.vatNumber!,
-        crNumber:       agency.crNumber,
-        buyerName:      'عميل تجريبي',
-        buyerVatNumber: null,
-        vatRatePercent: agency.vatRate ?? 15,
-        subtotalHalalas: 100000,
-        vatHalalas:      15000,
-        totalHalalas:    115000,
-      });
-
-      const sampleXml = buildInvoiceXml(sampleRecord.invoice, ZATCA_GENESIS_PIH, 0);
-      const signed = signInvoiceXmlWithQr({
-        invoiceXml:     sampleXml,
-        privateKeyPem,
-        certificatePem,
-        sellerName:     agency.nameAr,
-        vatNumber:      agency.vatNumber!,
-        issueDateTime:  new Date(),
-        totalWithVat:   115000,
-        totalVat:       15000,
-      });
-
-      const compliancePayload = {
-        invoiceHash: signed.invoiceHash,
-        uuid:        sampleRecord.uuid,
-        invoice:     Buffer.from(signed.signedXml, 'utf8').toString('base64'),
-      };
-
-      const complianceResult = await checkCompliance(compliancePayload, complianceCsid, complianceSecret, env);
-
-      if (complianceResult.validationResults?.status === 'ERROR') {
-        const errors = complianceResult.validationResults.errorMessages?.map((m: { message: string }) => m.message).join('; ') ?? 'Unknown';
-        await db.update(agencies).set({
-          zatcaErrorMessage: `Compliance check failed: ${errors}`,
-        }).where(eq(agencies.id, agencyId));
-        return NextResponse.json({ error: `Compliance check failed: ${errors}` }, { status: 422 });
-      }
-
-      // ── Step 3: Exchange for production CSID ────────────────────────────
-
-      const productionResult = await requestProductionCsid(
-        agency.zatcaComplianceRequestId,
-        complianceCsid,
-        complianceSecret,
-        env,
-      );
-
-      const productionCertPem = decodeCsid(productionResult.binarySecurityToken);
-
-      // Parse certificate expiry from PEM
-      let certExpiry: Date | null = null;
-      try {
-        const b64Body = productionCertPem.replace(/-----[^-]+-----/g, '').replace(/\s/g, '');
-        const der = Buffer.from(b64Body, 'base64');
-        const notAfterMatch = der.toString('hex').match(/170d(\w{12})/);
-        if (notAfterMatch) {
-          const raw = notAfterMatch[1]!;
-          const yr = parseInt(raw.slice(0, 2), 10);
-          const fullYear = yr >= 50 ? 1900 + yr : 2000 + yr;
-          certExpiry = new Date(Date.UTC(
-            fullYear,
-            parseInt(raw.slice(2, 4), 10) - 1,
-            parseInt(raw.slice(4, 6), 10),
-            parseInt(raw.slice(6, 8), 10),
-            parseInt(raw.slice(8, 10), 10),
-            parseInt(raw.slice(10, 12), 10),
-          ));
+      const stored = profile.credentials!;
+      const [token, secret, key] = await Promise.all([
+        decrypt(stored.complianceToken), decrypt(stored.complianceSecret), decrypt(stored.privateKey),
+      ]);
+      sensitive = [token, secret, key, stored.certificate];
+      const developerSigningCertificate = environment === 'developer' ? readZatcaCertificate(stored.certificate, key) : undefined;
+      const vatNumber = profile.vatNumber!;
+      const date = new Date();
+      const prefix = operation.slice(0, 8);
+      const samples = environment === 'developer' ? [false, true].flatMap(business => {
+        const original = { id: crypto.randomUUID(), number: 'DEV-CHECK-' + prefix + (business ? '-STD' : '-SIM') };
+        return [
+          developerSample({ ...original, date, vatNumber, business }),
+          developerSample({ id: crypto.randomUUID(), number: original.number + '-CN', date, vatNumber, business, original, type: '381' }),
+          developerSample({ id: crypto.randomUUID(), number: original.number + '-DN', date, vatNumber, business, original, type: '383' }),
+        ];
+      }) : [buildZatcaInvoiceRecord({
+        uuid: crypto.randomUUID(), invoiceNumber: 'COMP-' + prefix, issueDateTime: date,
+        sellerNameAr: agency.nameAr, sellerNameEn: agency.nameEn, vatNumber, crNumber: agency.crNumber,
+        buyerName: 'عميل اختبار الامتثال', buyerVatNumber: null, vatRatePercent: 15,
+        subtotalHalalas: 10000, vatHalalas: 1500, totalHalalas: 11500,
+      })];
+      let pih = ZATCA_GENESIS_PIH;
+      for (const [index, sample] of samples.entries()) {
+        const payload = prepareZatcaSample(sample, pih, index + 1, key, stored.certificate);
+        const result = await checkCompliance(payload, token, secret, environment);
+        messages.push(...zatcaMessages(result, sensitive));
+        if (!['PASS', 'WARNING'].includes(result.validationResults?.status)) {
+          throw new BusinessError('لم يجتز مستند اختبار الامتثال التحقق لدى ZATCA', 422);
         }
-      } catch { /* best-effort */ }
-
-      await db.update(agencies).set({
-        zatcaOnboardingStatus: 'production',
-        zatcaProductionCsid:   await encrypt(productionResult.binarySecurityToken),
-        zatcaProductionSecret: await encrypt(productionResult.secret),
-        zatcaCertificatePem:   productionCertPem,
-        zatcaCertificateExpiry: certExpiry,
-        zatcaOnboardedAt:      new Date(),
-        zatcaErrorMessage:     null,
-      }).where(eq(agencies.id, agencyId));
-
-      return NextResponse.json({
-        success: true,
-        status: 'production',
-        message: 'ZATCA production onboarding complete. Live invoice submission is now active.',
-        certificateExpiry: certExpiry?.toISOString() ?? null,
-      });
+        pih = payload.invoiceHash;
+      }
+      step = 'gateway';
+      const final = await requestProductionCsid(stored.requestId, token, secret, environment);
+      if (!final.binarySecurityToken || !final.secret) throw new BusinessError('لم تُصدر بوابة ZATCA الشهادة النهائية', 422);
+      sensitive.push(final.binarySecurityToken, final.secret);
+      step = 'certificate';
+      // The developer portal issues test API credentials. Its sample CSID can
+      // carry another public key, so sign test documents with the verified CSID
+      // issued for this developer device during compliance.
+      if (developerSigningCertificate && !inspectZatcaCertificate(final.binarySecurityToken, key).matchesKey) {
+        messages.push({ level: 'info', code: 'DEVELOPER_SAMPLE_CSID',
+          message: 'أعادت البوابة بيانات اتصال تجريبية. تُوقّع مستندات المطورين بشهادة الامتثال المطابقة لمفتاح الجهاز.' });
+      }
+      const { pem, expiry } = developerSigningCertificate ?? readZatcaCertificate(final.binarySecurityToken, key);
+      step = 'save';
+      await finishZatcaProfile({ ...scope, activate: environment !== 'developer', messages, fields: {
+        status: 'production', onboardedAt: new Date(), certificateExpiry: expiry,
+        credentials: { ...stored, certificate: pem, finalToken: await encrypt(final.binarySecurityToken), finalSecret: await encrypt(final.secret) },
+      } });
+      return NextResponse.json({ success: true, status: 'production', messages });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      await db.update(agencies).set({
-        zatcaErrorMessage: message,
-      }).where(eq(agencies.id, agencyId));
-      return NextResponse.json({ error: message }, { status: 500 });
+      console.warn(JSON.stringify({ event: 'zatca_final_failed', environment, step, ...zatcaFailureDiagnostic(err) }));
+      if (err instanceof ZatcaGatewayError) messages.push(...zatcaMessages(err.response, sensitive));
+      const error = describeZatcaFailure(err);
+      await finishZatcaProfile({ ...scope, fields: { status: 'compliance', errorMessage: error }, messages });
+      return NextResponse.json({ error, messages }, { status: err instanceof BusinessError ? err.status : 502 });
     }
   } catch (err) {
-    if (err instanceof ApiAuthError || err instanceof BusinessError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
-    }
-    return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
+    return handleApiError(err, 'zatca_complete_failed');
   }
 }

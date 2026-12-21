@@ -1,14 +1,14 @@
+import { chequeVoucherId, reverseChequeVoucher } from '@/lib/cheque-allocation';
+import { moveFunds, reverseFunds, treasuryAccount } from '@/lib/treasury';
+import { GL } from '@/lib/gl-accounts';
+import { isStrictIsoDate } from '@/lib/report-dates';
 import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { cheques, journalEntries, journalLines } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ADMIN_ONLY, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
 import { getNextJournalNumber } from '@/lib/invoice-counter';
 import { assertPeriodOpen } from '@/lib/period-lock';
-
-const AC_RECEIVABLE  = { code: '1120', ar: 'ذمم مدينة - عملاء', en: 'Accounts Receivable' };
-const AC_CHEQUES_RCV = { code: '1125', ar: 'أوراق قبض - شيكات', en: 'Cheques Receivable'  };
-const AC_BANK        = { code: '1110', ar: 'البنك',              en: 'Bank'                };
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
@@ -21,82 +21,77 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       const [existing] = await tx
         .select()
         .from(cheques)
-        .where(and(eq(cheques.id, params.id), eq(cheques.agencyId, agencyId)));
+        .where(and(eq(cheques.id, params.id), eq(cheques.agencyId, agencyId))).for('update');
 
       if (!existing) throw new BusinessError('الشيك غير موجود', 404);
 
-      const newStatus  = body['status'] as string | undefined;
-      const prevStatus = existing.status;
-
-      // Validate the status transition BEFORE any write. Only forward transitions
-      // are allowed (e.g. cleared→bounced is rejected — it would need extra GL reversal).
-      const ALLOWED_CHEQUE_TRANSITIONS: Record<string, string[]> = {
-        pending:   ['cleared', 'bounced', 'cancelled'],
-        cleared:   [],
-        bounced:   [],
-        cancelled: [],
-      };
-      if (newStatus && prevStatus) {
-        const allowed = ALLOWED_CHEQUE_TRANSITIONS[prevStatus] ?? [];
-        if (!allowed.includes(newStatus)) {
-          throw new BusinessError(`انتقال حالة غير مسموح: ${prevStatus} → ${newStatus}`, 422);
-        }
+      const linked = existing.relatedId === chequeVoucherId(existing.id);
+      if (linked && ['payerName','payeeName','supplierId','customerId','invoiceId','relatedId','allocations','amountHalalas','type']
+        .some(key => key in body)) throw new BusinessError('لا يمكن تغيير تخصيص الشيك بعد ترحيله', 422);
+      const status = body.status;
+      const returned = existing.status === 'cleared' && status === 'bounced';
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+      if (returned) {
+        assertRole(role, [...ROLES_ADMIN_ONLY]);
+        if (!linked || !existing.bankAccountId) throw new BusinessError('راجع ربط الشيك القديم بحسابه وسنده أولاً', 409);
+        if (!reason || reason.length > 250) throw new BusinessError('أدخل سبب الارتجاع في 250 حرفًا أو أقل', 422);
       }
-
-      // Allowlist updatable fields — NEVER spread the raw body. Financial/identity
-      // columns (amountHalalas, agencyId, id, type, chequeNumber) are immutable here;
-      // allowing them would let a status update silently rewrite the cheque amount
-      // (which drives the clearance/bounce journal) or move it to another tenant.
-      const patch: Record<string, unknown> = { updatedAt: now };
-      for (const k of ['status', 'dueDate', 'payerName', 'payeeName', 'notes', 'bankAccountId'] as const) {
-        if (body[k] !== undefined) patch[k] = body[k];
+      if (status !== undefined && !returned && (existing.status !== 'pending' ||
+          !['cleared','bounced','cancelled'].some(s => s === status))) {
+        throw new BusinessError('انتقال حالة الشيك غير مسموح', 422);
       }
-      await tx
-        .update(cheques)
-        .set(patch as Partial<typeof cheques.$inferInsert>)
-        .where(and(eq(cheques.id, params.id), eq(cheques.agencyId, agencyId)));
-
-      if (newStatus && newStatus !== prevStatus && existing.type === 'incoming') {
-        const year  = now.getFullYear();
-        const today = now.toISOString().split('T')[0]!;
-        const jeId  = crypto.randomUUID();
-        const jeNum = await getNextJournalNumber(agencyId, year, tx);
-        const amt   = existing.amountHalalas;
-
-        // Cheque cleared → deposit to bank
-        if (newStatus === 'cleared') {
-          await assertPeriodOpen(agencyId, today, tx);
+      if (body.bankAccountId !== undefined && body.bankAccountId !== existing.bankAccountId &&
+          !(status === 'cleared' && existing.type === 'incoming' && !existing.bankAccountId)) {
+        throw new BusinessError('لا يمكن تغيير حساب الشيك', 422);
+      }
+      if (body.dueDate != null && (typeof body.dueDate !== 'string' || !isStrictIsoDate(body.dueDate) ||
+          (existing.issueDate && body.dueDate < existing.issueDate))) throw new BusinessError('تاريخ استحقاق غير صالح');
+      const patch: Partial<typeof cheques.$inferInsert> = {updatedAt:now};
+      for (const field of ['dueDate','payerName','payeeName','notes'] as const) {
+        const value = body[field];
+        if (value === null || typeof value === 'string') patch[field] = value;
+      }
+      if (typeof status === 'string') {
+        if (!['incoming','outgoing'].includes(existing.type)) throw new BusinessError('نوع الشيك غير صالح', 422);
+        patch.status = status;
+        const date = now.toISOString().slice(0,10);
+        const incoming = existing.type === 'incoming', cleared = status === 'cleared';
+        if (linked && !cleared) assertRole(role, [...ROLES_ADMIN_ONLY]);
+        const amount = existing.amountHalalas;
+        if (!Number.isSafeInteger(amount) || amount <= 0) throw new BusinessError('مبلغ الشيك غير صالح', 422);
+        await assertPeriodOpen(agencyId, date, tx);
+        // Issuing an outgoing cheque already credited the bank. Clearance only
+        // confirms the status. Return or cancellation restores both balances.
+        if (incoming || !cleared) {
+          const id = crypto.randomUUID();
+          const description = (cleared ? 'تحصيل شيك ' : status === 'bounced' ? 'ارتجاع شيك ' : 'إلغاء شيك ') + existing.chequeNumber + (returned ? ' — ' + reason : '');
+          if (cleared) {
+            const account = await treasuryAccount(tx, agencyId, 'bank_transfer', existing.bankAccountId ?? body.bankAccountId);
+            patch.bankAccountId = account?.id ?? null;
+            await moveFunds(tx, account, amount, date, 'cheque', existing.id, description);
+          } else if (!incoming) {
+            if (linked && !existing.bankAccountId) throw new BusinessError('حساب الشيك مفقود', 409);
+            await reverseFunds(tx, agencyId, 'cheque', existing.id, id, date, -amount,
+              linked ? existing.bankAccountId! : undefined);
+          }
+          const split = linked && incoming && !cleared ? await reverseChequeVoucher(tx, existing, id, date, uid) : null;
+          const entryNumber = await getNextJournalNumber(agencyId, Number(date.slice(0,4)), tx);
+          if (linked && !incoming && !cleared) await reverseChequeVoucher(tx, existing, id, date, uid);
           await tx.insert(journalEntries).values({
-            id: jeId, agencyId, entryNumber: jeNum, date: today,
-            descriptionAr:      `تحصيل شيك ${existing.chequeNumber}`,
-            descriptionEn:      `Cheque cleared ${existing.chequeNumber}`,
-            source: 'cheque', sourceId: existing.id,
-            isPosted: true, totalDebitHalalas: amt, totalCreditHalalas: amt,
-            createdBy: uid,
+            id, agencyId, entryNumber, date, descriptionAr: description, source: 'cheque', sourceId:existing.id,
+            isPosted:true, totalDebitHalalas:amount, totalCreditHalalas:amount, createdBy:uid,
           });
-          await tx.insert(journalLines).values([
-            { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: AC_BANK.code,        accountNameAr: AC_BANK.ar,        accountNameEn: AC_BANK.en,        debitHalalas: amt, creditHalalas: 0,   sortOrder: 1 },
-            { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: AC_CHEQUES_RCV.code, accountNameAr: AC_CHEQUES_RCV.ar, accountNameEn: AC_CHEQUES_RCV.en, debitHalalas: 0,   creditHalalas: amt, sortOrder: 2 },
-          ]);
-        }
-
-        // Cheque bounced → reverse the receivable transfer
-        if (newStatus === 'bounced') {
-          await assertPeriodOpen(agencyId, today, tx);
-          await tx.insert(journalEntries).values({
-            id: jeId, agencyId, entryNumber: jeNum, date: today,
-            descriptionAr:      `شيك مرتجع ${existing.chequeNumber}`,
-            descriptionEn:      `Cheque bounced ${existing.chequeNumber}`,
-            source: 'cheque', sourceId: existing.id,
-            isPosted: true, totalDebitHalalas: amt, totalCreditHalalas: amt,
-            createdBy: uid,
-          });
-          await tx.insert(journalLines).values([
-            { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: AC_RECEIVABLE.code,  accountNameAr: AC_RECEIVABLE.ar,  accountNameEn: AC_RECEIVABLE.en,  debitHalalas: amt, creditHalalas: 0,   sortOrder: 1 },
-            { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: AC_CHEQUES_RCV.code, accountNameAr: AC_CHEQUES_RCV.ar, accountNameEn: AC_CHEQUES_RCV.en, debitHalalas: 0,   creditHalalas: amt, sortOrder: 2 },
-          ]);
+          const debit = incoming && !cleared ? GL.receivable : GL.bank;
+          // After collection the asset is in the bank. Reversing 1125 again would make it negative.
+          const credit = incoming ? (returned ? GL.bank : GL.chequesReceivable) : GL.payableSupplier;
+          const debits = split ?? [{ ...debit, amount }];
+          await tx.insert(journalLines).values([...debits, { ...credit, amount }].map((ac,i)=>({
+            id:crypto.randomUUID(), entryId:id, agencyId, accountCode:ac.code, accountNameAr:ac.ar, accountNameEn:ac.en,
+            debitHalalas:i<debits.length?ac.amount:0, creditHalalas:i===debits.length?amount:0, sortOrder:i+1,
+          })));
         }
       }
+      await tx.update(cheques).set(patch).where(and(eq(cheques.id,params.id),eq(cheques.agencyId,agencyId)));
     });
 
     return NextResponse.json({ success: true });

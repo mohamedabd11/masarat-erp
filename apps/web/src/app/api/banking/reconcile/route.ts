@@ -18,13 +18,13 @@
  *   → marks transactions reconciled, updates account.reconciledBalance
  */
 import { NextResponse } from 'next/server';
-import { eq, and, inArray, gte, lte } from 'drizzle-orm';
+import { eq, and, inArray, gte, lte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { bankAccounts, bankTransactions, journalEntries, journalLines } from '@/lib/schema';
+import { auditLog, bankAccounts, bankTransactions, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
-import { logAudit } from '@/lib/audit';
 import { getNextJournalNumber } from '@/lib/invoice-counter';
 import { assertPeriodOpen } from '@/lib/period-lock';
+import { isStrictIsoDate } from '@/lib/report-dates';
 import { GL } from '@/lib/gl-accounts';
 
 // ─── GET: list transactions eligible for reconciliation ──────────────────────
@@ -43,6 +43,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'accountId مطلوب' }, { status: 400 });
     }
 
+    if ((from && !isStrictIsoDate(from)) || (to && !isStrictIsoDate(to)) || (from && to && from > to)) {
+      return NextResponse.json({ error: 'فترة غير صالحة' }, { status: 400 });
+    }
     // Verify account belongs to agency
     const [account] = await db.select().from(bankAccounts)
       .where(and(eq(bankAccounts.id, accountId), eq(bankAccounts.agencyId, agencyId)));
@@ -108,47 +111,75 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'transactionIds يجب أن تحتوي على معرّف واحد على الأقل' }, { status: 400 });
     }
 
+    if (!Number.isSafeInteger(statementBalanceHalalas) || new Set(transactionIds).size !== transactionIds.length ||
+        transactionIds.some(id => typeof id !== 'string' || !id)) throw new BusinessError('بيانات المطابقة غير صالحة', 400);
     const result = await db.transaction(async (tx) => {
-      // Verify account ownership
-      const [account] = await tx.select().from(bankAccounts)
-        .where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.agencyId, agencyId)));
-      if (!account) throw new BusinessError('الحساب البنكي غير موجود', 404);
-
-      // A reconciliation discrepancy posts a journal entry dated on the statement
-      // date, so the statement period must be open.
       await assertPeriodOpen(agencyId, statementDate, tx);
-
+      const owned = and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.agencyId, agencyId));
+      const [account] = await tx.select().from(bankAccounts).where(owned).for('update');
+      if (!account) throw new BusinessError('الحساب البنكي غير موجود', 404);
+      if (!account.isActive) throw new BusinessError('الحساب غير نشط', 422);
+      if (account.currency !== 'SAR') throw new BusinessError('تحتاج مطابقة العملة الأجنبية إلى كشف بعملة الحساب', 422);
+      if (account.reconciledAt) {
+        const [last] = await tx.select({
+          date: sql<string | null>`max(${auditLog.after}->>'statementDate')`,
+        }).from(auditLog).where(and(eq(auditLog.agencyId, agencyId),
+          eq(auditLog.resource, 'bank_account'), eq(auditLog.resourceId, bankAccountId),
+          sql`${auditLog.after}->>'action' = 'reconcile'`));
+        if (!last?.date || !isStrictIsoDate(last.date) || last.date > statementDate || account.reconciledBalanceHalalas == null) {
+          throw new BusinessError('راجع تاريخ ورصيد آخر كشف قبل المطابقة', 409);
+        }
+      }
+      const ledger = ['cash', 'petty_cash'].includes(account.type) ? GL.cash : GL.bank;
       const now = new Date();
 
       // Verify all transaction IDs belong to this account and agency
-      const rows = await tx.select({ id: bankTransactions.id })
+      const rows = await tx.select()
         .from(bankTransactions)
         .where(and(
           inArray(bankTransactions.id, transactionIds),
           eq(bankTransactions.bankAccountId, bankAccountId),
           eq(bankTransactions.agencyId, agencyId),
-        ));
+        )).for('update');
 
       const validIds = rows.map(r => r.id);
       if (validIds.length !== transactionIds.length) {
         throw new BusinessError(`${transactionIds.length - validIds.length} معرّفات حركة غير صالحة`, 400);
       }
 
+      if (rows.some(row => row.isReconciled)) throw new BusinessError('تمت مطابقة الحركة مسبقًا', 409);
+      if (rows.some(row => row.date > statementDate)) throw new BusinessError('تاريخ الحركة بعد نهاية الكشف', 422);
+      // Only the prior statement (or opening) and newly cleared movements
+      // affect this statement. Preserve outstanding and future activity.
+      let expected = account.reconciledBalanceHalalas ?? account.openingBalanceHalalas;
+      for (const row of rows) {
+        const incoming = ['deposit', 'transfer_in', 'payment_received'].includes(row.type);
+        if (!incoming && !['withdrawal', 'transfer_out', 'payment_sent'].includes(row.type)) {
+          throw new BusinessError('اتجاه الحركة غير محدد', 422);
+        }
+        if (!Number.isSafeInteger(row.amountHalalas) || row.amountHalalas <= 0) throw new BusinessError('مبلغ حركة غير صالح', 422);
+        expected += incoming ? row.amountHalalas : -row.amountHalalas;
+        if (!Number.isSafeInteger(expected)) throw new BusinessError('الرصيد خارج النطاق', 422);
+      }
+      const discrepancy = expected - statementBalanceHalalas;
+      const adjusted = account.currentBalanceHalalas - discrepancy;
+      if (![adjusted, discrepancy].every(Number.isSafeInteger)) throw new BusinessError('الرصيد خارج النطاق', 422);
+      if (discrepancy > 0 && adjusted < 0) throw new BusinessError('تؤدي التسوية إلى عجز في الحساب', 422);
       // Mark transactions as reconciled
       await tx.update(bankTransactions)
         .set({ isReconciled: true, reconciledAt: now, reconciledBy: uid })
-        .where(inArray(bankTransactions.id, validIds));
+        .where(and(inArray(bankTransactions.id, validIds), eq(bankTransactions.agencyId, agencyId),
+          eq(bankTransactions.bankAccountId, bankAccountId)));
 
       // Update account's reconciled snapshot
       await tx.update(bankAccounts)
         .set({
+          currentBalanceHalalas:    adjusted,
           reconciledAt:             now,
           reconciledBalanceHalalas: statementBalanceHalalas,
           updatedAt:                now,
         })
-        .where(eq(bankAccounts.id, bankAccountId));
-
-      const discrepancy = account.currentBalanceHalalas - statementBalanceHalalas;
+        .where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.agencyId, agencyId)));
 
       // If there is a discrepancy, create a journal entry to adjust the book balance
       let discrepancyEntryId: string | undefined;
@@ -156,7 +187,7 @@ export async function POST(request: Request) {
         const absDiscrepancy = Math.abs(discrepancy);
         const isShortage     = discrepancy > 0; // book > statement → shortage/expense
         discrepancyEntryId   = crypto.randomUUID();
-        const entryNumber    = await getNextJournalNumber(agencyId, new Date(statementDate).getFullYear(), tx);
+        const entryNumber    = await getNextJournalNumber(agencyId, Number(statementDate.slice(0, 4)), tx);
 
         await tx.insert(journalEntries).values({
           id:              discrepancyEntryId,
@@ -174,16 +205,16 @@ export async function POST(request: Request) {
           createdBy:       uid,
         });
 
-        // Shortage (book > statement): DR Bank Discrepancy Expense (5510) / CR Bank (1100)
-        // Surplus  (statement > book): DR Bank (1100) / CR Bank Discrepancy Income (4510)
+        // Shortage (book > statement): DR Bank Discrepancy Expense (5510) / CR Bank/Cash
+        // Surplus  (statement > book): DR Bank/Cash / CR Bank Discrepancy Income (4510)
         await tx.insert(journalLines).values([
           {
             id:             crypto.randomUUID(),
             entryId:        discrepancyEntryId,
             agencyId,
-            accountCode:    isShortage ? GL.reconcileExpense.code : GL.cash.code,
-            accountNameAr:  isShortage ? GL.reconcileExpense.ar   : GL.cash.ar,
-            accountNameEn:  isShortage ? GL.reconcileExpense.en   : GL.cash.en,
+            accountCode:    isShortage ? GL.reconcileExpense.code : ledger.code,
+            accountNameAr:  isShortage ? GL.reconcileExpense.ar   : ledger.ar,
+            accountNameEn:  isShortage ? GL.reconcileExpense.en   : ledger.en,
             debitHalalas:   absDiscrepancy,
             creditHalalas:  0,
             description:    `RECON ${statementDate} ${account.nameAr}`,
@@ -193,9 +224,9 @@ export async function POST(request: Request) {
             id:             crypto.randomUUID(),
             entryId:        discrepancyEntryId,
             agencyId,
-            accountCode:    isShortage ? GL.cash.code : GL.reconcileIncome.code,
-            accountNameAr:  isShortage ? GL.cash.ar   : GL.reconcileIncome.ar,
-            accountNameEn:  isShortage ? GL.cash.en   : GL.reconcileIncome.en,
+            accountCode:    isShortage ? ledger.code : GL.reconcileIncome.code,
+            accountNameAr:  isShortage ? ledger.ar   : GL.reconcileIncome.ar,
+            accountNameEn:  isShortage ? ledger.en   : GL.reconcileIncome.en,
             debitHalalas:   0,
             creditHalalas:  absDiscrepancy,
             description:    `RECON ${statementDate} ${account.nameAr}`,
@@ -203,24 +234,23 @@ export async function POST(request: Request) {
           },
         ]);
 
-        // Adjust the book balance to match the statement
-        await tx.update(bankAccounts)
-          .set({ currentBalanceHalalas: statementBalanceHalalas })
-          .where(eq(bankAccounts.id, bankAccountId));
+        await tx.insert(bankTransactions).values({
+          id: crypto.randomUUID(), agencyId, bankAccountId, type: isShortage ? 'withdrawal' : 'deposit',
+          amountHalalas: absDiscrepancy, balanceAfterHalalas: adjusted, date: statementDate,
+          description: 'فرق مطابقة بنكية', sourceType: 'reconciliation', sourceId: discrepancyEntryId,
+          isReconciled: true, reconciledAt: now, reconciledBy: uid,
+        });
       }
 
+      // This snapshot supplies the statement date for the next match. Persist
+      // it atomically with the journal instead of relying on best-effort logging.
+      await tx.insert(auditLog).values({
+        id: crypto.randomUUID(), agencyId, userId: uid, action: 'update',
+        resource: 'bank_account', resourceId: bankAccountId,
+        after: { action: 'reconcile', statementDate, statementBalance: statementBalanceHalalas,
+          reconciledCount: validIds.length, discrepancy, discrepancyEntryId },
+      });
       return { reconciledCount: validIds.length, discrepancyHalalas: discrepancy, discrepancyEntryId };
-    });
-
-    await logAudit({
-      agencyId, userId: uid, action: 'update', resource: 'bank_account', resourceId: bankAccountId,
-      after: {
-        action:            'reconcile',
-        statementDate,
-        statementBalance:  statementBalanceHalalas,
-        reconciledCount:   result.reconciledCount,
-        discrepancy:       result.discrepancyHalalas,
-      },
     });
 
     return NextResponse.json({ success: true, ...result });

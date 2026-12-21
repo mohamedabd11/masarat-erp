@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
-import { eq, and, ne, sql } from 'drizzle-orm';
-import { db } from '@/lib/db';
-import { invoices, supplierPayments, agencies, bookings, journalLines, journalEntries } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
-import { requireFeature } from '@/lib/feature-access';
+import { eq, sql } from 'drizzle-orm';
+import { readForAgency } from '@/lib/db-context';
+import { exactAmount } from '@/lib/statement-ledger';
+import { vatSales } from '@/lib/vat-sales';
+import { supplierPayments, agencies, journalLines, journalEntries } from '@/lib/schema';
+import { ApiAuthError, BusinessError } from '@/lib/api-auth';
+import { requireReportAccess } from '@/lib/report-access';
+import { validateReportRange } from '@/lib/report-dates';
+import { calculateVatControlMovements } from '@/lib/vat-control';
 
 /**
  * VAT Return Report (إقرار ضريبة القيمة المضافة)
@@ -17,9 +21,7 @@ import { requireFeature } from '@/lib/feature-access';
  */
 export async function GET(request: Request) {
   try {
-    const { agencyId, role } = await verifyAuth(request);
-    assertRole(role, [...ROLES_ACCOUNTANT_UP]);
-    await requireFeature(agencyId, 'financial_reports', db);
+    const { agencyId } = await requireReportAccess(request);
 
     const url  = new URL(request.url);
     const from = url.searchParams.get('from');
@@ -28,220 +30,142 @@ export async function GET(request: Request) {
     if (!from || !to) {
       return NextResponse.json({ error: 'from و to مطلوبان (YYYY-MM-DD)' }, { status: 400 });
     }
-    const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-    if (!ISO_DATE.test(from) || !ISO_DATE.test(to)) {
-      return NextResponse.json({ error: 'صيغة التاريخ يجب أن تكون YYYY-MM-DD' }, { status: 400 });
+    const range = validateReportRange(from, to);
+    if (!range.valid) {
+      return NextResponse.json({ error: range.error }, { status: 400 });
     }
 
-    // Verify agency is VAT-registered
-    const [agency] = await db.select().from(agencies).where(eq(agencies.id, agencyId));
-    if (!agency?.isVatRegistered) {
-      return NextResponse.json({
-        error: 'الوكالة غير مسجلة في ضريبة القيمة المضافة',
-        vatRegistered: false,
-      }, { status: 422 });
-    }
-
-    // ── Output VAT (sales) ────────────────────────────────────────────────────
-    // Tax invoices (type=388) and debit notes (type=383) add VAT liability
-    // Credit notes (type=381) reduce it
-    const salesRows = await db
-      .select({
-        type:           invoices.type,
-        count:          sql<number>`cast(count(*) as int)`,
-        netAmount:      sql<number>`cast(coalesce(sum(${invoices.subtotalHalalas}), 0) as int)`,
-        vatAmount:      sql<number>`cast(coalesce(sum(${invoices.vatHalalas}),      0) as int)`,
-        grossAmount:    sql<number>`cast(coalesce(sum(${invoices.totalHalalas}),    0) as int)`,
-      })
-      .from(invoices)
-      .where(and(
-        eq(invoices.agencyId, agencyId),
-        sql`${invoices.issueDate} >= ${from}`,
-        sql`${invoices.issueDate} <= ${to}`,
-        sql`${invoices.status} NOT IN ('cancelled')`,
-      ))
-      .groupBy(invoices.type);
-
-    let outputVatBase      = 0;  // صافي المبيعات الخاضع للضريبة
-    let outputVat          = 0;  // ضريبة المبيعات
-    let salesCount         = 0;
-    let creditNoteBase     = 0;  // مردودات المبيعات
-    let creditNoteVat      = 0;
-    let creditNoteCount    = 0;
-
-    for (const r of salesRows) {
-      const net = Number(r.netAmount);
-      const vat = Number(r.vatAmount);
-      const cnt = Number(r.count);
-
-      if (r.type === '388' || r.type === '383') {
-        outputVatBase += net;
-        outputVat     += vat;
-        salesCount    += cnt;
-      } else if (r.type === '381') {
-        creditNoteBase += net;
-        creditNoteVat  += vat;
-        creditNoteCount += cnt;
+    return await readForAgency(agencyId, async tx => {
+      // Verify agency is VAT-registered
+      const [agency] = await tx.select().from(agencies).where(eq(agencies.id, agencyId));
+      if (!agency?.isVatRegistered) {
+        return NextResponse.json({
+          error: 'الوكالة غير مسجلة في ضريبة القيمة المضافة',
+          vatRegistered: false,
+        }, { status: 422 });
       }
-    }
 
-    // Net output VAT after credit notes
-    const netOutputVatBase = outputVatBase - creditNoteBase;
-    const netOutputVat     = outputVat     - creditNoteVat;
+      // ── Output VAT (sales) ────────────────────────────────────────────────────
+      // Tax invoices (type=388) and debit notes (type=383) add VAT liability
+      // Credit notes (type=381) reduce it
+      const { salesCount, outputVatBase, outputVat, creditNoteCount, creditNoteBase, creditNoteVat,
+        standardRatedSales, zeroRatedSales, exemptSales, outOfScopeSales, unclassifiedSales, unclassifiedCount,
+      } = await vatSales(tx, agencyId, from, to);
+      const netOutputVatBase = exactAmount(outputVatBase - creditNoteBase);
+      const netOutputVat = exactAmount(outputVat - creditNoteVat);
 
-    // ── Zero-rated sales (international flights) ───────────────────────────────
-    // KSA VAT: international passenger transport is zero-rated (0%), not 15%.
-    // Derived from invoices whose linked booking is an international flight.
-    const zeroRatedRows = await db
-      .select({
-        // Net of credit notes (381) against international zero-rated flights —
-        // otherwise a refund of a zero-rated sale isn't subtracted (L2).
-        netAmount: sql<number>`cast(coalesce(sum(CASE WHEN ${invoices.type} = '381' THEN -${invoices.subtotalHalalas} ELSE ${invoices.subtotalHalalas} END), 0) as int)`,
-        count:     sql<number>`cast(count(*) as int)`,
-      })
-      .from(invoices)
-      .innerJoin(bookings, eq(invoices.bookingId, bookings.id))
-      .where(and(
-        eq(invoices.agencyId, agencyId),
-        sql`${invoices.issueDate} >= ${from}`,
-        sql`${invoices.issueDate} <= ${to}`,
-        sql`${invoices.status} NOT IN ('cancelled')`,
-        sql`${invoices.type} IN ('388', '383', '381')`,
-        sql`${bookings.serviceType} IN ('flight', 'flights')`,
-        sql`(${bookings.details} ->> 'isInternational') = 'true'`,
-      ));
+      // Supplier vouchers represent disbursements, not a purchase invoice register.
+      // Keep the original in its own period. The refund has its own date and sign.
+      // Deduct only the 1230 movement of the corresponding posted journal.
+      const purchases = await tx.execute(sql`
+        WITH vouchers AS (
+          SELECT p.id, p.journal_entry_id, CASE WHEN p.is_refund = 'true'
+            THEN -p.amount_halalas ELSE p.amount_halalas END AS gross
+          FROM ${supplierPayments} p
+          WHERE p.agency_id = ${agencyId} AND p.date BETWEEN ${from} AND ${to}
+            AND p.status IN ('completed', 'reversed')
+        ), linked AS (
+          SELECT v.id, v.gross, j.id AS posted,
+            coalesce(sum(l.debit_halalas - l.credit_halalas), 0) AS tax
+          FROM vouchers v
+          LEFT JOIN ${journalEntries} j ON j.id = v.journal_entry_id AND j.agency_id = ${agencyId}
+            AND j.is_posted AND j.source <> 'closing' AND j.date BETWEEN ${from} AND ${to}
+          LEFT JOIN ${journalLines} l ON l.entry_id = j.id AND l.agency_id = j.agency_id AND l.account_code = '1230'
+          GROUP BY v.id, v.gross, j.id
+        )
+        SELECT count(*) FILTER (WHERE posted IS NOT NULL) AS count,
+          count(*) FILTER (WHERE posted IS NULL) AS unmatched,
+          coalesce(sum(gross - tax) FILTER (WHERE posted IS NOT NULL), 0) AS net,
+          coalesce(sum(tax), 0) AS tax
+        FROM linked
+      `);
+      const purchase = purchases.rows[0] as Record<string, string>;
+      const controls = await tx.execute(sql`
+        SELECT coalesce(sum(l.debit_halalas) FILTER (WHERE l.account_code = '2200'), 0) AS od,
+          coalesce(sum(l.credit_halalas) FILTER (WHERE l.account_code = '2200'), 0) AS oc,
+          coalesce(sum(l.debit_halalas) FILTER (WHERE l.account_code = '1230'), 0) AS idr,
+          coalesce(sum(l.credit_halalas) FILTER (WHERE l.account_code = '1230'), 0) AS ic
+        FROM ${journalLines} l JOIN ${journalEntries} j ON j.id = l.entry_id AND j.agency_id = l.agency_id
+        WHERE l.agency_id = ${agencyId} AND j.is_posted AND j.source <> 'closing'
+          AND j.date BETWEEN ${from} AND ${to} AND l.account_code IN ('1230', '2200')
+      `);
+      const totals = controls.rows[0] as Record<string, string>;
+      const control = calculateVatControlMovements({
+        outputDebit: exactAmount(totals.od!), outputCredit: exactAmount(totals.oc!),
+        inputDebit: exactAmount(totals.idr!), inputCredit: exactAmount(totals.ic!),
+      });
+      const outputVatGl = exactAmount(control.outputVat);
+      const inputVat = exactAmount(control.inputVat);
+      const linkedInputVat = exactAmount(purchase.tax!);
 
-    const zeroRatedSales = Number(zeroRatedRows[0]?.netAmount ?? 0);
+      // ── Summary ───────────────────────────────────────────────────────────────
+      // Authoritative figures come from the GL; the invoice-derived breakdown above
+      // is retained for display only.
+      const netVatPayable = exactAmount(control.netVatPayable);
+      const netVatDue     = netVatPayable;
 
-    // Standard-rated sales = net taxable base minus zero-rated portion.
-    const standardRatedSales = netOutputVatBase - zeroRatedSales;
-    const exemptSales        = 0;
+      return NextResponse.json({
+        period:       { from, to },
+        vatRate:      agency.vatRate ?? 15,
+        vatNumber:    agency.vatNumber ?? null,
+        agencyNameAr: agency.nameAr,
 
-    // ── Input VAT (purchases) ─────────────────────────────────────────────────
-    const purchaseRows = await db
-      .select({
-        count:      sql<number>`cast(count(*) as int)`,
-        netAmount:  sql<number>`cast(coalesce(sum(${supplierPayments.amountHalalas}), 0) as int)`,
-      })
-      .from(supplierPayments)
-      .where(and(
-        eq(supplierPayments.agencyId, agencyId),
-        sql`${supplierPayments.date} >= ${from}`,
-        sql`${supplierPayments.date} <= ${to}`,
-        sql`${supplierPayments.status} != 'reversed'`,
-      ));
+        // Box 1: Standard-rated supplies
+        sales: {
+          count:       salesCount,
+          netAmount:   outputVatBase,
+          vatAmount:   outputVat,
+          grossAmount: exactAmount(outputVatBase + outputVat),
+        },
 
-    const totalPurchases    = Number(purchaseRows[0]?.count ?? 0) > 0 ? Number(purchaseRows[0]?.netAmount ?? 0) : 0;
-    const purchaseCount     = Number(purchaseRows[0]?.count ?? 0);
+        // Box 2: Credit notes / returns
+        creditNotes: {
+          count:       creditNoteCount,
+          netAmount:   creditNoteBase,
+          vatAmount:   creditNoteVat,
+        },
 
-    // Real Input VAT: sum of debits posted ONLY to account 1230 (Input VAT Receivable).
-    // This account is exclusively used when a supplier payment includes a reclaimable
-    // VAT portion (supplier-payments/create split). We no longer scrape 2200 debits
-    // because those include cancellation reversals which are NOT reclaimable input VAT.
-    const inputVatRows = await db
-      .select({
-        inputVat: sql<number>`cast(coalesce(sum(${journalLines.debitHalalas}), 0) as int)`,
-      })
-      .from(journalLines)
-      .innerJoin(journalEntries, eq(journalLines.entryId, journalEntries.id))
-      .where(and(
-        eq(journalLines.agencyId, agencyId),
-        eq(journalEntries.isPosted, true),
-        ne(journalEntries.source, 'closing'),
-        sql`${journalLines.accountCode} = '1230'`,
-        sql`${journalLines.debitHalalas} > 0`,
-        sql`${journalEntries.date} >= ${from}`,
-        sql`${journalEntries.date} <= ${to}`,
-      ));
+        // Box 3: Net sales after adjustments
+        netSales: {
+          netAmount: netOutputVatBase,
+          vatAmount: netOutputVat,
+        },
 
-    const inputVat = Number(inputVatRows[0]?.inputVat ?? 0);
+        // Box 4: Purchases (input VAT)
+        purchases: {
+          count:       exactAmount(purchase.count!),
+          unmatchedCount: exactAmount(purchase.unmatched!),
+          linkedInputVat,
+          inputVatDifference: exactAmount(inputVat - linkedInputVat),
+          netAmount:   exactAmount(purchase.net!),
+          vatAmount:   inputVat,
+        },
 
-    // ── Authoritative Output VAT from the GL (account 2200) ───────────────────
-    // The number FILED to ZATCA must equal VAT Payable in the ledger, not the sum
-    // of invoices.vatHalalas (which excludes cancelled invoices while their 2200
-    // reversal stays in the GL → report ≠ trial balance). Output VAT is the net
-    // CREDIT movement on 2200 over the period; credit/debit notes and refunds
-    // (which debit 2200) net automatically. Mirrors balance-sheet/trial-balance.
-    const outputVatGlRows = await db
-      .select({
-        netCredit: sql<number>`cast(coalesce(sum(${journalLines.creditHalalas} - ${journalLines.debitHalalas}), 0) as bigint)`,
-      })
-      .from(journalLines)
-      .innerJoin(journalEntries, eq(journalLines.entryId, journalEntries.id))
-      .where(and(
-        eq(journalLines.agencyId, agencyId),
-        eq(journalEntries.isPosted, true),
-        ne(journalEntries.source, 'closing'),
-        sql`${journalLines.accountCode} = '2200'`,
-        sql`${journalEntries.date} >= ${from}`,
-        sql`${journalEntries.date} <= ${to}`,
-      ));
+        // Box 5: Net VAT
+        summary: {
+          standardRatedSales,   // صافي المبيعات الخاضعة للنسبة الأساسية (15%)
+          zeroRatedSales,       // المبيعات صفرية النسبة
+          exemptSales,          // المبيعات المعفاة
+          outOfScopeSales, unclassifiedSales, unclassifiedCount,
+          outputVat:  outputVatGl,   // authoritative: net credit movement on GL 2200
+          inputVat,
+          netVatPayable,        // positive = payable to ZATCA; negative = refundable
+          netVatDue,            // alias kept for backward compatibility
+        },
 
-    const outputVatGl = Number(outputVatGlRows[0]?.netCredit ?? 0);
-
-    // ── Summary ───────────────────────────────────────────────────────────────
-    // Authoritative figures come from the GL; the invoice-derived breakdown above
-    // is retained for display only.
-    const netVatPayable = outputVatGl - inputVat;
-    const netVatDue     = netVatPayable;
-
-    return NextResponse.json({
-      period:       { from, to },
-      vatRate:      agency.vatRate ?? 15,
-      vatNumber:    agency.vatNumber ?? null,
-      agencyNameAr: agency.nameAr,
-
-      // Box 1: Standard-rated supplies
-      sales: {
-        count:       salesCount,
-        netAmount:   outputVatBase,
-        vatAmount:   outputVat,
-        grossAmount: outputVatBase + outputVat,
-      },
-
-      // Box 2: Credit notes / returns
-      creditNotes: {
-        count:       creditNoteCount,
-        netAmount:   creditNoteBase,
-        vatAmount:   creditNoteVat,
-      },
-
-      // Box 3: Net sales after adjustments
-      netSales: {
-        netAmount: netOutputVatBase,
-        vatAmount: netOutputVat,
-      },
-
-      // Box 4: Purchases (input VAT)
-      purchases: {
-        count:       purchaseCount,
-        netAmount:   totalPurchases,
-        vatAmount:   inputVat,
-      },
-
-      // Box 5: Net VAT
-      summary: {
-        standardRatedSales,   // صافي المبيعات الخاضعة للنسبة الأساسية (15%)
-        zeroRatedSales,       // المبيعات صفرية النسبة (طيران دولي)
-        exemptSales,          // المبيعات المعفاة
-        outputVat:  outputVatGl,   // authoritative: net credit movement on GL 2200
-        inputVat,
-        netVatPayable,        // positive = payable to ZATCA; negative = refundable
-        netVatDue,            // alias kept for backward compatibility
-      },
-
-      // Reconciliation: the GL is authoritative; a non-zero difference flags a
-      // posting that the invoice-level view misses (e.g. a cancelled invoice whose
-      // 2200 reversal stays in the ledger). Surface it, never silently diverge.
-      reconciliation: {
-        outputVatFromInvoices: netOutputVat,
-        outputVatFromGl:       outputVatGl,
-        difference:            outputVatGl - netOutputVat,
-        reconciled:            outputVatGl === netOutputVat,
-      },
+        // Reconciliation: the GL is authoritative; a non-zero difference flags a
+        // posting that the invoice-level view misses (e.g. a cancelled invoice whose
+        // 2200 reversal stays in the ledger). Surface it, never silently diverge.
+        reconciliation: {
+          outputVatFromInvoices: netOutputVat,
+          outputVatFromGl:       outputVatGl,
+          difference:            exactAmount(outputVatGl - netOutputVat),
+          reconciled:            outputVatGl === netOutputVat,
+        },
+      });
     });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(JSON.stringify({ event: 'vat_return_failed', error: (err as Error).message }));
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }

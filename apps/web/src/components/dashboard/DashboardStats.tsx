@@ -2,14 +2,17 @@
 
 import { useState, useEffect } from 'react';
 import { useAuth } from '@masarat/firebase';
+import { onDataChange } from '@/lib/data-refresh';
 import { apiFetch } from '@/lib/api-client';
 import { StatsCard } from '@/components/dashboard/StatsCard';
+import { Button } from '@/components/ui/Button';
 import { formatCurrency, formatCount } from '@/lib/utils';
 import { TrendingUp, CheckCircle2, Wallet, Receipt } from 'lucide-react';
 
 interface DashboardStatsData {
   monthRevenue:       number; // IFRS 15 commission revenue from journal entries
   monthGrossBookings: number; // total customer billing (management KPI)
+  revenueBridge?: { invoiceDifferenceHalalas: number; manualRevenueHalalas: number; otherRevenueHalalas: number };
   monthVat:           number;
   activeBookings:     number;
   pendingBookings:    number;
@@ -22,47 +25,59 @@ export function DashboardStats({ locale }: { locale: string }) {
   const loc2     = isAr ? 'ar-SA' : 'en-SA';
 
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+  useEffect(() => onDataChange('finance', () => setReload(value => value + 1)), []);
   const [stats, setStats]     = useState<DashboardStatsData>({
     monthRevenue: 0, monthGrossBookings: 0, monthVat: 0,
     activeBookings: 0, pendingBookings: 0, arOutstanding: 0,
   });
 
   useEffect(() => {
-    if (!user?.agencyId) { setLoading(false); return; }
+    if (!user?.agencyId) return;
+    setLoading(true);
+    setFailed(false);
     let cancelled = false;
     apiFetch<{ stats: DashboardStatsData }>('/api/dashboard/stats')
       .then(d => { if (!cancelled) setStats(d.stats); })
-      .catch(() => {})
+      .catch(() => { if (!cancelled) setFailed(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [user?.agencyId]);
+  }, [user?.agencyId, reload]);
 
   if (loading) {
     return (
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         {[0, 1, 2, 3].map(i => (
-          <div key={i} className="animate-pulse h-28 bg-slate-100 rounded-xl border-s-4 border-slate-200" />
+          <div key={i} className="animate-pulse h-24 sm:h-28 bg-slate-100 rounded-xl border-s-4 border-slate-200" />
         ))}
       </div>
     );
   }
+  if (failed) return <div role="alert" className="rounded-lg border border-red-200 p-4 text-sm text-red-700">
+    <p>{isAr ? 'تعذّر تحميل مؤشرات لوحة التحكم' : 'Unable to load dashboard metrics'}</p>
+    <Button variant="outline" size="sm" className="mt-2" onClick={() => setReload(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button>
+  </div>;
 
   return (
-    <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
       {/*
        * Commission revenue (IFRS 15 agent model) — matches قائمة الدخل.
        * Subtitle shows gross bookings (حجم الأعمال) as a management indicator.
        */}
       <StatsCard
-        title={isAr ? 'إيرادات هذا الشهر' : "This Month's Revenue"}
+        title={isAr ? 'الإيراد المحاسبي هذا الشهر' : 'Posted Revenue This Month'}
         value={formatCurrency(stats.monthRevenue, loc2)}
         icon={TrendingUp}
         iconBg="bg-brand-50"
         iconColor="text-brand-600"
         accentColor="border-brand-500"
         subtitle={isAr
-          ? `حجم الأعمال: ${formatCurrency(stats.monthGrossBookings, loc2)}`
-          : `Gross bookings: ${formatCurrency(stats.monthGrossBookings, loc2)}`}
+          ? `صافي الفواتير دون الضريبة · ${formatCurrency(stats.monthGrossBookings, loc2)}`
+          : `Net invoiced before VAT · ${formatCurrency(stats.monthGrossBookings, loc2)}`}
+        description={stats.revenueBridge ? (isAr
+          ? `يُطرح من صافي الفواتير فرق الفوترة عن الإيراد المرحّل (${formatCurrency(stats.revenueBridge.invoiceDifferenceHalalas, loc2)})، وتُضاف القيود اليدوية (${formatCurrency(stats.revenueBridge.manualRevenueHalalas, loc2)}) والإيرادات الأخرى (${formatCurrency(stats.revenueBridge.otherRevenueHalalas, loc2)}).`
+          : `Less billing-to-revenue difference (${formatCurrency(stats.revenueBridge.invoiceDifferenceHalalas, loc2)}), plus manual (${formatCurrency(stats.revenueBridge.manualRevenueHalalas, loc2)}) and other revenue (${formatCurrency(stats.revenueBridge.otherRevenueHalalas, loc2)}).`) : undefined}
       />
       <StatsCard
         title={isAr ? 'ضريبة القيمة المضافة' : 'VAT Collected'}

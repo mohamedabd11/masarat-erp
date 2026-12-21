@@ -64,6 +64,7 @@ vi.mock('@/lib/schema', () => ({
     id: 'id', agencyId: 'agencyId', bankAccountId: 'bankAccountId',
     isReconciled: 'isReconciled', type: 'type', amountHalalas: 'amountHalalas', date: 'date',
   },
+  auditLog: {},
   journalEntries: {},
   journalLines:   {},
 }));
@@ -78,7 +79,7 @@ const { mockTxSelect, mockDbSelect, mockDb } = vi.hoisted(() => {
     const rows = source.shift() ?? [];
     const p = Promise.resolve(rows);
     const c: Record<string, unknown> = {};
-    for (const m of ['from', 'where', 'limit', 'offset', 'orderBy']) {
+    for (const m of ['from', 'where', 'limit', 'offset', 'orderBy', 'for']) {
       c[m] = vi.fn().mockReturnValue(c);
     }
     c['then']  = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => p.then(res, rej);
@@ -119,7 +120,8 @@ const DEFAULT_USER = { uid: 'user-1', agencyId: 'agency-1', role: 'accountant' }
 
 const BANK_ACCOUNT = {
   id: 'ba-1', agencyId: 'agency-1', nameAr: 'البنك الأهلي',
-  currentBalanceHalalas: 100_000_00, reconciledAt: null, reconciledBalanceHalalas: 0,
+  type: 'bank', currency: 'SAR', isActive: true, openingBalanceHalalas: 92_000_00,
+  currentBalanceHalalas: 100_000_00, reconciledAt: null, reconciledBalanceHalalas: null,
 };
 
 const TRANSACTIONS = [
@@ -272,7 +274,7 @@ describe('POST /api/banking/reconcile', () => {
 
   it('200 — مطابقة ناجحة بدون فروقات', async () => {
     mockTxSelect.next([BANK_ACCOUNT]);
-    mockTxSelect.next([{ id: 'tx-1' }, { id: 'tx-2' }]);
+    mockTxSelect.next(TRANSACTIONS);
     const res = await POST(makePostRequest(VALID_POST_BODY));
     expect(res.status).toBe(200);
     const data = await res.json();
@@ -283,9 +285,9 @@ describe('POST /api/banking/reconcile', () => {
   });
 
   it('200 — مطابقة مع فروقات: يُسجَّل قيد المطابقة', async () => {
-    const accountWithDiff = { ...BANK_ACCOUNT, currentBalanceHalalas: 101_000_00 };
+    const accountWithDiff = { ...BANK_ACCOUNT, openingBalanceHalalas: 93_000_00, currentBalanceHalalas: 101_000_00 };
     mockTxSelect.next([accountWithDiff]);
-    mockTxSelect.next([{ id: 'tx-1' }, { id: 'tx-2' }]);
+    mockTxSelect.next(TRANSACTIONS);
     const body = { ...VALID_POST_BODY, statementBalanceHalalas: 100_000_00 };
     const res = await POST(makePostRequest(body));
     expect(res.status).toBe(200);
@@ -298,8 +300,9 @@ describe('POST /api/banking/reconcile', () => {
   it('200 — فروق أقل من هللة واحدة: لا قيد مطابقة', async () => {
     // discrepancy = 0 halalas → no JE
     mockTxSelect.next([BANK_ACCOUNT]);
-    mockTxSelect.next([{ id: 'tx-1' }, { id: 'tx-2' }]);
+    mockTxSelect.next(TRANSACTIONS);
     const res = await POST(makePostRequest(VALID_POST_BODY));
+    expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.discrepancyEntryId).toBeUndefined();
   });

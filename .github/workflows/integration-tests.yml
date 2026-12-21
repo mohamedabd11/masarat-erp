@@ -10,6 +10,7 @@ on:
     branches:
       - 'claude/masarat-travel-erp-design-NO1ST'
       - main
+      - codex/phase-12-observability-readiness
 
 jobs:
   integration:
@@ -52,10 +53,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Apply schema to the test database
+      - name: Apply versioned migrations to the empty test database
         working-directory: apps/web
-        run: pnpm exec drizzle-kit push --force
+        run: pnpm exec drizzle-kit migrate
 
       - name: Run tests (unit + integration against Postgres)
         working-directory: apps/web
-        run: pnpm exec vitest run
+        run: pnpm exec vitest run --minWorkers=1 --maxWorkers=1

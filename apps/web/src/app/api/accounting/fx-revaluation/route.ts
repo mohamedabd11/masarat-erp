@@ -21,21 +21,16 @@ import { NextResponse } from 'next/server';
 import { eq, and, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bankAccounts, exchangeRates, journalEntries, journalLines } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
 import { getNextJournalNumber } from '@/lib/invoice-counter';
 import { assertPeriodOpen } from '@/lib/period-lock';
 import { logAudit } from '@/lib/audit';
 import { GL } from '@/lib/gl-accounts';
+import { isIsoDateOnly } from '@/lib/fx';
 
 // Use the centralized FX accounts (4900 gain / 5900 loss) — single source of truth.
 const FX_GAIN_CODE = GL.fxGain.code;  // 4900
 const FX_LOSS_CODE = GL.fxLoss.code;  // 5900
-
-// Thrown inside a per-account tx when a concurrent run already claimed the
-// (agency, account, date) revaluation. Rolls the tx back (un-consuming the
-// journal counter → no number gap) and is swallowed by the loop to skip the
-// account rather than fail the whole request.
-class FxAlreadyClaimed extends Error {}
 
 export async function POST(request: Request) {
   try {
@@ -45,24 +40,8 @@ export async function POST(request: Request) {
     const body = await request.json() as { revaluationDate?: string; dryRun?: boolean };
     const revalDate = body.revaluationDate ?? new Date().toISOString().slice(0, 10);
     const dryRun    = body.dryRun === true;
-
-    // Idempotency check — skip if a revaluation entry already exists for this date
-    if (!dryRun) {
-      const [existing] = await db
-        .select({ id: journalEntries.id })
-        .from(journalEntries)
-        .where(and(
-          eq(journalEntries.agencyId, agencyId),
-          eq(journalEntries.source, 'fx_revaluation'),
-          eq(journalEntries.date, revalDate),
-        ))
-        .limit(1);
-      if (existing) {
-        return NextResponse.json({
-          message: `تم إعادة التقييم بالفعل في ${revalDate}`,
-          alreadyDone: true,
-        });
-      }
+    if (!isIsoDateOnly(revalDate)) {
+      return NextResponse.json({ error: 'تاريخ إعادة التقييم غير صالح' }, { status: 400 });
     }
 
     // Fetch all non-SAR bank accounts
@@ -99,7 +78,7 @@ export async function POST(request: Request) {
 
       if (rateRow) {
         // Rate is stored as rate × 10000
-        rateMap.set(ccy, rateRow.rate / 10000);
+        rateMap.set(ccy, rateRow.rate);
       }
     }
 
@@ -118,14 +97,18 @@ export async function POST(request: Request) {
       // Only revalue accounts whose foreign-currency balance is actually tracked
       // (set when the account/its transactions are entered in their own currency).
       if (acct.fxBalanceMinor == null) continue;
-      const newRate = rateMap.get(acct.currency);
-      if (!newRate) continue;
-
-      // Remeasure the foreign-currency balance at the current rate and compare to
-      // the SAR carrying amount. fxBalanceMinor is in the currency's minor units;
-      // newRate is SAR per 1 unit, so (units × rate) already yields halalas.
-      const revaluedSar = Math.round(acct.fxBalanceMinor * newRate);
-      const gainLoss    = revaluedSar - acct.currentBalanceHalalas;
+      const stored = rateMap.get(acct.currency);
+      if (!stored || stored <= 0) throw new BusinessError('سعر الصرف غير متوفر للعملة ' + acct.currency, 422);
+      if (![stored, acct.fxBalanceMinor, acct.currentBalanceHalalas].every(Number.isSafeInteger)) {
+        throw new BusinessError('قيمة إعادة التقييم خارج النطاق', 422);
+      }
+      const newRate = stored / 10000;
+      // Preserve Math.round semantics on signed half-minor units without
+      // converting the intermediate product to a floating-point number.
+      const scaled = BigInt(acct.fxBalanceMinor) * BigInt(stored);
+      const revaluedSar = Number((scaled + (scaled < 0n ? -4999n : 5000n)) / 10000n);
+      const gainLoss = revaluedSar - acct.currentBalanceHalalas;
+      if (![revaluedSar, gainLoss].every(Number.isSafeInteger)) throw new BusinessError('فرق العملة خارج النطاق', 422);
       if (Math.abs(gainLoss) < 1) continue; // no material change
 
       adjustments.push({
@@ -144,26 +127,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ dryRun, revaluationDate: revalDate, adjustments });
     }
 
-    // Create journal entries for each adjustment
-    const createdEntries: string[] = [];
+    // Validate the whole batch under ordered row locks before issuing any
+    // journal number. A conflict on any member rolls back all adjustments.
+    const createdEntries = await db.transaction(async tx => {
+      await assertPeriodOpen(agencyId, revalDate, tx);
+      const locked = await tx.select().from(bankAccounts).where(and(eq(bankAccounts.agencyId,agencyId),
+        ne(bankAccounts.currency,'SAR'),eq(bankAccounts.isActive,true))).orderBy(bankAccounts.id).for('update');
+      const byId = new Map(locked.map(row=>[row.id,row]));
+      if (locked.length !== fxAccounts.length || fxAccounts.some(orig=>{
+        const row = byId.get(orig.id);
+        return !row || row.currency !== orig.currency || row.type !== orig.type ||
+          row.fxBalanceMinor !== orig.fxBalanceMinor || row.currentBalanceHalalas !== orig.currentBalanceHalalas;
+      })) throw new BusinessError('تغير رصيد الحساب أثناء التقييم. أعد احتساب الفروق',409);
+      const ids:string[] = [];
+      for (const adj of adjustments) {
+        const isGain = adj.gainLossSar > 0;
+        const absAmount = Math.abs(adj.gainLossSar);
+        const bankGl = (adj.accountType === 'cash' || adj.accountType === 'petty_cash') ? GL.cash : GL.bank;
+        const entryId = crypto.randomUUID();
+        const entryNumber = await getNextJournalNumber(agencyId, Number(revalDate.slice(0,4)), tx);
 
-    for (const adj of adjustments) {
-      const isGain    = adj.gainLossSar > 0;
-      const absAmount = Math.abs(adj.gainLossSar);
-      const bankGl    = (adj.accountType === 'cash' || adj.accountType === 'petty_cash') ? GL.cash : GL.bank;
-      const entryId   = crypto.randomUUID();
-
-      try {
-      await db.transaction(async tx => {
-        // Period lock must be checked inside the transaction (with tx) so a
-        // concurrent lock can't slip a posting into a just-closed period.
-        await assertPeriodOpen(agencyId, revalDate, tx);
-        const entryNumber = await getNextJournalNumber(agencyId, new Date(revalDate).getFullYear(), tx);
-
-        // Atomically claim this (agency, account, date) revaluation via the partial
-        // unique index journal_entries_fx_reval_uq. If a concurrent run already
-        // posted it, 0 rows return → abort the tx so the journal counter consumed
-        // above rolls back (no number gap) and the account is skipped (HIGH-7).
         const claimed = await tx.insert(journalEntries).values({
           id:              entryId,
           agencyId,
@@ -179,7 +162,7 @@ export async function POST(request: Request) {
           totalCreditHalalas: absAmount,
           createdBy:       uid,
         }).onConflictDoNothing().returning({ id: journalEntries.id });
-        if (claimed.length === 0) throw new FxAlreadyClaimed();
+        if (claimed.length === 0) throw new BusinessError('تعارض مع قيد مسجل سابقًا. راجع تقييم الفترة', 409);
 
         // Gain: DR Bank / CR FX Gain
         // Loss: DR FX Loss / CR Bank
@@ -213,17 +196,11 @@ export async function POST(request: Request) {
         // Update the bank account's current balance
         await tx.update(bankAccounts)
           .set({ currentBalanceHalalas: sql`${bankAccounts.currentBalanceHalalas} + ${adj.gainLossSar}` })
-          .where(eq(bankAccounts.id, adj.accountId));
-      });
-
-      createdEntries.push(entryId);
-      } catch (txErr) {
-        // Concurrent run already revalued this account/date — skip it, don't fail
-        // the whole request (the counter increment rolled back with the tx).
-        if (txErr instanceof FxAlreadyClaimed) continue;
-        throw txErr;
+          .where(and(eq(bankAccounts.id, adj.accountId), eq(bankAccounts.agencyId, agencyId)));
+        ids.push(entryId);
       }
-    }
+      return ids;
+    });
 
     await logAudit({
       agencyId, userId: uid, action: 'create', resource: 'fx_revaluation',
@@ -239,6 +216,7 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(JSON.stringify({ event: 'fx_revaluation_error', error: String(err) }));
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }

@@ -1,27 +1,36 @@
+import { reconcileDeposits } from '@/lib/customer-deposits';
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { readForAgency } from '@/lib/db-context';
 import { getAgingReport } from '@/lib/ar-aging';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
+import { ApiAuthError } from '@/lib/api-auth';
+import { requireReportAccess } from '@/lib/report-access';
+import { isStrictIsoDate, todayIsoDate } from '@/lib/report-dates';
 
 export async function GET(request: Request) {
   try {
-    const { agencyId, role } = await verifyAuth(request);
-    assertRole(role, [...ROLES_ACCOUNTANT_UP]);
+    const { agencyId } = await requireReportAccess(request);
 
     const url        = new URL(request.url);
     const asOfParam  = url.searchParams.get('asOf');
     const filterCust = url.searchParams.get('customerId');
 
-    // Validate asOf — default to today
-    const asOf = asOfParam ? new Date(asOfParam + 'T00:00:00Z') : new Date();
-    if (isNaN(asOf.getTime())) {
-      return NextResponse.json({ error: 'asOf يجب أن يكون تاريخاً صالحاً (YYYY-MM-DD)' }, { status: 400 });
+    if (asOfParam && !isStrictIsoDate(asOfParam)) {
+      return NextResponse.json({ error: 'asOf يجب أن يكون تاريخاً صحيحاً بصيغة YYYY-MM-DD' }, { status: 400 });
     }
-    const asOfStr = asOf.toISOString().split('T')[0]!;
+    const detailSnapshotDate = todayIsoDate();
+    const asOfStr = asOfParam ?? detailSnapshotDate;
+    const historicalDetailAvailable = asOfStr === detailSnapshotDate;
+    const data = await readForAgency(agencyId, async tx => {
+      const report = await getAgingReport(tx, agencyId, asOfStr, filterCust);
+      const deposits = historicalDetailAvailable && !filterCust
+        ? await reconcileDeposits(tx, agencyId, asOfStr) : null;
+      const reconciliation = report.reconciliation && !historicalDetailAvailable
+        ? { ...report.reconciliation, difference: null, reconciled: false }
+        : report.reconciliation;
+      return { ...report, reconciliation, deposits };
+    });
 
-    const report = await getAgingReport(db, agencyId, asOfStr, filterCust);
-
-    return NextResponse.json({ asOf: asOfStr, ...report });
+    return NextResponse.json({ ...data, asOf: asOfStr, detailSnapshotDate, historicalDetailAvailable });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(JSON.stringify({ event: 'aging_report_failed', error: (err as Error).message }));

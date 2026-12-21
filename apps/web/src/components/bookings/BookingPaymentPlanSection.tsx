@@ -1,5 +1,7 @@
 'use client';
 
+import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
+
 import { useState, useEffect, useCallback } from 'react';
 import { CalendarDays, Plus, Banknote, Building2, CreditCard, Globe, CheckCircle2, Clock, AlertTriangle, Trash2 } from 'lucide-react';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -199,6 +201,7 @@ interface PayInstallmentModalProps {
 
 function PayInstallmentModal({ bookingId, installment, isAr, onClose, onPaid }: PayInstallmentModalProps) {
   const [paymentMethod, setPaymentMethod] = useState<string>('cash');
+  const treasury = useTreasuryAccount(paymentMethod, isAr);
   const [reference, setReference]         = useState('');
   const [notes, setNotes]                 = useState('');
   const [saving, setSaving]               = useState(false);
@@ -214,7 +217,7 @@ function PayInstallmentModal({ bookingId, installment, isAr, onClose, onPaid }: 
         {
           method: 'POST',
           body:   JSON.stringify({
-            paymentMethod,
+            paymentMethod, bankAccountId: treasury.bankAccountId,
             reference: reference || undefined,
             notes:     notes     || undefined,
           }),
@@ -264,6 +267,7 @@ function PayInstallmentModal({ bookingId, installment, isAr, onClose, onPaid }: 
               options={PAYMENT_METHODS.map((m) => ({ value: m, label: methodLabel(m, isAr) }))}
             />
           </div>
+          {treasury.field}
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
               {isAr ? 'المرجع (اختياري)' : 'Reference (optional)'}

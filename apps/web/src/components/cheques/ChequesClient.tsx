@@ -1,5 +1,7 @@
 'use client';
 
+import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
+
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
@@ -7,6 +9,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { MobileList, MobileListItem, MobileItemHeader, MobileItemFooter } from '@/components/ui/MobileList';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
@@ -18,12 +21,13 @@ import {
 
 type ChequeDirection = 'incoming' | 'outgoing';
 type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'cancelled' | 'deposited';
-type PartyType = 'customer' | 'supplier' | 'other';
+type Target = { id: string; customerId?: string | null; number?: string; name: string; amount: number };
 type FilterTab = 'all' | 'incoming' | 'outgoing' | 'pending' | 'bounced';
 
 interface ChequeDoc {
   id: string;
   agencyId: string;
+  relatedId?: string | null;
   type: ChequeDirection; // 'incoming' | 'outgoing' — maps to DB 'type' column
   chequeNumber: string;
   bankName: string | null;
@@ -39,7 +43,6 @@ interface ChequeDoc {
   direction: ChequeDirection;
   amount: number;
   partyName: string;
-  partyType: PartyType;
   purpose: string;
   chequeDate: string | null;
 }
@@ -63,7 +66,7 @@ const SAUDI_BANKS = [
 
 const STATUS_CONFIG: Record<ChequeStatus, { ar: string; en: string; className: string }> = {
   pending:   { ar: 'معلق',   en: 'Pending',   className: 'bg-amber-100 text-amber-800 border-amber-200' },
-  cleared:   { ar: 'مقبوض', en: 'Cleared',   className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+  cleared:   { ar: 'تمت التسوية', en: 'Cleared',   className: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
   bounced:   { ar: 'مرتجع', en: 'Bounced',   className: 'bg-red-100 text-red-800 border-red-200' },
   deposited: { ar: 'مودع',  en: 'Deposited', className: 'bg-blue-100 text-blue-800 border-blue-200' },
   cancelled: { ar: 'ملغى',  en: 'Cancelled', className: 'bg-slate-100 text-slate-600 border-slate-200' },
@@ -91,6 +94,11 @@ function StatusBadge({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const cfg = STATUS_CONFIG[cheque.status];
+  const { user } = useAuth();
+  const isSettled = cheque.status === 'cleared';
+  const canReverse = ['owner','admin'].includes(String(user?.claims?.role));
+
+  const allowReturn = isSettled && canReverse && cheque.relatedId === 'cq-' + cheque.id;
 
   useEffect(() => {
     function handler(e: MouseEvent) {
@@ -103,6 +111,7 @@ function StatusBadge({
   return (
     <div ref={ref} className="relative inline-block">
       <button
+        disabled={cheque.status !== 'pending' && !allowReturn}
         onClick={() => setOpen(p => !p)}
         className={cn(
           'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border cursor-pointer transition-opacity hover:opacity-80',
@@ -114,7 +123,7 @@ function StatusBadge({
       </button>
       {open && (
         <div className="absolute z-50 top-full mt-1 start-0 bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden min-w-[110px]">
-          {(Object.keys(STATUS_CONFIG) as ChequeStatus[]).map(s => (
+          {((allowReturn ? ['bounced'] : canReverse ? ['cleared','bounced','cancelled'] : ['cleared']) as ChequeStatus[]).map(s => (
             <button
               key={s}
               onClick={() => { onStatusChange(cheque.id, s); setOpen(false); }}
@@ -135,28 +144,25 @@ function StatusBadge({
 // ─── Add Form ──────────────────────────────────────────────────────────────────
 
 interface FormState {
+  bankAccountId?: string;
   direction: ChequeDirection;
   chequeNumber: string;
   bankName: string;
   amount: string;
   chequeDate: string;
   dueDate: string;
-  partyName: string;
-  partyType: PartyType;
-  purpose: string;
+  target?: Target;
+  allocations?: {invoiceId: string; amountHalalas: number}[];
   notes: string;
 }
 
 const EMPTY_FORM: FormState = {
   direction: 'incoming',
   chequeNumber: '',
-  bankName: SAUDI_BANKS[0],
+  bankName: '',
   amount: '',
   chequeDate: '',
   dueDate: '',
-  partyName: '',
-  partyType: 'customer',
-  purpose: '',
   notes: '',
 };
 
@@ -171,15 +177,54 @@ function AddChequeForm({
   onCancel: () => void;
   saving: boolean;
 }) {
+  const treasury = useTreasuryAccount('bank_transfer', isAr);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
 
-  function set(field: keyof FormState, value: string) {
+  const [query, setQuery] = useState('');
+  const [targets, setTargets] = useState<Target[]>([]);
+  const [fetching, setFetching] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const incoming = form.direction === 'incoming';
+  const [parts, setParts] = useState<{ target: Target; value: string }[]>([]);
+  const split = parts.length > 0;
+  const halalas = (value: string) => Math.round(Number(value) * 100);
+  const remaining = halalas(form.amount) - parts.reduce((n,p) => n + halalas(p.value), 0);
+  const valid = split ? remaining === 0 && parts.every(p =>
+    halalas(p.value) > 0 && halalas(p.value) <= p.target.amount) : !!form.target;
+  const choices = !split ? targets : targets.filter(t =>
+    t.customerId === parts[0]?.target.customerId && !parts.some(p => p.target.id === t.id));
+
+  function appendTarget(target: Target) {
+    const value = Math.min(target.amount, Math.max(remaining, 0));
+    setParts(previous => [...previous, { target, value: value ? (value / 100).toFixed(2) : '' }]);
+    setQuery('');
+    setForm(prev => ({ ...prev, target: undefined }));
+  }
+  const label = incoming ? (isAr ? 'فاتورة العميل' : 'Customer invoice') : (isAr ? 'المورد' : 'Supplier');
+
+  useEffect(() => {
+    let live = true;
+    setTargets([]);
+    setFetching(true);
+    setFailed(false);
+    const timer = setTimeout(() => {
+      apiFetch<{ targets: Target[] }>('/api/cheques?targets=' + form.direction + '&q=' + encodeURIComponent(query))
+        .then(data => { if (live) setTargets(data.targets); })
+        .catch(() => { if (live) setFailed(true); })
+        .finally(() => { if (live) setFetching(false); });
+    }, 200);
+    return () => { live = false; clearTimeout(timer); };
+  }, [query, form.direction]);
+
+  function set(field: Exclude<keyof FormState, 'target'>, value: string) {
     setForm(prev => ({ ...prev, [field]: value }));
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    onSave(form);
+    if (!valid || fetching || failed) return;
+    onSave({ ...form, bankAccountId: treasury.bankAccountId, target: split ? parts[0]?.target : form.target,
+      allocations: split ? parts.map(p => ({invoiceId:p.target.id, amountHalalas:halalas(p.value)})) : undefined });
   }
 
   const labelCls = 'block text-xs font-medium text-slate-600 mb-1';
@@ -199,6 +244,7 @@ function AddChequeForm({
       </CardHeader>
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {treasury.field}
         {/* Direction */}
         <div>
           <label className={labelCls}>{isAr ? 'الاتجاه' : 'Direction'}</label>
@@ -210,7 +256,11 @@ function AddChequeForm({
                   name="direction"
                   value={d}
                   checked={form.direction === d}
-                  onChange={() => set('direction', d)}
+                  onChange={() => {
+                    setParts([]);
+                    setQuery('');
+                    setForm(prev => ({ ...prev, direction: d, target: undefined }));
+                  }}
                   className="accent-brand-600 w-4 h-4"
                 />
                 <span className="text-sm font-medium text-slate-700">
@@ -235,20 +285,19 @@ function AddChequeForm({
             />
           </div>
 
-          {/* Bank Name */}
-          <div>
-            <label className={labelCls}>{isAr ? 'البنك' : 'Bank'} *</label>
-            <select
+          {/* Issuing bank of an incoming cheque. Outgoing uses the selected account. */}
+          {incoming && <div>
+            <label htmlFor="issuing-bank" className={labelCls}>{isAr ? 'البنك المُصدر للشيك' : 'Issuing bank'} *</label>
+            <input
+              id="issuing-bank"
+              list="cheque-bank-options"
               required
               value={form.bankName}
               onChange={e => set('bankName', e.target.value)}
               className={inputCls}
-            >
-              {SAUDI_BANKS.map(b => (
-                <option key={b} value={b}>{b}</option>
-              ))}
-            </select>
-          </div>
+            />
+            <datalist id="cheque-bank-options">{SAUDI_BANKS.map(bank => <option key={bank} value={bank} />)}</datalist>
+          </div>}
 
           {/* Amount */}
           <div>
@@ -258,6 +307,7 @@ function AddChequeForm({
               type="number"
               min="0.01"
               step="0.01"
+              max={form.target ? form.target.amount / 100 : undefined}
               value={form.amount}
               onChange={e => set('amount', e.target.value)}
               className={inputCls}
@@ -291,42 +341,65 @@ function AddChequeForm({
             />
           </div>
 
-          {/* Party Name */}
-          <div>
-            <label className={labelCls}>{isAr ? 'اسم الجهة' : 'Party Name'} *</label>
-            <input
-              required
-              type="text"
-              value={form.partyName}
-              onChange={e => set('partyName', e.target.value)}
-              className={inputCls}
-            />
-          </div>
-
-          {/* Party Type */}
-          <div>
-            <label className={labelCls}>{isAr ? 'نوع الجهة' : 'Party Type'}</label>
-            <select
-              value={form.partyType}
-              onChange={e => set('partyType', e.target.value as PartyType)}
-              className={inputCls}
-            >
-              <option value="customer">{isAr ? 'عميل' : 'Customer'}</option>
-              <option value="supplier">{isAr ? 'مورد' : 'Supplier'}</option>
-              <option value="other">{isAr ? 'أخرى' : 'Other'}</option>
+          <div className="sm:col-span-2 min-w-0 space-y-2">
+            <label htmlFor="cheque-search" className={labelCls}>{isAr ? 'بحث' : 'Search'}</label>
+            <input id="cheque-search" type="search" className={inputCls} value={query} maxLength={80}
+              placeholder={incoming ? (isAr ? 'رقم الفاتورة أو اسم العميل' : 'Invoice number or customer name')
+                : (isAr ? 'اسم المورد أو معرّفه' : 'Supplier name or ID')}
+              onChange={e => {
+                setQuery(e.target.value);
+                setForm(prev => ({ ...prev, target: undefined }));
+              }} />
+            <label className={labelCls} htmlFor="cheque-target">{label}</label>
+            <select id="cheque-target" required={!split} className={inputCls} disabled={fetching || failed || parts.length >= 50}
+              value={form.target?.id ?? ''} onChange={e => {
+                const target = choices.find(row => row.id === e.target.value);
+                if (split && target) { appendTarget(target); return; }
+                setForm(prev => ({ ...prev, target }));
+              }}>
+              <option value="">{fetching ? (isAr ? 'جارٍ البحث…' : 'Searching…')
+                : failed ? (isAr ? 'تعذر التحميل' : 'Unable to load')
+                : choices.length ? (split ? (isAr ? 'أضف فاتورة أخرى' : 'Add another invoice') : (isAr ? 'اختر من القائمة' : 'Select an item'))
+                : split ? (isAr ? 'لا توجد فواتير أخرى ضمن النتائج' : 'No other invoices in these results')
+                : (isAr ? 'لا توجد ذمم مطابقة' : 'No matching outstanding balances')}</option>
+              {choices.map(row => <option key={row.id} value={row.id}>
+                {row.number ? `${row.number} · ` : ''}{row.name} · {!incoming && row.amount <= 0 ? (isAr ? 'دفعة مقدمة' : 'Advance') : formatCurrency(row.amount, isAr ? 'ar-SA' : 'en-SA')}
+              </option>)}
             </select>
-          </div>
-
-          {/* Purpose */}
-          <div className="sm:col-span-2">
-            <label className={labelCls}>{isAr ? 'الغرض' : 'Purpose'}</label>
-            <input
-              type="text"
-              value={form.purpose}
-              onChange={e => set('purpose', e.target.value)}
-              placeholder={isAr ? 'مثال: دفعة حجز عمرة' : 'e.g. Umrah booking payment'}
-              className={inputCls}
-            />
+            {targets.length === 50 && <p className="text-xs">{isAr ? 'تظهر أول 50 نتيجة. ضيّق نطاق البحث.' : 'First 50 results. Refine your search.'}</p>}
+            {form.target && <p className="text-sm font-medium text-slate-700">
+              {form.target.name} · {!incoming && form.target.amount <= 0 ? (isAr ? 'سيُسجّل الشيك دفعة مقدمة للمورد' : 'The cheque will be recorded as a supplier advance') : `${isAr ? 'المستحق' : 'Outstanding'} ${formatCurrency(form.target.amount, isAr ? 'ar-SA' : 'en-SA')}`}
+            </p>}
+            {incoming && form.target?.customerId && !split && (
+              <Button type="button" variant="secondary" onClick={() => form.target && appendTarget(form.target)}>
+                {isAr ? 'توزيع على عدة فواتير' : 'Split across invoices'}
+              </Button>
+            )}
+            {split && <div className="rounded-lg border border-slate-200 p-3 space-y-3">
+              <p className="text-sm font-semibold break-words">{parts[0]?.target.name}</p>
+              {parts.map(({target, value},i) => (
+                <div key={target.id} className="flex gap-2 items-end">
+                  <label className="block min-w-0 flex-1 text-xs text-slate-700 break-words">
+                    {target.number} · {isAr ? 'المستحق' : 'Due'} {formatCurrency(target.amount, isAr?'ar-SA':'en-SA')}
+                    <input type="number" dir="ltr" step="0.01" min="0.01" max={target.amount/100}
+                      aria-label={target.number} required value={value} className={inputCls}
+                      onChange={e => {
+                        const next = e.target.value;
+                        setParts(prev => prev.map((p,j) => i===j ? {...p,value:next} : p));
+                      }} />
+                  </label>
+                  <button type="button" className="p-2 text-red-700" aria-label={(isAr?'إزالة ':'Remove ')+target.number}
+                    onClick={() => setParts(prev => prev.filter(p => p.target.id !== target.id))}><X size={18}/></button>
+                </div>
+              ))}
+              <p aria-live="polite" className={cn('text-sm font-medium',remaining ? 'text-amber-800':'text-emerald-700')}>
+                {remaining < 0 ? (isAr?'زيادة التوزيع':'Overallocated') : (isAr?'المتبقي للتوزيع':'Unallocated')}
+                {' '}{formatCurrency(Math.abs(remaining),isAr?'ar-SA':'en-SA')}
+              </p>
+            </div>}
+            <p className="text-xs text-slate-600">{incoming
+              ? (isAr ? 'يُخصم المبلغ من الفواتير المحددة الآن ويُضاف للبنك عند التحصيل.' : 'Selected balances decrease now. The bank balance increases on clearance.')
+              : (isAr ? 'يُخصم المبلغ من رصيد المورد والبنك عند الإصدار.' : 'Both the payable and the bank balance decrease on issue.')}</p>
           </div>
         </div>
 
@@ -346,7 +419,7 @@ function AddChequeForm({
           <Button type="button" variant="secondary" onClick={onCancel} disabled={saving}>
             {isAr ? 'إلغاء' : 'Cancel'}
           </Button>
-          <Button type="submit" loading={saving}>
+          <Button type="submit" disabled={fetching || !valid || failed} loading={saving}>
             {saving ? (isAr ? 'جارٍ الحفظ...' : 'Saving...') : (isAr ? 'حفظ الشيك' : 'Save Cheque')}
           </Button>
         </div>
@@ -367,6 +440,9 @@ export function ChequesClient({ locale }: { locale: string }) {
 
   const [filter, setFilter] = useState<FilterTab>('all');
   const [search, setSearch] = useState('');
+  const [returning, setReturning] = useState<ChequeDoc | null>(null);
+  const [reason, setReason] = useState('');
+  const [writeError, setWriteError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -387,9 +463,8 @@ export function ChequesClient({ locale }: { locale: string }) {
             ...d,
             direction: d.type,
             amount: d.amountHalalas,
-            partyName: d.payerName ?? d.payeeName ?? '',
-            partyType: 'other' as PartyType,
-            purpose: '',
+            partyName: (d.type === 'incoming' ? d.payerName : d.payeeName) ?? '',
+            purpose: d.notes ?? '',
             chequeDate: d.issueDate,
           }))
           .sort((a, b) => {
@@ -439,6 +514,7 @@ export function ChequesClient({ locale }: { locale: string }) {
   // Save cheque
   async function handleSave(form: FormState) {
     if (!agencyId) return;
+    setWriteError('');
     setSaving(true);
     try {
       const amountHalalas = Math.round(parseFloat(form.amount) * 100);
@@ -448,11 +524,13 @@ export function ChequesClient({ locale }: { locale: string }) {
           type: form.direction,
           chequeNumber: form.chequeNumber,
           bankName: form.bankName,
+          bankAccountId: form.bankAccountId,
           amountHalalas,
           issueDate: form.chequeDate || null,
           dueDate: form.dueDate || null,
-          payerName: form.direction === 'incoming' ? form.partyName : null,
-          payeeName: form.direction === 'outgoing' ? form.partyName : null,
+          ...(form.direction === 'incoming'
+            ? { invoiceId: form.allocations ? undefined : form.target?.id, allocations: form.allocations, customerId: form.target?.customerId ?? undefined }
+            : { supplierId: form.target?.id, supplierAdvance: (form.target?.amount ?? 1) <= 0 }),
           notes: form.notes || null,
           status: 'pending',
         }),
@@ -460,22 +538,33 @@ export function ChequesClient({ locale }: { locale: string }) {
       setShowForm(false);
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error saving cheque:', err);
+      setWriteError(err instanceof Error ? err.message : (isAr ? 'تعذر الحفظ' : 'Unable to save'));
     } finally {
       setSaving(false);
     }
   }
 
   // Change status
-  async function handleStatusChange(chequeId: string, newStatus: ChequeStatus) {
+  async function handleStatusChange(chequeId: string, newStatus: ChequeStatus, returnReason?: string) {
+    setWriteError('');
+    const row = cheques.find(c => c.id === chequeId);
+    if (newStatus === 'bounced' && row?.status === 'cleared' && !returnReason) {
+      setReason('');
+      setReturning(row);
+      return;
+    }
+    setSaving(true);
     try {
       await apiFetch(`/api/cheques/${chequeId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: newStatus, reason: returnReason }),
       });
+      setReturning(null);
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error updating status:', err);
+      setWriteError(err instanceof Error ? err.message : (isAr ? 'تعذر الحفظ' : 'Unable to save'));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -493,6 +582,29 @@ export function ChequesClient({ locale }: { locale: string }) {
 
   return (
     <div className="space-y-6">
+      {returning && (
+        <dialog ref={node => { if (node && !node.open) node.showModal(); }}
+          onCancel={e=>{e.preventDefault(); if (!saving) setReturning(null);}} aria-labelledby="return-title"  className="fixed inset-0 z-[60] m-auto w-[92%] max-w-md rounded-xl p-5 shadow-xl">
+          <form className="space-y-4" onSubmit={e => {
+            e.preventDefault();
+            if (reason.trim()) void handleStatusChange(returning.id,'bounced',reason.trim());
+          }}>
+            <h2 id="return-title" className="font-bold">{isAr ? 'ارتجاع بعد التسوية' : 'Return after clearance'}</h2>
+            <p className="text-sm break-words">{returning.chequeNumber} · {returning.partyName} · {formatCurrency(returning.amount, localeStr)}</p>
+            <p className="text-sm">{isAr ? 'سيُعكس أثر الشيك على البنك والذمة بقيد جديد اليوم.' :
+              'A new entry dated today will reverse the bank movement and the settlement.'}</p>
+            <label className="block text-sm">{isAr ? 'سبب الارتجاع' : 'Return reason'}
+              <textarea required maxLength={250} value={reason} onChange={e=>setReason(e.target.value)}
+                className="mt-1 block w-full rounded-lg border p-2" />
+            </label>
+            {writeError && <p role="alert" className="text-red-700">{writeError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={!reason.trim() || saving}>{isAr?'تأكيد الارتجاع':'Confirm return'}</Button>
+              <Button type="button" variant="secondary" disabled={saving} onClick={()=>setReturning(null)}>{isAr?'إغلاق':'Close'}</Button>
+            </div>
+          </form>
+        </dialog>
+      )}
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
@@ -511,6 +623,7 @@ export function ChequesClient({ locale }: { locale: string }) {
       </div>
 
       {/* ── Add Form ───────────────────────────────────────────────────────── */}
+      {writeError && <p role="alert" className="text-sm text-red-600">{writeError}</p>}
       {showForm && (
         <AddChequeForm
           isAr={isAr}
@@ -618,7 +731,39 @@ export function ChequesClient({ locale }: { locale: string }) {
         />
       ) : (
         <Card padding="none">
-          <div className="overflow-x-auto">
+          {/* Mobile cards */}
+          <MobileList>
+            {filtered.map(cheque => {
+              const isIncoming = cheque.direction === 'incoming';
+              return (
+                <MobileListItem key={cheque.id}>
+                  <MobileItemHeader>
+                    <span className="text-sm font-mono font-semibold text-slate-900">{cheque.chequeNumber}</span>
+                    <span className={cn('text-sm font-bold tabular-nums', isIncoming ? 'text-emerald-700' : 'text-brand-700')}>
+                      {formatCurrency(cheque.amount, localeStr)}
+                    </span>
+                  </MobileItemHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900 truncate">{cheque.partyName || '—'}</p>
+                    <span className="text-xs text-slate-400 flex-shrink-0">{cheque.bankName}</span>
+                  </div>
+                  <MobileItemFooter>
+                    <span className="inline-flex items-center gap-2">
+                      <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border',
+                        isIncoming ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-brand-50 text-brand-700 border-brand-200')}>
+                        {isIncoming ? (isAr ? 'وارد' : 'Incoming') : (isAr ? 'صادر' : 'Outgoing')}
+                      </span>
+                      {cheque.dueDate && <span className="text-xs text-slate-400">{isAr ? 'استحقاق ' : 'Due '}{formatDate(cheque.dueDate, localeStr)}</span>}
+                    </span>
+                    <StatusBadge cheque={cheque} isAr={isAr} onStatusChange={handleStatusChange} />
+                  </MobileItemFooter>
+                </MobileListItem>
+              );
+            })}
+          </MobileList>
+
+          {/* Desktop table */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-surface-border bg-slate-50/50">
@@ -656,7 +801,7 @@ export function ChequesClient({ locale }: { locale: string }) {
                       {/* Party */}
                       <td className="px-4 py-4">
                         <p className="text-sm font-medium text-slate-900">{cheque.partyName}</p>
-                        {cheque.purpose && (
+                        {cheque.purpose && cheque.purpose.trim() !== cheque.partyName.trim() && (
                           <p className="text-xs text-slate-400 mt-0.5 truncate max-w-[150px]">{cheque.purpose}</p>
                         )}
                       </td>

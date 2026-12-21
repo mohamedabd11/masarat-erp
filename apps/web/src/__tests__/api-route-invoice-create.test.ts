@@ -70,10 +70,9 @@ vi.mock('@/lib/audit', () => ({
   logAudit: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('@/lib/idempotency', () => ({
-  withIdempotency:        (_k: string, _a: string, _o: string, fn: () => Promise<unknown>) => fn(),
-  buildIdempotencyInsert: vi.fn().mockReturnValue({}),
-  markIdempotencyComplete: vi.fn().mockResolvedValue(undefined),
+vi.mock('@/lib/post-once', () => ({
+  postOnce: async (_agency: string, _op: string, _body: unknown, fn: (tx: never) => Promise<unknown>) =>
+    ({ result: await mockDb.transaction(fn), replayed: false }),
 }));
 
 vi.mock('@/lib/zatca-einvoice', () => ({
@@ -121,7 +120,7 @@ const { mockTxSelect, mockDb, mockInsertChain } = vi.hoisted(() => {
   const makeSelectChain = (rows: unknown[]) => {
     const p = Promise.resolve(rows);
     const chain: Record<string, unknown> = {};
-    for (const m of ['from', 'where', 'limit', 'offset', 'orderBy']) {
+    for (const m of ['from', 'where', 'limit', 'offset', 'orderBy', 'for']) {
       chain[m] = vi.fn().mockReturnValue(chain);
     }
     chain['then']    = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => p.then(res, rej);
@@ -169,6 +168,7 @@ vi.mock('@/lib/db', () => ({ db: mockDb }));
 // ─── Import route under test ──────────────────────────────────────────────────
 
 import { POST } from '@/app/api/invoices/create/route';
+import { buildInvoiceItemsFromLines } from '@/lib/invoice-items';
 import { buildZatcaInvoiceRecord } from '@/lib/zatca-einvoice';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
@@ -323,6 +323,35 @@ describe('POST /api/invoices/create', () => {
     expect(data.error).toMatch(/صفر/);
   });
 
+  it('400 إذا كان المبلغ الإجمالي سالباً حتى لو كانت بيانات الحجز قديمة أو تالفة', async () => {
+    mockVerifyAuth.mockResolvedValue(DEFAULT_USER);
+    mockAssertRole.mockReturnValue(undefined);
+    mockCheckRateLimit.mockResolvedValue({ success: true });
+    mockAssertPeriodOpen.mockResolvedValue(undefined);
+    mockTxSelect.next([{ ...BOOKING, totalPriceHalalas: -100 }]);
+    mockTxSelect.next([AGENCY]);
+    mockTxSelect.next([]);
+    mockTxSelect.next([]);
+    const res = await POST(makeRequest({ bookingId: 'booking-1' }));
+    expect(res.status).toBe(400);
+  });
+
+  it('يقرأ الرصيد المستحق الرقمي من PostgreSQL دون دمج نصي خاطئ عند فحص حد الائتمان', async () => {
+    mockVerifyAuth.mockResolvedValue(DEFAULT_USER);
+    mockAssertRole.mockReturnValue(undefined);
+    mockCheckRateLimit.mockResolvedValue({ success: true });
+    mockAssertPeriodOpen.mockResolvedValue(undefined);
+    mockTxSelect.next([{ ...BOOKING, customerId: 'cust-credit' }]);
+    mockTxSelect.next([AGENCY]);
+    mockTxSelect.next([]); // booking lines
+    mockTxSelect.next([]); // no existing invoice
+    mockTxSelect.next([{ creditLimitHalalas: 20_000, vatNumber: null }]);
+    mockTxSelect.next([{ outstanding: '5000' }]); // bigint SUM returned by PostgreSQL
+
+    const res = await POST(makeRequest({ bookingId: 'booking-1' }));
+    expect(res.status).toBe(200); // 5,000 + 11,500 = 16,500 < 20,000
+  });
+
   // ── Happy path ────────────────────────────────────────────────────────────────
 
   it('200 — فاتورة ناجحة مع invoiceId و invoiceNumber', async () => {
@@ -414,4 +443,38 @@ describe('POST /api/invoices/create', () => {
     expect(res.status).toBe(500);
   });
 
+});
+
+describe('buildInvoiceItemsFromLines', () => {
+  it('splits a VAT-registered agent line into supplier pass-through and taxable agency fee', () => {
+    const items = buildInvoiceItemsFromLines([{
+      description: 'تذكرة طيران اختبار',
+      quantity: 1,
+      serviceType: 'flight',
+      revenueModel: 'agent',
+      totalCostHalalas: 100_000,
+      totalPriceExclVatHalalas: 110_000,
+      unitPriceExclVatHalalas: 110_000,
+      vatHalalas: 1_500,
+      vatCategory: 'S',
+    } as never], true, 'flight', false);
+
+    expect(items).toEqual([
+      expect.objectContaining({
+        description: 'تذكرة طيران اختبار — مبلغ المورد',
+        unitPriceHalalas: 100_000,
+        vatHalalas: 0,
+        totalHalalas: 100_000,
+        vatCategory: 'O',
+      }),
+      expect.objectContaining({
+        description: 'تذكرة طيران اختبار — رسوم الوكالة',
+        unitPriceHalalas: 10_000,
+        vatHalalas: 1_500,
+        totalHalalas: 11_500,
+        vatCategory: 'S',
+      }),
+    ]);
+    expect(items.reduce((sum, item) => sum + item.totalHalalas, 0)).toBe(111_500);
+  });
 });

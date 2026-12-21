@@ -2,8 +2,12 @@
 
 // NOTE: 'use client' is required for the tab state and expandable journal entry rows.
 
-import { useState, useEffect, type ReactNode } from 'react';
+import { Suspense, useState, useEffect, type ReactNode } from 'react';
+import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 import { useLocale } from 'next-intl';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useAuth } from '@masarat/firebase';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -56,6 +60,11 @@ interface JournalLine {
 
 interface JournalEntry {
   id: string;
+  recordId?: string;
+  source?: string;
+  reversedByNumber?: string | null;
+  reversedById?: string | null;
+  sourceId?: string | null;
   date: Date;
   type: EntryType;
   descAr: string;
@@ -65,7 +74,13 @@ interface JournalEntry {
   reference?: string;
 }
 
+function JournalAccount({ line, isAr, onChange }: { line: LineForm; isAr: boolean; onChange: (id: string) => void }) {
+  return useTreasuryAccount(line.accountCode.trim() === '1100' ? 'cash' : 'bank_transfer', isAr,
+    { value: line.bankAccountId ?? '', change: onChange }).field;
+}
+
 interface LineForm {
+  bankAccountId?: string;
   accountCode: string;
   accountAr: string;
   accountEn: string;
@@ -90,7 +105,7 @@ function fsLineToLocal(fl: Record<string, unknown>): JournalLine {
     accountEn:     String(fl.accountNameEn ?? fl.accountEn ?? ''),
     debitHalalas:  Number(fl.debitHalalas  ?? 0),
     creditHalalas: Number(fl.creditHalalas ?? 0),
-    memo:          String(fl.memo          ?? ''),
+    memo:          String(fl.description   ?? fl.memo ?? ''),
   };
 }
 
@@ -109,13 +124,19 @@ function fsDocToEntry(docId: string, data: Record<string, unknown>): JournalEntr
   }
   return {
     id:        String(data.entryNumber ?? data.jeNumber ?? docId),
+    recordId: typeof data.id === 'string' ? data.id : undefined,
+    source: typeof data.source === 'string' ? data.source : undefined,
+    reversedByNumber: typeof data.reversedByNumber === 'string' ? data.reversedByNumber : null,
+    reversedById: typeof data.reversedById === 'string' ? data.reversedById : null,
+    sourceId: typeof data.sourceId === 'string' ? data.sourceId : null,
     date,
     type:      referenceTypeToEntryType(String(data.source ?? data.referenceType ?? '')),
     descAr:    String(data.descriptionAr ?? data.description ?? ''),
     descEn:    String(data.descriptionEn ?? data.description ?? ''),
     lines,
     status:    (data.isPosted === true || data.isBalanced === true) ? 'balanced' : 'draft',
-    reference: data.sourceId ? String(data.sourceId) : (data.referenceId ? String(data.referenceId) : undefined),
+    reference: typeof data.reference === 'string' && data.reference ? data.reference
+      : data.sourceId ? String(data.sourceId) : data.referenceId ? String(data.referenceId) : undefined,
   };
 }
 
@@ -182,12 +203,16 @@ function EntryRow({
   entry,
   isAr,
   fmtLocale,
+  expandedInitially = false,
+  onReverse,
 }: {
   entry: JournalEntry;
   isAr: boolean;
   fmtLocale: string;
+  expandedInitially?: boolean;
+  onReverse?: (entry: JournalEntry) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(expandedInitially);
   const debit = entryTotalDebit(entry);
   const credit = entryTotalCredit(entry);
   const isBalanced = entry.status === 'balanced';
@@ -264,6 +289,24 @@ function EntryRow({
               <Clock size={13} />
               {isAr ? 'مسودة' : 'Draft'}
             </span>
+          )}
+          {entry.reversedByNumber && <p className="mt-1 text-xs text-slate-600">
+            {isAr ? 'عُكس بالقيد ' : 'Reversed by '}
+            {entry.reversedById
+              ? <Link className="font-semibold text-brand-700 underline" href={`?journal=${encodeURIComponent(entry.reversedById)}`}
+                onClick={event => event.stopPropagation()}><bdi>{entry.reversedByNumber}</bdi></Link>
+              : <bdi>{entry.reversedByNumber}</bdi>}
+          </p>}
+          {entry.source === 'manual_reversal' && entry.sourceId && entry.reference && <p className="mt-1 text-xs text-slate-600">
+            {isAr ? 'عكس للقيد ' : 'Reversal of '}
+            <Link className="font-semibold text-brand-700 underline" href={`?journal=${encodeURIComponent(entry.sourceId)}`}
+              onClick={event => event.stopPropagation()}><bdi>{entry.reference}</bdi></Link>
+          </p>}
+          {entry.recordId && entry.source === 'manual' && isBalanced && !entry.reversedByNumber && onReverse && (
+            <Button size="sm" variant="outline" className="mt-2 whitespace-nowrap"
+              onClick={event => { event.stopPropagation(); onReverse(entry); }}>
+              {isAr ? 'عكس القيد' : 'Reverse entry'}
+            </Button>
           )}
         </td>
       </tr>
@@ -369,10 +412,14 @@ function JournalEntriesTab({
   isAr,
   fmtLocale,
   entries,
+  showDetails,
+  onReverse,
 }: {
   isAr: boolean;
   fmtLocale: string;
   entries: JournalEntry[];
+  showDetails?: boolean;
+  onReverse?: (entry: JournalEntry) => void;
 }) {
   const totalDebit = entries.reduce((s, e) => s + entryTotalDebit(e), 0);
   const totalCredit = entries.reduce((s, e) => s + entryTotalCredit(e), 0);
@@ -457,6 +504,8 @@ function JournalEntriesTab({
                   <EntryRow
                     key={entry.id}
                     entry={entry}
+                    expandedInitially={showDetails}
+                    onReverse={onReverse}
                     isAr={isAr}
                     fmtLocale={fmtLocale}
                   />
@@ -466,7 +515,7 @@ function JournalEntriesTab({
                 <tr className="bg-slate-50 border-t-2 border-slate-200">
                   <td colSpan={5} className="ps-12 pe-4 py-3.5">
                     <span className="text-sm font-bold text-slate-700">
-                      {isAr ? 'مجموع الفترة' : 'Period Total'}
+                      {showDetails ? (isAr ? 'إجمالي القيد' : 'Entry Total') : (isAr ? 'مجموع الفترة' : 'Period Total')}
                     </span>
                   </td>
                   <td className="px-3 py-3.5 text-end hidden lg:table-cell">
@@ -517,6 +566,17 @@ function NewEntryModal({
   onSave: (entry: JournalEntry) => void;
 }) {
   const today = new Date().toISOString().slice(0, 10);
+  const [accounts, setAccounts] = useState<{ code: string; nameAr: string; nameEn: string | null; isActive: boolean; allowDirectEntry: boolean }[]>([]);
+  const [accountLoadFailed, setAccountLoadFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    import('@/lib/api-client').then(({ apiFetch }) =>
+      apiFetch<{ accounts: typeof accounts }>('/api/accounting/coa', { signal: controller.signal })
+    ).then(result => { if (!controller.signal.aborted) setAccounts(result.accounts.filter(row => row.isActive && row.allowDirectEntry)); })
+      .catch(() => { if (!controller.signal.aborted) setAccountLoadFailed(true); });
+    return () => controller.abort();
+  }, []);
+
   const [date, setDate] = useState(today);
   const [type, setType] = useState<EntryType>('principal');
   const [descAr, setDescAr] = useState('');
@@ -531,7 +591,7 @@ function NewEntryModal({
   const isBalanced = totalDebitSAR > 0 && Math.abs(totalDebitSAR - totalCreditSAR) < 0.001;
 
   function updateLine(idx: number, field: keyof LineForm, value: string) {
-    setLines(prev => prev.map((l, i) => i === idx ? { ...l, [field]: value } : l));
+    setLines(prev => prev.map((l, i) => i === idx ? { ...l, ...(field === 'accountCode' ? { bankAccountId: undefined } : {}), [field]: value } : l));
   }
   function addLine() { setLines(prev => [...prev, { ...EMPTY_LINE }]); }
   function removeLine(idx: number) {
@@ -543,13 +603,13 @@ function NewEntryModal({
     setError('');
     if (!descAr.trim()) { setError(isAr ? 'البيان العربي مطلوب' : 'Arabic description is required'); return; }
     const validLines = lines.filter(l => l.accountCode.trim() || Number(l.debitSAR) || Number(l.creditSAR));
+    if (validLines.some(line => !line.accountCode)) { setError(isAr ? 'اختر حسابًا لكل سطر' : 'Select an account for each line'); return; }
     if (validLines.length < 2) { setError(isAr ? 'يجب إدخال سطرين على الأقل' : 'At least 2 lines required'); return; }
     if (!isBalanced) { setError(isAr ? 'يجب أن يتساوى المدين والدائن' : 'Debit must equal Credit'); return; }
 
-    const year    = new Date().getFullYear();
-    const jeNumber = `JE-${year}-${String(Date.now()).slice(-8)}`;
     const mappedLines = validLines.map(l => ({
       accountCode:   l.accountCode.trim(),
+      bankAccountId: l.bankAccountId || undefined,
       accountNameAr: l.accountAr.trim(),
       accountNameEn: l.accountEn.trim() || l.accountAr.trim(),
       accountType:   'asset' as const,
@@ -561,7 +621,7 @@ function NewEntryModal({
     const totalCR = mappedLines.reduce((s, l) => s + l.creditHalalas, 0);
 
     const entry: JournalEntry = {
-      id: jeNumber,
+      id: '',
       date: new Date(date),
       type,
       descAr: descAr.trim(),
@@ -578,32 +638,33 @@ function NewEntryModal({
       })),
     };
 
-    if (agencyId) {
-      setSaving(true);
-      try {
-        const { apiFetch } = await import('@/lib/api-client');
-        await apiFetch('/api/accounting/journal', {
-          method: 'POST',
-          body: JSON.stringify({
-            entryNumber:        jeNumber,
-            date,
-            descriptionAr:      descAr.trim(),
-            descriptionEn:      descEn.trim() || descAr.trim(),
-            reference:          reference.trim() || null,
-            source:             'manual',
-            totalDebitHalalas:  totalDR,
-            totalCreditHalalas: totalCR,
-            isPosted:           true,
-            lines:              mappedLines,
-          }),
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : (isAr ? 'خطأ في الحفظ' : 'Save error'));
-        setSaving(false);
-        return;
-      }
+    if (!agencyId) return;
+    setSaving(true);
+    try {
+      const { apiFetch } = await import('@/lib/api-client');
+      const saved = await apiFetch<{ id: string; entryNumber: string }>('/api/accounting/journal', {
+        method: 'POST',
+        body: JSON.stringify({
+          date,
+          descriptionAr:      descAr.trim(),
+          descriptionEn:      descEn.trim() || descAr.trim(),
+          reference:          reference.trim() || null,
+          source:             'manual',
+          totalDebitHalalas:  totalDR,
+          totalCreditHalalas: totalCR,
+          isPosted:           true,
+          lines:              mappedLines,
+        }),
+      });
+      entry.id = saved.entryNumber;
+      entry.recordId = saved.id;
+      entry.source = 'manual';
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (isAr ? 'خطأ في الحفظ' : 'Save error'));
       setSaving(false);
+      return;
     }
+    setSaving(false);
 
     onSave(entry);
     onClose();
@@ -667,6 +728,9 @@ function NewEntryModal({
             </div>
           </div>
 
+          {accountLoadFailed && <p role="alert" className="text-sm text-red-700">
+            {isAr ? 'تعذّر تحميل دليل الحسابات.' : 'Could not load the chart of accounts.'}
+          </p>}
           {/* Lines */}
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -692,19 +756,27 @@ function NewEntryModal({
                   {lines.map((line, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
                       <td className="ps-3 pe-2 py-1.5">
-                        <input type="text" value={line.accountCode} onChange={e => updateLine(idx, 'accountCode', e.target.value)}
-                          placeholder="1120"
-                          className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs font-mono text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-400" />
+                        <select aria-label={isAr ? 'الحساب' : 'Account'} value={line.accountCode} disabled={!accounts.length}
+                          onChange={event => {
+                            const account = accounts.find(option => option.code === event.target.value);
+                            setLines(previous => previous.map((item, index) => index !== idx ? item : {
+                              ...item, accountCode: account?.code ?? '', accountAr: account?.nameAr ?? '',
+                              accountEn: account?.nameEn ?? '', bankAccountId: undefined,
+                            }));
+                          }} className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs">
+                          <option value="">{isAr ? 'اختر الحساب' : 'Choose account'}</option>
+                          {accounts.map(account => <option key={account.code} value={account.code}>
+                            {account.code} · {isAr ? account.nameAr : account.nameEn || account.nameAr}
+                          </option>)}
+                        </select>
+                        {agencyId && ['1100', '1110'].includes(line.accountCode.trim()) &&
+                          <JournalAccount line={line} isAr={isAr} onChange={id => updateLine(idx, 'bankAccountId', id)} />}
                       </td>
                       <td className="px-2 py-1.5">
-                        <input type="text" value={line.accountAr} onChange={e => updateLine(idx, 'accountAr', e.target.value)}
-                          dir="rtl" placeholder={isAr ? 'اسم الحساب' : 'Account name'}
-                          className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-400" />
+                        <span className="text-sm">{line.accountAr}</span>
                       </td>
                       <td className="px-2 py-1.5 hidden md:table-cell">
-                        <input type="text" value={line.accountEn} onChange={e => updateLine(idx, 'accountEn', e.target.value)}
-                          placeholder="Account name"
-                          className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-400" />
+                        <span className="text-sm">{line.accountEn}</span>
                       </td>
                       <td className="px-2 py-1.5">
                         <input type="number" value={line.debitSAR} onChange={e => updateLine(idx, 'debitSAR', e.target.value)}
@@ -944,6 +1016,13 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
     disputed: 'bg-purple-100 text-purple-700',
   }[s] ?? 'bg-slate-100 text-slate-600');
 
+  const statusLabel = (status: string) => ({
+    pending: isAr ? 'معلق' : 'Pending',
+    paid: isAr ? 'مدفوع' : 'Paid',
+    overdue: isAr ? 'متأخر' : 'Overdue',
+    disputed: isAr ? 'محل اعتراض' : 'Disputed',
+  }[status] ?? status);
+
   if (loading) return (
     <div className="flex items-center justify-center py-20 text-slate-400 text-sm gap-2">
       <Loader2 size={18} className="animate-spin" />
@@ -1004,7 +1083,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
                     <td className="px-4 py-3 text-slate-500">{b.dueDate}</td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(b.status)}`}>
-                        {b.status}
+                        {statusLabel(b.status)}
                       </span>
                     </td>
                   </tr>
@@ -1064,7 +1143,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
                     <td className="px-4 py-3 text-slate-600 max-w-[200px] truncate">{a.reason}</td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(a.status)}`}>
-                        {a.status}
+                        {statusLabel(a.status)}
                       </span>
                     </td>
                   </tr>
@@ -1365,40 +1444,102 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
 type TabId = 'chart' | 'journal' | 'currencies' | 'trial-balance' | 'bsp' | 'fx';
 
 export default function AccountingPage() {
+  return <Suspense><AccountingContent /></Suspense>;
+}
+
+function AccountingContent() {
+  const journalId = useSearchParams().get('journal')?.trim() || '';
+  const router = useRouter();
+  const pathname = usePathname();
   const locale = useLocale();
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const { user } = useAuth();
   const agencyId = user?.agencyId ?? null;
+  const mayReverseJournal = ['owner', 'admin', 'manager', 'accountant'].includes(user?.claims?.role ?? '');
 
-  const [activeTab, setActiveTab] = useState<TabId>('chart');
+  const { financialReportsAvailable, ledgerAvailable, reportSubject, canAccess, isLoading } = useSubscription();
+  const showTrial = financialReportsAvailable && ledgerAvailable && canAccess('accounting');
+  const [defaultTab, setActiveTab] = useState<TabId>('chart');
+  const activeTab = journalId ? 'journal' : defaultTab;
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(true);
+  const [entryLoadError, setEntryLoadError] = useState(false);
+  const [loadedJournalId, setLoadedJournalId] = useState<string | null>(null);
+  const [reverseEntry, setReverseEntry] = useState<JournalEntry | null>(null);
+  const [reverseReason, setReverseReason] = useState('');
+  const [reverseMessage, setReverseMessage] = useState('');
+  const [reverseError, setReverseError] = useState('');
+  const [reversing, setReversing] = useState(false);
+
+  async function reverseJournal() {
+    if (!reverseEntry?.recordId || !reverseReason.trim() || reversing) return;
+    setReversing(true);
+    setReverseError('');
+    try {
+      const { apiFetch } = await import('@/lib/api-client');
+      const result = await apiFetch<{ id: string; entryNumber: string }>(
+        `/api/accounting/journal/${reverseEntry.recordId}/reverse`,
+        { method: 'POST', body: JSON.stringify({ reason: reverseReason }) },
+      );
+      setEntries(current => current.map(entry => entry.recordId === reverseEntry.recordId
+        ? { ...entry, reversedById: result.id, reversedByNumber: result.entryNumber } : entry));
+      setReverseMessage(isAr ? `عُكس القيد برقم ${result.entryNumber}` : `Reversed as ${result.entryNumber}`);
+      setReverseEntry(null);
+      setRefreshKey(value => value + 1);
+    } catch (err) {
+      setReverseError(err instanceof Error ? err.message : (isAr ? 'تعذّر عكس القيد' : 'Could not reverse entry'));
+    } finally { setReversing(false); }
+  }
+
   const [showNewEntry, setShowNewEntry] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [fixingCodes, setFixingCodes] = useState(false);
   const [fixResult, setFixResult] = useState<{ total: number } | null>(null);
 
+  const mayLoadJournal = !isLoading && canAccess('accounting');
+
   useEffect(() => {
-    if (!agencyId) return;
+    if (!agencyId || !mayLoadJournal) return;
     let cancelled = false;
     async function load() {
       setLoadingEntries(true);
+      setEntryLoadError(false);
+      const query = new URLSearchParams({ lines: '1' });
+      if (journalId) query.set('id', journalId);
       try {
         const { apiFetch } = await import('@/lib/api-client');
-        const data = await apiFetch<{ entries: Record<string, unknown>[] }>('/api/accounting/journal?lines=1');
+        const data = await apiFetch<{ entries: Record<string, unknown>[] }>(`/api/accounting/journal?${query}`);
         if (cancelled) return;
         const sorted = data.entries
           .map(d => fsDocToEntry(String(d['entryNumber'] ?? d['id']), d))
           .sort((a, b) => b.date.getTime() - a.date.getTime());
         setEntries(sorted);
+      } catch {
+        if (!cancelled) {
+          setEntries([]);
+          setEntryLoadError(true);
+        }
       } finally {
-        if (!cancelled) setLoadingEntries(false);
+        if (!cancelled) {
+          setLoadedJournalId(journalId);
+          setLoadingEntries(false);
+        }
       }
     }
     void load();
     return () => { cancelled = true; };
-  }, [agencyId, refreshKey]);
+  }, [agencyId, journalId, mayLoadJournal, refreshKey]);
+
+  function selectTab(tab: TabId) {
+    setActiveTab(tab);
+    if (journalId && tab !== 'journal') router.replace(pathname);
+  }
+
+  function showAllJournals() {
+    setActiveTab('journal');
+    router.replace(pathname);
+  }
 
   async function handleFixJournalCodes() {
     setFixingCodes(true);
@@ -1492,10 +1633,10 @@ export default function AccountingPage() {
       <div>
         {/* Tab bar */}
         <div className="flex items-center gap-1 border-b border-surface-border mb-6">
-          {tabs.map((tab) => (
+          {tabs.filter(tab => tab.id !== 'trial-balance' || showTrial).map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => selectTab(tab.id)}
               className={cn(
                 'inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors',
                 'border-b-2 -mb-px',
@@ -1516,23 +1657,55 @@ export default function AccountingPage() {
         )}
 
         {activeTab === 'journal' && (
-          loadingEntries ? (
-            <div className="flex items-center justify-center py-20 text-slate-400 text-sm">
-              {isAr ? 'جارٍ تحميل القيود...' : 'Loading entries...'}
-            </div>
-          ) : entries.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-3 text-slate-400">
-              <BookOpen size={36} className="opacity-30" />
-              <p className="text-sm">{isAr ? 'لا توجد قيود محاسبية بعد' : 'No journal entries yet'}</p>
-              <p className="text-xs">{isAr ? 'ستظهر القيود تلقائياً عند إنشاء الفواتير والمدفوعات' : 'Entries appear automatically when invoices and payments are created'}</p>
-            </div>
-          ) : (
-            <JournalEntriesTab isAr={isAr} fmtLocale={fmtLocale} entries={entries} />
-          )
+          <>
+            {reverseMessage && <p role="status" className="text-sm text-emerald-700">{reverseMessage}</p>}
+            {reverseEntry && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog"
+              aria-modal="true" aria-labelledby="reverse-journal-title"><Card className="w-full max-w-md space-y-3">
+              <h2 id="reverse-journal-title" className="font-semibold">{isAr ? 'عكس القيد ' : 'Reverse entry '}<bdi>{reverseEntry.id}</bdi></h2>
+              <label className="block text-sm">{isAr ? 'سبب العكس' : 'Reason'}
+                <textarea className="block w-full rounded border border-slate-200 p-2" maxLength={500}
+                  value={reverseReason} onChange={event => setReverseReason(event.target.value)} />
+              </label>
+              {reverseError && <p role="alert" className="text-sm text-red-700">{reverseError}</p>}
+              <div className="flex gap-2">
+                <Button size="sm" variant="danger" disabled={!reverseReason.trim()} loading={reversing} onClick={() => void reverseJournal()}>
+                  {isAr ? 'تأكيد العكس' : 'Confirm reversal'}
+                </Button>
+                <Button size="sm" variant="outline" disabled={reversing} onClick={() => setReverseEntry(null)}>
+                  {isAr ? 'إلغاء' : 'Cancel'}
+                </Button>
+              </div>
+            </Card></div>}
+            {journalId && (
+              <Button size="sm" variant="outline" onClick={showAllJournals}>
+                {isAr ? 'عرض جميع القيود' : 'Show all entries'}
+              </Button>
+            )}
+            {loadingEntries || loadedJournalId !== journalId ? (
+              <div role="status" className="flex items-center justify-center py-20 text-slate-500 text-sm">
+                {isAr ? 'جارٍ تحميل القيود...' : 'Loading entries...'}
+              </div>
+            ) : entryLoadError ? (
+              <p role="alert" className="py-8 text-center text-sm text-red-700">
+                {isAr ? 'تعذّر تحميل القيود.' : 'Could not load journal entries.'}
+              </p>
+            ) : entries.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-20 gap-3 text-slate-500">
+                <BookOpen size={36} className="opacity-30" />
+                <p className="text-sm">{journalId
+                  ? (isAr ? 'القيد غير موجود' : 'Journal entry not found')
+                  : (isAr ? 'لا توجد قيود محاسبية بعد' : 'No journal entries yet')}</p>
+                {!journalId && <p className="text-xs">{isAr ? 'ستظهر القيود تلقائياً عند إنشاء الفواتير والمدفوعات' : 'Entries appear automatically when invoices and payments are created'}</p>}
+              </div>
+            ) : (
+              <JournalEntriesTab key={journalId} isAr={isAr} fmtLocale={fmtLocale} entries={entries} showDetails={!!journalId}
+                onReverse={mayReverseJournal ? entry => { setReverseReason(''); setReverseError(''); setReverseEntry(entry); } : undefined} />
+            )}
+          </>
         )}
 
-        {activeTab === 'trial-balance' && (
-          <TrialBalanceTab locale={locale} />
+        {activeTab === 'trial-balance' && showTrial && (
+          <TrialBalanceTab key={reportSubject} locale={locale} standalone />
         )}
 
         {activeTab === 'currencies' && (

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
-import { eq, and, ne } from 'drizzle-orm';
+import { eq, and, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bookings, invoices, bookingLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
+import { userHasFeature } from '@/lib/user-permissions';
 import { logAudit } from '@/lib/audit';
 
 const VALID_STATUSES = new Set(['draft', 'confirmed', 'completed', 'cancelled']);
@@ -14,7 +15,8 @@ const LOCKED_AFTER_INVOICE = new Set([
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
-    const { agencyId } = await verifyAuth(request);
+    const { agencyId, role, permissions } = await verifyAuth(request);
+    const canViewInvoices = userHasFeature(role, permissions, 'invoices');
     const [booking] = await db.select().from(bookings)
       .where(and(eq(bookings.id, params.id), eq(bookings.agencyId, agencyId)));
     if (!booking) return NextResponse.json({ error: 'الحجز غير موجود' }, { status: 404 });
@@ -22,12 +24,20 @@ export async function GET(request: Request, { params }: { params: { id: string }
     // Fetch the booking's live (non-cancelled) invoice ID so the detail page
     // can show payment / refund actions without a separate request.
     const [liveInvoice] = await db
-      .select({ id: invoices.id, invoiceNumber: invoices.invoiceNumber })
+      .select({
+        id: invoices.id,
+        invoiceNumber: invoices.invoiceNumber,
+        status: invoices.status,
+        totalHalalas: invoices.totalHalalas,
+        paidHalalas: invoices.paidHalalas,
+        creditedHalalas: invoices.creditedHalalas,
+      })
       .from(invoices)
       .where(and(
         eq(invoices.bookingId, params.id),
         eq(invoices.agencyId, agencyId),
         ne(invoices.status, 'cancelled'),
+        sql`${invoices.type} IN ('380','388')`,
       ))
       .limit(1);
 
@@ -35,8 +45,22 @@ export async function GET(request: Request, { params }: { params: { id: string }
     const det = (booking.details ?? {}) as Record<string, unknown>;
     const enriched = {
       ...booking,
-      invoiceIds:    liveInvoice ? [liveInvoice.id] : [],
-      invoiceNumber: liveInvoice?.invoiceNumber ?? null,
+      customerName: {
+        ar: booking.customerNameAr ?? '',
+        en: booking.customerNameEn ?? booking.customerNameAr ?? '',
+      },
+      supplierName: String(det['supplierName'] ?? '') || null,
+      supplierRef:  String(det['supplierRef']  ?? '') || null,
+      hasInvoice: !!liveInvoice,
+      paidHalalas: canViewInvoices ? booking.paidHalalas : undefined,
+      ...(canViewInvoices && {
+        invoiceIds: liveInvoice ? [liveInvoice.id] : [],
+        invoiceNumber: liveInvoice?.invoiceNumber ?? null,
+        invoiceStatus: liveInvoice?.status ?? null,
+        invoiceTotalHalalas: liveInvoice?.totalHalalas ?? null,
+        invoicePaidHalalas: liveInvoice?.paidHalalas ?? null,
+        invoiceCreditedHalalas: liveInvoice?.creditedHalalas ?? null,
+      }),
       pricing: {
         revenueModel: String(det['revenueModel'] ?? 'principal'),
         currency:     String(det['currency']     ?? 'SAR'),
@@ -60,6 +84,11 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     assertRole(role, [...ROLES_AGENT_UP]);
     const body = await request.json() as Record<string, unknown>;
     const now  = new Date();
+    const reason = body['cancellationReason'];
+    if (body['status'] === 'cancelled' && reason !== undefined &&
+        (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 500)) {
+      return NextResponse.json({ error: 'سبب الإلغاء غير صالح' }, { status: 400 });
+    }
 
     // Validate status value if provided
     if (body['status'] !== undefined && !VALID_STATUSES.has(body['status'] as string)) {
@@ -69,90 +98,91 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       );
     }
 
-    // Check if booking exists and belongs to this agency
-    const [existing] = await db
-      .select({ id: bookings.id, status: bookings.status })
-      .from(bookings)
-      .where(and(eq(bookings.id, params.id), eq(bookings.agencyId, agencyId)));
-    if (!existing) return NextResponse.json({ error: 'الحجز غير موجود' }, { status: 404 });
+    const result = await db.transaction(async (tx) => {
+      // Check if booking exists and belongs to this agency
+      const [existing] = await tx
+        .select({ id: bookings.id, status: bookings.status })
+        .from(bookings)
+        .where(and(eq(bookings.id, params.id), eq(bookings.agencyId, agencyId))).for('update');
+      if (!existing) return NextResponse.json({ error: 'الحجز غير موجود' }, { status: 404 });
 
-    // Set when this request cancels the booking — triggers a cascade that marks
-    // its booking_lines 'cancelled' too, so the financial source-of-truth never
-    // shows active line items under a cancelled booking (see booking-financials.ts).
-    let cascadeCancelLines = false;
+      // Set when this request cancels the booking — triggers a cascade that marks
+      // its booking_lines 'cancelled' too, so the financial source-of-truth never
+      // shows active line items under a cancelled booking (see booking-financials.ts).
+      let cascadeCancelLines = false;
 
-    // Enforce booking status state machine — cancelled and completed are terminal
-    if (body['status'] !== undefined && body['status'] !== existing.status) {
-      const prevStatus = existing.status;
-      const newStatus  = body['status'] as string;
-      const ALLOWED_TRANSITIONS: Record<string, string[]> = {
-        draft:     ['confirmed', 'cancelled'],
-        confirmed: ['completed', 'cancelled'],
-        completed: [],
-        cancelled: [],
-      };
-      const allowed = ALLOWED_TRANSITIONS[prevStatus] ?? [];
-      if (!allowed.includes(newStatus)) {
-        return NextResponse.json(
-          { error: `Cannot transition booking from '${prevStatus}' to '${newStatus}'` },
-          { status: 422 },
-        );
-      }
-
-      // Block cancelling a booking that still has a live (non-cancelled) invoice.
-      // Cancelling here would leave the invoice + its revenue journal posted while
-      // the booking reads 'cancelled' (operational/ledger divergence). The proper
-      // path is a refund (which unwinds COGS/AP/VAT and cancels the booking) or a
-      // credit note for a paid invoice.
-      if (newStatus === 'cancelled') {
-        const [liveInvoice] = await db
-          .select({ id: invoices.id })
-          .from(invoices)
-          .where(and(
-            eq(invoices.bookingId, params.id),
-            eq(invoices.agencyId, agencyId),
-            ne(invoices.status, 'cancelled'),
-          ))
-          .limit(1);
-        if (liveInvoice) {
+      // Enforce booking status state machine — cancelled and completed are terminal
+      if (body['status'] !== undefined && body['status'] !== existing.status) {
+        const prevStatus = existing.status;
+        const newStatus  = body['status'] as string;
+        const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+          draft:     ['confirmed', 'cancelled'],
+          confirmed: ['completed', 'cancelled'],
+          completed: [],
+          cancelled: [],
+        };
+        const allowed = ALLOWED_TRANSITIONS[prevStatus] ?? [];
+        if (!allowed.includes(newStatus)) {
           return NextResponse.json(
-            { error: 'لا يمكن إلغاء حجز له فاتورة سارية — استخدم الاسترداد أو أصدر إشعاراً دائناً أولاً' },
+            { error: `Cannot transition booking from '${prevStatus}' to '${newStatus}'` },
             { status: 422 },
           );
         }
-        cascadeCancelLines = true;
+
+        // Block cancelling a booking that still has a live (non-cancelled) invoice.
+        // Cancelling here would leave the invoice + its revenue journal posted while
+        // the booking reads 'cancelled' (operational/ledger divergence). The proper
+        // path is a refund (which unwinds COGS/AP/VAT and cancels the booking) or a
+        // credit note for a paid invoice.
+        if (newStatus === 'cancelled') {
+          const [liveInvoice] = await tx
+            .select({ id: invoices.id })
+            .from(invoices)
+            .where(and(
+              eq(invoices.bookingId, params.id),
+              eq(invoices.agencyId, agencyId),
+              ne(invoices.status, 'cancelled'),
+            ))
+            .limit(1);
+          if (liveInvoice) {
+            return NextResponse.json(
+              { error: 'لا يمكن إلغاء حجز له فاتورة سارية — استخدم الاسترداد أو أصدر إشعاراً دائناً أولاً' },
+              { status: 422 },
+            );
+          }
+          cascadeCancelLines = true;
+        }
       }
-    }
 
-    // If financial or structural fields are being modified, check no invoice exists
-    const hasSensitiveChanges = Object.keys(body).some(k => LOCKED_AFTER_INVOICE.has(k));
-    if (hasSensitiveChanges) {
-      const [existingInvoice] = await db
-        .select({ id: invoices.id })
-        .from(invoices)
-        .where(and(eq(invoices.bookingId, params.id), eq(invoices.agencyId, agencyId)))
-        .limit(1);
-      if (existingInvoice) {
-        return NextResponse.json(
-          { error: 'لا يمكن تعديل تفاصيل الحجز بعد إصدار الفاتورة' },
-          { status: 422 },
-        );
+      // If financial or structural fields are being modified, check no invoice exists
+      const hasSensitiveChanges = Object.keys(body).some(k => LOCKED_AFTER_INVOICE.has(k));
+      if (hasSensitiveChanges) {
+        const [existingInvoice] = await tx
+          .select({ id: invoices.id })
+          .from(invoices)
+          .where(and(eq(invoices.bookingId, params.id), eq(invoices.agencyId, agencyId)))
+          .limit(1);
+        if (existingInvoice) {
+          return NextResponse.json(
+            { error: 'لا يمكن تعديل تفاصيل الحجز بعد إصدار الفاتورة' },
+            { status: 422 },
+          );
+        }
       }
-    }
 
-    // Strip internal/auto-computed fields that callers should not set directly.
-    // Financial totals (totalPriceHalalas, costPriceHalalas, profitHalalas) are
-    // derived from booking_lines — they must only be updated via syncBookingTotalsFromLines().
-    const STRIP = new Set([
-      'id', 'agencyId', 'bookingNumber', 'paidHalalas', 'createdBy', 'createdAt',
-      'totalPriceHalalas', 'costPriceHalalas', 'profitHalalas',
-    ]);
-    const patch: Record<string, unknown> = { updatedAt: now };
-    for (const [k, v] of Object.entries(body)) {
-      if (!STRIP.has(k)) patch[k] = v;
-    }
+      // Strip internal/auto-computed fields that callers should not set directly.
+      // Financial totals (totalPriceHalalas, costPriceHalalas, profitHalalas) are
+      // derived from booking_lines — they must only be updated via syncBookingTotalsFromLines().
+      const STRIP = new Set([
+        'id', 'agencyId', 'bookingNumber', 'paidHalalas', 'createdBy', 'createdAt',
+        'totalPriceHalalas', 'costPriceHalalas', 'profitHalalas',
+        'cancellationReason',
+      ]);
+      const patch: Record<string, unknown> = { updatedAt: now };
+      for (const [k, v] of Object.entries(body)) {
+        if (!STRIP.has(k)) patch[k] = v;
+      }
 
-    await db.transaction(async (tx) => {
       await tx
         .update(bookings)
         .set(patch as Partial<typeof bookings.$inferInsert>)
@@ -161,20 +191,24 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       if (cascadeCancelLines) {
         await tx
           .update(bookingLines)
-          .set({ status: 'cancelled', cancelledAt: now, updatedAt: now })
+          .set({ status: 'cancelled', operationalStatus: 'cancelled', cancelledAt: now, updatedAt: now })
           .where(and(
             eq(bookingLines.bookingId, params.id),
             eq(bookingLines.agencyId, agencyId),
             eq(bookingLines.status, 'active'),
           ));
       }
+      return { existing, patch };
     });
+    if (result instanceof NextResponse) return result;
+    const { existing, patch } = result;
 
+    const cancelled = existing.status !== 'cancelled' && patch['status'] === 'cancelled';
     await logAudit({
-      agencyId, userId: uid, action: 'update', resource: 'booking',
+      agencyId, userId: uid, action: cancelled ? 'cancel' : 'update', resource: 'booking',
       resourceId: params.id,
       before: { status: existing.status },
-      after: patch,
+      after: cancelled ? { ...patch, cancellationReason: typeof reason === 'string' ? reason.trim() : undefined } : patch,
     });
 
     return NextResponse.json({ success: true });

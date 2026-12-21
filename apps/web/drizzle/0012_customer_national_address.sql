@@ -1,0 +1,1 @@
+ALTER TABLE "customers" ADD COLUMN "national_address" jsonb;

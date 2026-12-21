@@ -1,17 +1,22 @@
-import { sql } from 'drizzle-orm';
-import { db } from './db';
+import { db, type Tx } from './db';
+import { getTenantAgencyId, runWithTenant } from './tenant-context';
 
-/**
- * Wraps a database transaction with the current agency context.
- * Sets app.current_agency_id so PostgreSQL RLS policies can use it.
- * Usage: await withAgencyContext(agencyId, async (tx) => { ... })
- */
+/** Use only the supplied transaction. db.ts binds its connection before the callback. */
 export async function withAgencyContext<T>(
   agencyId: string,
-  callback: (tx: typeof db) => Promise<T>
+  callback: (tx: Tx) => Promise<T>,
+  config?: Parameters<typeof db.transaction>[1],
 ): Promise<T> {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT set_config('app.current_agency_id', ${agencyId}, true)`);
-    return callback(tx as unknown as typeof db);
+  const current = getTenantAgencyId();
+  if (typeof agencyId !== 'string' || !agencyId.trim() || (current && current !== agencyId)) {
+    throw new Error('Missing or conflicting agency context');
+  }
+  return runWithTenant(agencyId, () => db.transaction(callback, config));
+}
+
+export function readForAgency<T>(agencyId: string, callback: (tx: Tx) => Promise<T>) {
+  return withAgencyContext(agencyId, callback, {
+    isolationLevel: 'repeatable read',
+    accessMode: 'read only',
   });
 }

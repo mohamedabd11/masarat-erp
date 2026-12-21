@@ -5,7 +5,9 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { apiFetch } from '@/lib/api-client';
 import { formatCurrency } from '@/lib/utils';
-import { Layers, AlertTriangle, CheckCircle2, Clock, Ticket, XCircle, Plane } from 'lucide-react';
+import { Layers, CheckCircle2, Clock, Ticket, XCircle, Plane } from 'lucide-react';
+import { useAuth } from '@masarat/firebase';
+import { BookingCancellationDialog } from './BookingCancellationDialog';
 
 interface BookingLine {
   id: string;
@@ -30,6 +32,7 @@ interface Props {
   locale: string;
   isCancelled: boolean;
   hasInvoice: boolean;
+  onChanged: () => void;
 }
 
 const SERVICE_TYPE_LABELS: Record<string, { ar: string; en: string }> = {
@@ -63,14 +66,14 @@ function OpStatusBadge({ status, isAr }: { status: string; isAr: boolean }) {
   );
 }
 
-export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice }: Props) {
+export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice, onChanged }: Props) {
   const isAr = locale === 'ar';
+  const { user } = useAuth();
 
   const [lines, setLines]         = useState<BookingLine[]>([]);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
-  const [cancelError, setCancelError]   = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -84,23 +87,15 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
     }
   }, [bookingId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, isCancelled]);
 
-  async function handleCancelLine(lineId: string) {
-    if (!confirm(isAr ? 'هل أنت متأكد من إلغاء هذا السطر؟' : 'Cancel this line?')) return;
-    setCancellingId(lineId);
-    setCancelError(null);
-    try {
-      await apiFetch(`/api/bookings/${bookingId}/lines/${lineId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ action: 'cancel' }),
-      });
-      await load();
-    } catch (e) {
-      setCancelError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setCancellingId(null);
-    }
+  async function handleCancelLine(lineId: string, reason: string) {
+    await apiFetch(`/api/bookings/${bookingId}/lines/${lineId}`, {
+      method: 'PATCH', body: JSON.stringify({ action: 'cancel', reason }),
+    });
+    setLines(previous => previous.map(line => line.id === lineId
+      ? { ...line, status: 'cancelled', operationalStatus: 'cancelled' } : line));
+    onChanged();
   }
 
   const nonLegacyLines = lines.filter((l) => !l.isLegacy);
@@ -112,7 +107,7 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
     .reduce((s, l) => s + l.totalPriceExclVatHalalas + l.vatHalalas, 0);
 
   const fmt = isAr ? 'ar-SA' : 'en-SA';
-  const canCancelLine = !isCancelled && !hasInvoice;
+  const canCancelLine = !isCancelled && !hasInvoice && ['owner', 'admin', 'manager'].includes(user?.claims.role ?? '');
 
   return (
     <Card>
@@ -142,19 +137,11 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
         <p className="text-sm text-red-600 py-4 text-center">{error}</p>
       ) : (
         <div className="space-y-2">
-          {cancelError && (
-            <div className="flex items-center gap-2 text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2 border border-red-100">
-              <AlertTriangle size={14} />
-              {cancelError}
-            </div>
-          )}
-
           {nonLegacyLines.map((line) => {
             const stLabel = SERVICE_TYPE_LABELS[line.serviceType] ?? { ar: line.serviceType, en: line.serviceType };
             const totalIncl = line.totalPriceExclVatHalalas + line.vatHalalas;
             const isCancelled_ = line.status === 'cancelled';
             const isRefunded_  = line.status === 'refunded';
-            const isCancellingThis = cancellingId === line.id;
 
             return (
               <div
@@ -218,13 +205,11 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
                   {/* Cancel button */}
                   {canCancelLine && line.status === 'active' && (
                     <button
-                      onClick={() => void handleCancelLine(line.id)}
-                      disabled={isCancellingThis}
+                      type="button"
+                      onClick={() => setCancellingId(line.id)}
                       className="flex-shrink-0 text-xs text-red-500 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded transition-colors disabled:opacity-50"
                     >
-                      {isCancellingThis
-                        ? <Spinner size="sm" />
-                        : (isAr ? 'إلغاء' : 'Cancel')}
+                      {isAr ? 'إلغاء' : 'Cancel'}
                     </button>
                   )}
                 </div>
@@ -232,6 +217,10 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
             );
           })}
         </div>
+      )}
+      {cancellingId && (
+        <BookingCancellationDialog isAr={isAr} line onClose={() => setCancellingId(null)}
+          onConfirm={reason => handleCancelLine(cancellingId, reason)} />
       )}
     </Card>
   );

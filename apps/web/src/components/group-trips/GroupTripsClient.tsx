@@ -187,23 +187,27 @@ export function GroupTripsClient({ locale }: { locale: string }) {
   const [q, setQ]                   = useState('');
   const [status, setStatus]         = useState('');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams();
       if (q)      params.set('q',      q);
       if (status) params.set('status', status);
-      const data = await apiFetch<{ trips: GroupTrip[] }>(`/api/group-trips?${params}`);
-      setTrips(data.trips);
+      const data = await apiFetch<{ trips: GroupTrip[] }>(`/api/group-trips?${params}`, { signal });
+      if (!signal?.aborted) setTrips(data.trips);
     } catch (err) {
-      setError(err instanceof Error ? err.message : (isAr ? 'حدث خطأ' : 'An error occurred'));
+      if (!signal?.aborted) setError(err instanceof Error ? err.message : (isAr ? 'حدث خطأ' : 'An error occurred'));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [q, status, isAr]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
 
   return (
     <div className="space-y-6">
@@ -249,7 +253,10 @@ export function GroupTripsClient({ locale }: { locale: string }) {
       {loading ? (
         <div className="flex justify-center py-16"><Spinner size="lg" /></div>
       ) : error ? (
-        <p className="text-sm text-red-600 text-center py-8">{error}</p>
+        <div role="alert" className="space-y-3 text-center py-8 text-sm text-red-700">
+          <p>{error}</p>
+          <Button variant="outline" onClick={() => void load()}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button>
+        </div>
       ) : trips.length === 0 ? (
         <div className="text-center py-16 text-slate-400 space-y-2">
           <Moon size={40} className="mx-auto opacity-30" />

@@ -30,7 +30,7 @@ export async function resolveFlightProvider(
     ));
 
   if (!cred)           throw new Error(`Provider credential not found: ${credentialId}`);
-  if (!cred.isActive)  throw new Error(`Provider credential is inactive: ${credentialId}`);
+  if (!cred.isActive || cred.testStatus !== 'success') throw new Error(`Provider credential has no active verified connection: ${credentialId}`);
 
   return {
     provider:     getProvider(cred.providerCode),
@@ -56,6 +56,7 @@ export async function resolveFlightProviderByCode(
       eq(providerCredentials.agencyId, agencyId),
       eq(providerCredentials.providerCode, providerCode),
       eq(providerCredentials.isActive, true),
+      eq(providerCredentials.testStatus, 'success'),
     ))
     .limit(1);
 

@@ -1,31 +1,36 @@
 import { NextResponse } from 'next/server';
-import { eq, desc, count } from 'drizzle-orm';
+import { and, eq, desc, count } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { suppliers } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
+import { userHasFeature } from '@/lib/user-permissions';
+import { logAudit } from '@/lib/audit';
 
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE     = 200;
 
 export async function GET(request: Request) {
   try {
-    const { agencyId } = await verifyAuth(request);
+    const { agencyId, role, permissions } = await verifyAuth(request);
+    const canViewBalance = userHasFeature(role, permissions, 'accounting');
     const url      = new URL(request.url);
     const page     = Math.max(1, parseInt(url.searchParams.get('page')  ?? '1', 10) || 1);
     const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(url.searchParams.get('limit') ?? String(DEFAULT_PAGE_SIZE), 10) || DEFAULT_PAGE_SIZE));
     const offset   = (page - 1) * pageSize;
+    const id = url.searchParams.get('id');
+    const scope = and(eq(suppliers.agencyId, agencyId), id ? eq(suppliers.id, id) : undefined);
 
     const [{ total }] = await db.select({ total: count(suppliers.id) })
-      .from(suppliers).where(eq(suppliers.agencyId, agencyId));
+      .from(suppliers).where(scope);
 
     const rows = await db.select().from(suppliers)
-      .where(eq(suppliers.agencyId, agencyId))
+      .where(scope)
       .orderBy(desc(suppliers.createdAt))
       .limit(pageSize)
       .offset(offset);
 
     return NextResponse.json({
-      suppliers: rows,
+      suppliers: rows.map(row => ({ ...row, balanceHalalas: canViewBalance ? row.balanceHalalas : undefined })),
       pagination: { page, pageSize, total: Number(total), totalPages: Math.ceil(Number(total) / pageSize) },
     });
   } catch (err) {
@@ -47,6 +52,7 @@ export async function POST(request: Request) {
     await db.transaction(async (tx) => {
       await tx.insert(suppliers).values({ id, agencyId, nameAr: body.nameAr, nameEn: body.nameEn ?? null, type: body.type ?? null, phone: body.phone ?? null, email: body.email ?? null, vatNumber: body.vatNumber ?? null, notes: body.notes ?? null });
     });
+    await logAudit({ agencyId, userId: uid, action: 'create', resource: 'supplier', resourceId: id, after: { nameAr: body.nameAr, type: body.type } });
     return NextResponse.json({ success: true, id });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });

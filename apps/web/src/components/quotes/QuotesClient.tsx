@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import Link from 'next/link';
+import { useState, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
+import type { PresentedQuote as Quote, QuoteItem, QuoteStatus } from '@/lib/quote-presentation';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -12,42 +13,9 @@ import { formatCurrency, formatDate, formatCount } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
   FileText, Plus, Search, X, Send, CheckCircle2, XCircle,
-  Clock, ArrowRight, Printer, Copy, ChevronDown, ChevronRight,
-  AlertTriangle, RotateCcw, TrendingUp, Users, BookOpen,
+  Clock, ArrowRight, Printer, ChevronDown, ChevronRight,
+  AlertTriangle, TrendingUp,
 } from 'lucide-react';
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'converted';
-
-interface QuoteItem {
-  serviceType:  string;
-  customLabel?: string;  // used when serviceType === 'other'
-  description:  string;
-  quantity:     number;
-  unitPriceSAR: number;
-}
-
-interface Quote {
-  id: string;
-  agencyId: string;
-  quoteNumber: string;
-  customerNameAr: string;
-  customerNameEn: string;
-  customerPhone: string;
-  customerEmail: string;
-  issueDate: number;
-  expiryDate: number;
-  status: QuoteStatus;
-  items: QuoteItem[];
-  subtotalHalalas: number;
-  vatHalalas: number;
-  grandTotalHalalas: number;
-  notes: string;
-  terms: string;
-  convertedToBookingId?: string;
-  createdAt: string;
-}
 
 interface QuotesClientProps { locale: string }
 
@@ -100,9 +68,10 @@ function QuoteBadge({ status, isAr }: { status: QuoteStatus; isAr: boolean }) {
 
 // ─── QuoteRow (expandable) ────────────────────────────────────────────────────
 
-function QuoteRow({ q, isAr, fmtLocale, locale, onStatusChange }: {
-  q: Quote; isAr: boolean; fmtLocale: string; locale: string;
-  onStatusChange: (id: string, status: QuoteStatus) => void;
+function QuoteRow({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
+  q: Quote; isAr: boolean; fmtLocale: string;
+  onStatusChange: (id: string, status: QuoteStatus) => Promise<void>;
+  onConvert: (id: string) => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const now = Date.now();
@@ -243,13 +212,13 @@ function QuoteRow({ q, isAr, fmtLocale, locale, onStatusChange }: {
                     </>
                   )}
                   {q.status === 'accepted' && (
-                    <Link
-                      href={`/${locale}/bookings/new?customerNameAr=${encodeURIComponent(q.customerNameAr)}&customerPhone=${encodeURIComponent(q.customerPhone ?? '')}&notes=${encodeURIComponent((isAr ? 'من عرض سعر ' : 'From quote ') + q.quoteNumber)}`}
-                      onClick={e => { e.stopPropagation(); onStatusChange(q.id, 'converted'); }}
+                    <button
+                      type="button"
+                      onClick={e => { e.stopPropagation(); void onConvert(q.id); }}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold hover:bg-brand-700 transition-colors"
                     >
                       <ArrowRight size={12} /> {isAr ? 'تحويل لحجز' : 'Convert to Booking'}
-                    </Link>
+                    </button>
                   )}
                 </div>
               </div>
@@ -261,10 +230,94 @@ function QuoteRow({ q, isAr, fmtLocale, locale, onStatusChange }: {
   );
 }
 
+// ─── QuoteMobileCard (expandable card for phones) ─────────────────────────────
+
+function QuoteMobileCard({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
+  q: Quote; isAr: boolean; fmtLocale: string;
+  onStatusChange: (id: string, status: QuoteStatus) => Promise<void>;
+  onConvert: (id: string) => Promise<void>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const now = Date.now();
+  const expired = q.status === 'sent' && q.expiryDate < now;
+  const services = q.items.slice(0, 2).map(i => {
+    const st = SERVICE_TYPES.find(s => s.key === i.serviceType);
+    return i.customLabel || (isAr ? st?.ar : st?.en) || i.serviceType;
+  }).join(' + ') + (q.items.length > 2 ? ` +${q.items.length - 2}` : '');
+
+  return (
+    <div className="px-4 py-3.5">
+      <button onClick={() => setExpanded(v => !v)} className="w-full text-start flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <span className="text-slate-400 flex-shrink-0">{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
+            <span className="font-mono text-xs font-bold text-brand-700">{q.quoteNumber}</span>
+            {expired && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-semibold">{isAr ? 'منتهي' : 'Expired'}</span>}
+          </span>
+          <span className="text-sm font-bold tabular-nums text-slate-900 flex-shrink-0">{formatCurrency(q.grandTotalHalalas, fmtLocale)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-slate-900 truncate">{isAr ? q.customerNameAr : q.customerNameEn}</p>
+          <QuoteBadge status={expired ? 'expired' : q.status} isAr={isAr} />
+        </div>
+        {services && <p className="text-xs text-slate-400 truncate">{services}</p>}
+      </button>
+
+      {expanded && (
+        <div className="mt-3 pt-3 border-t border-surface-border space-y-3">
+          <div className="space-y-1.5">
+            {q.items.map((item, idx) => {
+              const st = SERVICE_TYPES.find(s => s.key === item.serviceType);
+              return (
+                <div key={idx} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-600 truncate">{item.customLabel || (isAr ? st?.ar : st?.en) || item.serviceType}{item.quantity > 1 ? ` ×${item.quantity}` : ''}</span>
+                  <span className="font-mono tabular-nums text-slate-700 flex-shrink-0">{formatCurrency(item.quantity * item.unitPriceSAR * 100, fmtLocale)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600">
+              <Printer size={12} /> {isAr ? 'طباعة' : 'Print'}
+            </button>
+            {q.status === 'draft' && (
+              <button onClick={() => onStatusChange(q.id, 'sent')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold">
+                <Send size={12} /> {isAr ? 'إرسال للعميل' : 'Send'}
+              </button>
+            )}
+            {q.status === 'sent' && (
+              <>
+                <button onClick={() => onStatusChange(q.id, 'accepted')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">
+                  <CheckCircle2 size={12} /> {isAr ? 'قَبِل' : 'Accept'}
+                </button>
+                <button onClick={() => onStatusChange(q.id, 'rejected')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-100 text-red-700 text-xs font-semibold">
+                  <XCircle size={12} /> {isAr ? 'رفض' : 'Reject'}
+                </button>
+              </>
+            )}
+            {q.status === 'accepted' && (
+              <button
+                type="button"
+                onClick={() => { void onConvert(q.id); }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold">
+                <ArrowRight size={12} /> {isAr ? 'تحويل لحجز' : 'Convert'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── New Quote Modal ───────────────────────────────────────────────────────────
 
 function NewQuoteModal({ isAr, onClose, onSave }: {
-  isAr: boolean; onClose: () => void; onSave: (q: Omit<Quote, 'id'>) => void;
+  isAr: boolean; onClose: () => void; onSave: (q: Omit<Quote, 'id' | 'quoteNumber'>) => Promise<void>;
 }) {
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const today  = new Date().toISOString().slice(0, 10);
@@ -291,7 +344,7 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
     async function loadAgency() {
       try {
         const { apiFetch } = await import('@/lib/api-client');
-        const res = await apiFetch<{ agency: { isVatRegistered: boolean; vatRate?: number; defaultQuoteTerms?: string } }>('/api/settings');
+        const res = await apiFetch<{ agency: { isVatRegistered: boolean; vatRate?: number; defaultQuoteTerms?: string } }>('/api/settings?view=quote');
         if (!cancelled) {
           setAgencyIsVat(res.agency.isVatRegistered === true);
           setAgencyVatRate(res.agency.vatRate ?? 15);
@@ -321,34 +374,38 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
     if (!customerNameAr.trim()) { setError(isAr ? 'اسم العميل بالعربية مطلوب' : 'Customer Arabic name required'); return; }
     if (items.some(i => i.unitPriceSAR <= 0)) { setError(isAr ? 'يجب إدخال سعر لكل خدمة' : 'Price required for each item'); return; }
     setSaving(true);
-    const quoteNum = `QT-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`;
-    onSave({
-      agencyId: '',
-      quoteNumber: quoteNum,
-      customerNameAr: customerNameAr.trim(),
-      customerNameEn: customerNameEn.trim() || customerNameAr.trim(),
-      customerPhone: customerPhone.trim(),
-      customerEmail: customerEmail.trim(),
-      issueDate: new Date(issueDate).getTime(),
-      expiryDate: new Date(expiryDate).getTime(),
-      status: 'draft',
-      items,
-      subtotalHalalas,
-      vatHalalas,
-      grandTotalHalalas,
-      notes: notes.trim(),
-      terms: terms.trim(),
-      createdAt: new Date().toISOString(),
-    });
-    setSaving(false);
-    onClose();
+    setError('');
+    try {
+      await onSave({
+        agencyId: '',
+        customerNameAr: customerNameAr.trim(),
+        customerNameEn: customerNameEn.trim() || customerNameAr.trim(),
+        customerPhone: customerPhone.trim(),
+        customerEmail: customerEmail.trim(),
+        issueDate: new Date(issueDate).getTime(),
+        expiryDate: new Date(expiryDate).getTime(),
+        status: 'draft',
+        items,
+        subtotalHalalas,
+        vatHalalas,
+        grandTotalHalalas,
+        notes: notes.trim(),
+        terms: terms.trim(),
+        createdAt: new Date().toISOString(),
+      });
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (isAr ? 'تعذّر حفظ عرض السعر' : 'Could not save quote'));
+    } finally {
+      setSaving(false);
+    }
   }
 
   const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4">
+      <div className="bg-white animate-slide-up sm:animate-none rounded-t-2xl rounded-b-none sm:rounded-2xl shadow-2xl w-full sm:max-w-4xl max-h-[92vh] flex flex-col">
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-surface-border">
@@ -563,9 +620,11 @@ export function QuotesClient({ locale }: QuotesClientProps) {
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const { user }  = useAuth();
+  const router = useRouter();
 
   const [quotes, setQuotes]         = useState<Quote[]>([]);
   const [loading, setLoading]       = useState(true);
+  const [actionError, setActionError] = useState('');
   const [search, setSearch]         = useState('');
   const [statusFilter, setStatusFilter] = useState<QuoteStatus | 'all'>('all');
   const [showModal, setShowModal]   = useState(false);
@@ -582,20 +641,39 @@ export function QuotesClient({ locale }: QuotesClientProps) {
         const docs = data.quotes;
         docs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setQuotes(docs);
+        setActionError('');
         setLoading(false);
       })
-      .catch(() => setLoading(false));
-  }, [agencyId, tick]);
+      .catch((err: unknown) => {
+        setActionError(err instanceof Error ? err.message : (isAr ? 'تعذّر تحميل عروض الأسعار' : 'Could not load quotes'));
+        setLoading(false);
+      });
+  }, [agencyId, isAr, tick]);
 
-  async function handleSave(data: Omit<Quote, 'id'>) {
-    if (!agencyId) return;
+  async function handleSave(data: Omit<Quote, 'id' | 'quoteNumber'>) {
+    if (!agencyId) throw new Error(isAr ? 'الحساب غير جاهز بعد' : 'Account is not ready yet');
     await apiFetch('/api/quotes', { method: 'POST', body: JSON.stringify(data) });
     setTick(t => t + 1);
   }
 
   async function handleStatusChange(id: string, status: QuoteStatus) {
-    await apiFetch(`/api/quotes/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
-    setTick(t => t + 1);
+    setActionError('');
+    try {
+      await apiFetch(`/api/quotes/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      setTick(t => t + 1);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : (isAr ? 'تعذّر تحديث عرض السعر' : 'Could not update quote'));
+    }
+  }
+
+  async function handleConvert(id: string) {
+    setActionError('');
+    try {
+      const result = await apiFetch<{ bookingId: string }>(`/api/quotes/${id}/convert`, { method: 'POST' });
+      router.push(`/${locale}/bookings/${result.bookingId}`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : (isAr ? 'تعذّر تحويل العرض إلى حجز' : 'Could not convert quote'));
+    }
   }
 
   const now = Date.now();
@@ -646,6 +724,12 @@ export function QuotesClient({ locale }: QuotesClientProps) {
           {isAr ? 'عرض سعر جديد' : 'New Quotation'}
         </Button>
       </div>
+
+      {actionError && (
+        <div role="alert" className="px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+          {actionError}
+        </div>
+      )}
 
       {/* KPIs */}
       <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
@@ -725,7 +809,16 @@ export function QuotesClient({ locale }: QuotesClientProps) {
         />
       ) : (
         <Card padding="none">
-          <div className="overflow-x-auto">
+          {/* Mobile cards */}
+          <div className="sm:hidden divide-y divide-surface-border">
+            {filtered.map(q => (
+              <QuoteMobileCard key={q.id} q={q} isAr={isAr} fmtLocale={fmtLocale}
+                onStatusChange={handleStatusChange} onConvert={handleConvert} />
+            ))}
+          </div>
+
+          {/* Desktop table */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-surface-border bg-slate-50/60">
@@ -740,7 +833,8 @@ export function QuotesClient({ locale }: QuotesClientProps) {
               </thead>
               <tbody className="divide-y divide-surface-border">
                 {filtered.map(q => (
-                  <QuoteRow key={q.id} q={q} isAr={isAr} fmtLocale={fmtLocale} locale={locale} onStatusChange={handleStatusChange} />
+                  <QuoteRow key={q.id} q={q} isAr={isAr} fmtLocale={fmtLocale}
+                    onStatusChange={handleStatusChange} onConvert={handleConvert} />
                 ))}
               </tbody>
             </table>

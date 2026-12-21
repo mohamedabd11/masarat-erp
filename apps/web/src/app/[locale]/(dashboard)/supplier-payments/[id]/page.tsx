@@ -11,6 +11,15 @@ import { PrintablePaymentVoucher } from '@/components/payments/PrintablePaymentV
 import type { PaymentVoucherData } from '@/components/payments/PrintablePaymentVoucher';
 import { Printer, ArrowRight, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import { formatCurrency } from '@/lib/utils';
+import { apiFetch } from '@/lib/api-client';
+import { Input } from '@/components/ui/Input';
+
+interface VoucherJournal {
+  entryNumber: string;
+  lines: { id: string; accountCode: string; accountNameAr: string | null; accountNameEn: string | null;
+    debitHalalas: number; creditHalalas: number }[];
+}
 
 export default function SupplierPaymentVoucherPage({
   params,
@@ -21,8 +30,14 @@ export default function SupplierPaymentVoucherPage({
   const isAr   = locale === 'ar';
   const { user } = useAuth();
   const [data, setData]       = useState<PaymentVoucherData | null>(null);
+  const [journal, setJournal] = useState<VoucherJournal | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState('');
+  const [correction, setCorrection] = useState<{ entryNumber: string; date: string } | null>(null);
+  const [eligible, setEligible] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [correctionError, setCorrectionError] = useState('');
 
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
@@ -32,14 +47,15 @@ export default function SupplierPaymentVoucherPage({
 
     async function load() {
       try {
-        const { apiFetch } = await import('@/lib/api-client');
-
         // ── 1. Load supplier payment record ────────────────────────────────
-        const result = await apiFetch<{ payment: Record<string, unknown> }>(`/api/supplier-payments/${params.id}`);
+        const result = await apiFetch<{
+          payment: Record<string, unknown>; journal: VoucherJournal | null;
+          correction: typeof correction; eligibleForCorrection: boolean;
+        }>(`/api/supplier-payments/${params.id}`);
         const rec = result.payment;
 
         // ── 2. Load agency info ────────────────────────────────────────────
-        const settingsData = await apiFetch<{ agency: Record<string, unknown> }>('/api/settings');
+        const settingsData = await apiFetch<{ agency: Record<string, unknown> }>('/api/settings?view=document');
         const ag = settingsData.agency;
 
         if (cancelled) return;
@@ -74,6 +90,9 @@ export default function SupplierPaymentVoucherPage({
         };
 
         setData(voucher);
+        setJournal(result.journal);
+        setCorrection(result.correction);
+        setEligible(result.eligibleForCorrection);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'حدث خطأ');
       } finally {
@@ -84,6 +103,23 @@ export default function SupplierPaymentVoucherPage({
     void load();
     return () => { cancelled = true; };
   }, [params.id, isAr, user]);
+
+  async function saveCorrection(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const reason = String(new FormData(event.currentTarget).get('reason') ?? '').trim();
+    setBusy(true);
+    setCorrectionError('');
+    try {
+      const result = await apiFetch<{ entryNumber: string; date: string }>(`/api/supplier-payments/${params.id}/reclassify-expense`, {
+        method: 'POST', body: JSON.stringify({ reason }),
+      });
+      setCorrection(result);
+      setCorrecting(false);
+    } catch (err) {
+      setCorrectionError(err instanceof Error ? err.message : (isAr ? 'تعذّر تصحيح السند' : 'Unable to correct the voucher'));
+    } finally { setBusy(false); }
+  }
 
   if (loading) {
     return (
@@ -124,6 +160,39 @@ export default function SupplierPaymentVoucherPage({
       </div>
 
       <PrintablePaymentVoucher data={data} />
+      {correction ? <p role="status" className="mx-auto mt-4 max-w-3xl rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">
+        {isAr ? 'تم تصنيف المصروف بقيد التصحيح ' : 'Expense reclassified by journal entry '}<bdi>{correction.entryNumber}</bdi>
+      </p> : eligible && ['owner', 'admin', 'manager', 'accountant'].includes(user?.claims.role ?? '') && (
+        <div className="mx-auto mt-4 max-w-3xl rounded-xl border bg-white p-4 print:hidden">
+          {!correcting ? <Button variant="outline" onClick={() => setCorrecting(true)}>
+            {isAr ? 'تصحيح التصنيف إلى مصروف تشغيلي' : 'Reclassify as operating expense'}
+          </Button> : <form onSubmit={saveCorrection} className="space-y-3">
+            <p className="text-sm">{isAr ? 'يرحّل قيدًا من المصروفات التشغيلية إلى ذمم الموردين لتصحيح هذا السند.' : 'Posts a correction debiting operating expenses and crediting supplier payables.'}</p>
+            <Input label={isAr ? 'سبب التصحيح ومرجع الإثبات' : 'Reason and evidence reference'} name="reason" required minLength={5} maxLength={500} />
+            {correctionError && <p role="alert" className="text-sm text-red-700">{correctionError}</p>}
+            <div className="flex gap-2">
+              <Button type="submit" loading={busy}>{isAr ? 'ترحيل التصحيح' : 'Post correction'}</Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setCorrecting(false)}>{isAr ? 'إلغاء' : 'Cancel'}</Button>
+            </div>
+          </form>}
+        </div>
+      )}
+      {journal && (
+        <section className="mx-auto mt-4 max-w-3xl space-y-2 rounded-xl bg-white p-4 print:hidden">
+          <h2 className="font-semibold text-slate-900">
+            {isAr ? 'قيد السند' : 'Voucher journal entry'} <bdi>{journal.entryNumber}</bdi>
+          </h2>
+          <ul className="divide-y divide-slate-100 text-sm">
+            {journal.lines.map(line => (
+              <li key={line.id} className="flex flex-wrap justify-between gap-x-4 py-2">
+                <span><bdi>{line.accountCode}</bdi> {isAr ? line.accountNameAr : line.accountNameEn}</span>
+                <span>{line.debitHalalas > 0 ? (isAr ? 'مدين' : 'Debit') : (isAr ? 'دائن' : 'Credit')}{' '}
+                  {formatCurrency(line.debitHalalas || line.creditHalalas, isAr ? 'ar-SA' : 'en-SA')}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <style>{`
         @media print {

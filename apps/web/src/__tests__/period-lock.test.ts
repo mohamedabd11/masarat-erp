@@ -22,6 +22,7 @@ vi.mock('@/lib/schema', () => ({
 vi.mock('drizzle-orm', () => ({
   eq: vi.fn((col, val) => ({ col, val, op: 'eq' })),
   and: vi.fn((...args) => ({ args, op: 'and' })),
+  sql: vi.fn(),
   desc: vi.fn((col) => ({ col, op: 'desc' })),
 }));
 
@@ -32,6 +33,7 @@ vi.mock('drizzle-orm', () => ({
 
 function makeMockDb(returnRows: Record<string, unknown>[]) {
   const chain = {
+    execute: vi.fn(),
     select: vi.fn().mockReturnThis(),
     from: vi.fn().mockReturnThis(),
     where: vi.fn().mockReturnThis(),
@@ -155,6 +157,7 @@ describe('assertPeriodOpen', () => {
   it('يقفل ضمنياً شهراً قبل أحدث فترة مقفلة دون صف صريح (MED-1)', async () => {
     // explicit lookup → [] (no row), latest-locked lookup → 2024/06 locked.
     const chain = {
+      execute: vi.fn(),
       select: vi.fn().mockReturnThis(),
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
@@ -168,6 +171,7 @@ describe('assertPeriodOpen', () => {
 
   it('لا يقفل شهراً بعد أحدث فترة مقفلة (MED-1)', async () => {
     const chain = {
+      execute: vi.fn(),
       select: vi.fn().mockReturnThis(),
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
@@ -185,6 +189,7 @@ describe('assertPeriodOpen', () => {
   it('يُعيد تمرير خطأ قاعدة البيانات إذا حدث خطأ', async () => {
     const dbError = new Error('connection timeout');
     const chain = {
+      execute: vi.fn(),
       select: vi.fn().mockReturnThis(),
       from: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),

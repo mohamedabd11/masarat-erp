@@ -15,6 +15,7 @@ import {
   FileText, FileX, FileCheck,
 } from 'lucide-react';
 import type { BookingType } from '@/lib/schema';
+import { invoiceSettlementStatus } from '@/lib/invoice-presentation';
 
 // ─── Invoice status badge ─────────────────────────────────────────────────────
 
@@ -31,6 +32,12 @@ function InvoiceBadge({
     <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700">
       <FileCheck size={10} />
       {isAr ? 'مدفوع' : 'Paid'}
+    </span>
+  );
+  if (paymentStatus === 'settled') return (
+    <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700">
+      <FileCheck size={10} />
+      {isAr ? 'تمت التسوية' : 'Settled'}
     </span>
   );
   if (paymentStatus === 'partial') return (
@@ -57,6 +64,7 @@ function InvoiceBadge({
 interface BookingsClientProps {
   locale: string;
   bookingType?: BookingType;
+  customTypeId?: string;
   initialQuery?: string;
 }
 
@@ -83,9 +91,9 @@ const STATUS_TABS: { id: StatusFilter; ar: string; en: string }[] = [
   { id: 'cancelled', ar: 'ملغي',    en: 'Cancelled' },
 ];
 
-export function BookingsClient({ locale, bookingType, initialQuery = '' }: BookingsClientProps) {
+export function BookingsClient({ locale, bookingType, customTypeId, initialQuery = '' }: BookingsClientProps) {
   const { bookings, loading, error, hasMore, loadNextPage, loadingMore } =
-    useFirestoreBookings({ pageSize: 50, type: bookingType });
+    useFirestoreBookings({ pageSize: 50, type: bookingType, customTypeId });
 
   const [search, setSearch]             = useState(initialQuery);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -93,8 +101,9 @@ export function BookingsClient({ locale, bookingType, initialQuery = '' }: Booki
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
   // ── KPIs ────────────────────────────────────────────────────────────────────
-  const revenue   = bookings.reduce((s, b) => s + (b.totalPriceHalalas ?? 0), 0);
-  const paid      = bookings.reduce((s, b) => s + (b.paidHalalas ?? 0), 0);
+  const financiallyActive = bookings.filter(b => b.status !== 'cancelled');
+  const revenue   = financiallyActive.reduce((s, b) => s + (b.totalPriceHalalas ?? 0), 0);
+  const paid      = financiallyActive.reduce((s, b) => s + (b.paidHalalas ?? 0), 0);
   const pending   = bookings.filter(b => b.status === 'draft').length;
   const active    = bookings.filter(b => b.status === 'confirmed').length;
   const completed = bookings.filter(b => b.status === 'completed').length;
@@ -122,7 +131,7 @@ export function BookingsClient({ locale, bookingType, initialQuery = '' }: Booki
       {/* ── KPI strip ─────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         {[
-          { icon: TrendingUp,   bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'إجمالي الإيرادات' : 'Total Revenue',   value: formatCurrency(revenue, fmtLocale) },
+          { icon: TrendingUp,   bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'قيمة الحجوزات' : 'Booking Value',   value: formatCurrency(revenue, fmtLocale) },
           { icon: Wallet,       bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'المحصّل' : 'Collected',                value: formatCurrency(paid, fmtLocale) },
           { icon: Clock,        bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'مسودة' : 'Draft',                      value: formatCount(pending, fmtLocale) },
           { icon: CheckCircle2, bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'نشط' : 'Active',                       value: formatCount(active, fmtLocale) },
@@ -162,7 +171,7 @@ export function BookingsClient({ locale, bookingType, initialQuery = '' }: Booki
           )}
         </div>
         <Link
-          href={`/${locale}/bookings/new`}
+          href={`/${locale}/bookings/new${customTypeId ? `?customTypeId=${encodeURIComponent(customTypeId)}` : bookingType ? `?type=${encodeURIComponent(bookingType)}` : ''}`}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 transition-colors shadow-sm whitespace-nowrap"
         >
           <Plus size={15} />
@@ -211,13 +220,19 @@ export function BookingsClient({ locale, bookingType, initialQuery = '' }: Booki
           <div className="sm:hidden divide-y divide-surface-border">
             {filtered.map(b => {
               const name      = isAr ? (b.customerNameAr ?? b.customerNameEn ?? '') : (b.customerNameEn ?? b.customerNameAr ?? '');
-              const typeMeta  = TYPE_META[b.serviceType] ?? { ar: b.serviceType, en: b.serviceType, bg: 'bg-slate-100', text: 'text-slate-600' };
-              const total     = b.totalPriceHalalas ?? 0;
-              const paidAmt   = b.paidHalalas ?? 0;
-              const paidPct   = total > 0 ? Math.min(100, Math.round((paidAmt / total) * 100)) : 0;
+              const typeMeta  = (b.customTypeName ? { ar: b.customTypeName, en: b.customTypeName, bg: 'bg-slate-100', text: 'text-slate-600' } : TYPE_META[b.serviceType]) ?? { ar: b.serviceType, en: b.serviceType, bg: 'bg-slate-100', text: 'text-slate-600' };
+              const total     = b.invoiceTotalHalalas ?? b.totalPriceHalalas ?? 0;
+              const paidAmt   = b.invoicePaidHalalas ?? b.paidHalalas ?? 0;
+              const credited  = b.invoiceCreditedHalalas ?? 0;
+              const paidPct   = total > 0 ? Math.min(100, Math.round(((paidAmt + credited) / total) * 100)) : 0;
               const createdAt = b.createdAt ? new Date(b.createdAt as unknown as string) : null;
               const hasInvoice = !!(b as Record<string, unknown>)['hasInvoice'];
-              const bPaymentStatus = paidAmt >= total && total > 0 ? 'fully_paid' : paidAmt > 0 ? 'partial' : 'unpaid';
+              const bPaymentStatus = invoiceSettlementStatus({
+                status: b.invoiceStatus ?? (b.status === 'cancelled' ? 'unpaid' : b.status),
+                totalHalalas: total,
+                paidHalalas: paidAmt,
+                creditedHalalas: credited,
+              }, b.status === 'refunded');
 
               return (
                 <Link key={b.id} href={`/${locale}/bookings/${b.id}`}
@@ -279,13 +294,19 @@ export function BookingsClient({ locale, bookingType, initialQuery = '' }: Booki
               <tbody className="divide-y divide-surface-border">
                 {filtered.map(b => {
                   const name       = isAr ? (b.customerNameAr ?? b.customerNameEn ?? '') : (b.customerNameEn ?? b.customerNameAr ?? '');
-                  const typeMeta   = TYPE_META[b.serviceType] ?? { ar: b.serviceType, en: b.serviceType, bg: 'bg-slate-100', text: 'text-slate-600' };
-                  const total      = b.totalPriceHalalas ?? 0;
-                  const paidAmt    = b.paidHalalas ?? 0;
-                  const paidPct    = total > 0 ? Math.min(100, Math.round((paidAmt / total) * 100)) : 0;
+                  const typeMeta   = (b.customTypeName ? { ar: b.customTypeName, en: b.customTypeName, bg: 'bg-slate-100', text: 'text-slate-600' } : TYPE_META[b.serviceType]) ?? { ar: b.serviceType, en: b.serviceType, bg: 'bg-slate-100', text: 'text-slate-600' };
+                  const total      = b.invoiceTotalHalalas ?? b.totalPriceHalalas ?? 0;
+                  const paidAmt    = b.invoicePaidHalalas ?? b.paidHalalas ?? 0;
+                  const credited   = b.invoiceCreditedHalalas ?? 0;
+                  const paidPct    = total > 0 ? Math.min(100, Math.round(((paidAmt + credited) / total) * 100)) : 0;
                   const createdAt  = b.createdAt ? new Date(b.createdAt as unknown as string) : null;
                   const hasInvoice = !!(b as Record<string, unknown>)['hasInvoice'];
-                  const bPaymentStatus = paidAmt >= total && total > 0 ? 'fully_paid' : paidAmt > 0 ? 'partial' : 'unpaid';
+                  const bPaymentStatus = invoiceSettlementStatus({
+                    status: b.invoiceStatus ?? (b.status === 'cancelled' ? 'unpaid' : b.status),
+                    totalHalalas: total,
+                    paidHalalas: paidAmt,
+                    creditedHalalas: credited,
+                  }, b.status === 'refunded');
 
                   return (
                     <tr key={b.id} className="hover:bg-slate-50/60 transition-colors group">
@@ -313,7 +334,9 @@ export function BookingsClient({ locale, bookingType, initialQuery = '' }: Booki
                           <div className="flex items-center justify-between mb-1">
                             <span className="text-[10px] text-slate-400">{paidPct}%</span>
                             <span className="text-[10px] text-slate-400">
-                              {paidPct === 100 ? (isAr ? 'مكتمل' : 'Paid') : (isAr ? 'جزئي' : 'Partial')}
+                              {paidPct === 100
+                                ? (credited > 0 ? (isAr ? 'مسوّى' : 'Settled') : (isAr ? 'مكتمل' : 'Paid'))
+                                : (isAr ? 'جزئي' : 'Partial')}
                             </span>
                           </div>
                           <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">

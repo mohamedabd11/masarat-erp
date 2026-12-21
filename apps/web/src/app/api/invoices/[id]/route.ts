@@ -1,7 +1,9 @@
+import { GL } from '@/lib/gl-accounts';
+import { reverseSupplierCosts } from '@/lib/supplier-control';
 import { NextResponse } from 'next/server';
 import { eq, and, ne } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { invoices, journalEntries, journalLines } from '@/lib/schema';
+import { agencies, invoices, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, ApiAuthError, BusinessError, assertRole, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { logAudit } from '@/lib/audit';
 import { assertPeriodOpen } from '@/lib/period-lock';
@@ -13,7 +15,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
     const [invoice] = await db.select().from(invoices)
       .where(and(eq(invoices.id, params.id), eq(invoices.agencyId, agencyId)));
     if (!invoice) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 });
-    return NextResponse.json({ invoice });
+    const [agency] = invoice.isEInvoice ? await db.select({ environment: agencies.zatcaEnvironment })
+      .from(agencies).where(eq(agencies.id, agencyId)) : [];
+    return NextResponse.json({ invoice, zatcaConfiguredEnvironment: agency?.environment ?? null });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
@@ -30,18 +34,26 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       return NextResponse.json({ error: 'إجراء غير معروف' }, { status: 400 });
     }
 
-    const [invoice] = await db.select().from(invoices)
-      .where(and(eq(invoices.id, params.id), eq(invoices.agencyId, agencyId)));
-    if (!invoice) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 });
-
-    if (invoice.status === 'cancelled') {
-      return NextResponse.json({ error: 'الفاتورة ملغاة بالفعل' }, { status: 409 });
-    }
-    if (invoice.status === 'paid' || invoice.paidHalalas > 0) {
-      return NextResponse.json({ error: 'لا يمكن إلغاء فاتورة مدفوعة — يرجى إصدار إشعار دائن بدلاً من ذلك' }, { status: 409 });
-    }
-
     await db.transaction(async (tx) => {
+      // Serialize cancellation with linked note creation. A full reversal
+      // would otherwise duplicate a credit or leave an active debit orphaned.
+      const [invoice] = await tx.select().from(invoices)
+        .where(and(eq(invoices.id, params.id), eq(invoices.agencyId, agencyId))).for('update');
+      if (!invoice) throw new BusinessError('الفاتورة غير موجودة', 404);
+      if (invoice.status === 'cancelled') throw new BusinessError('الفاتورة ملغاة بالفعل', 409);
+      if (invoice.type === '381' || invoice.creditedHalalas > 0 || invoice.cancelledHalalas > 0
+          || ['refunded', 'credit_noted'].includes(invoice.status)) {
+        throw new BusinessError('لا يمكن عكس إشعار دائن أو فاتورة سبق تسويتها بإشعار أو استرداد', 409);
+      }
+      if (invoice.status === 'paid' || invoice.paidHalalas > 0) {
+        throw new BusinessError('لا يمكن إلغاء فاتورة مدفوعة — يرجى إصدار إشعار دائن بدلاً من ذلك', 409);
+      }
+      const [linked] = await tx.select({ id: invoices.id }).from(invoices).where(and(
+        eq(invoices.agencyId, agencyId), eq(invoices.originalInvoiceId, params.id),
+        ne(invoices.status, 'cancelled'),
+      )).limit(1);
+      if (linked) throw new BusinessError('لا يمكن إلغاء فاتورة مرتبطة بإشعار سارٍ', 409);
+
       const now = new Date();
       const today = now.toISOString().split('T')[0]!;
       await assertPeriodOpen(agencyId, today, tx);
@@ -74,11 +86,15 @@ export async function PATCH(request: Request, { params }: { params: { id: string
           eq(journalEntries.source, 'invoice'),
         ));
 
+      let apReversal = 0;
       for (const je of allInvoiceJEs) {
         const origLines = await tx.select().from(journalLines)
           .where(and(eq(journalLines.entryId, je.id), eq(journalLines.agencyId, agencyId)));
         if (origLines.length === 0) continue;
 
+        for (const line of origLines) {
+          if (line.accountCode === GL.payableSupplier.code) apReversal += line.creditHalalas - line.debitHalalas;
+        }
         const revJeNumber = await getNextJournalNumber(agencyId, now.getFullYear(), tx);
         const revJeId = crypto.randomUUID();
         await tx.insert(journalEntries).values({
@@ -103,6 +119,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
             sortOrder: idx + 1,
           }))
         );
+      }
+      if (invoice.bookingId && ['380', '388'].includes(invoice.type)) {
+        await reverseSupplierCosts(tx, agencyId, invoice.bookingId, invoice.id, apReversal, now, 'cancel');
       }
     });
 

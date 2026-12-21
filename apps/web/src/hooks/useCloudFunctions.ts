@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { confirmDelivery, deliveryFetch } from '@/lib/confirm-delivery';
+
+import { useState, useCallback, useRef } from 'react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -12,11 +14,20 @@ export interface CreateInvoiceResponse {
 }
 
 export interface ProcessPaymentResponse {
+  recovered?: boolean;
   success: boolean;
   paymentId: string;
   receiptNumber: string;
   remainingDueHalalas: number;
   invoiceStatus: string;
+  currentInvoice?: {
+    type: string;
+    status: string;
+    totalHalalas: number;
+    paidHalalas: number;
+    creditedHalalas: number;
+    cancelledHalalas: number;
+  };
 }
 
 export interface ProcessRefundResponse {
@@ -26,6 +37,7 @@ export interface ProcessRefundResponse {
 }
 
 export interface ProcessPaymentRequest {
+  bankAccountId?: string;
   bookingId?: string;
   invoiceId: string;
   agencyId: string;
@@ -36,11 +48,14 @@ export interface ProcessPaymentRequest {
 }
 
 export interface ProcessRefundRequest {
+  bankAccountId?: string;
   bookingId: string;
   invoiceId: string;
   agencyId: string;
   refundAmountHalalas: number;
   cancellationFeeHalalas: number;
+  cancelledTotalHalalas?: number;
+  expectedCancelledHalalas?: number;
   reason: string;
 }
 
@@ -58,7 +73,7 @@ async function getAuthToken(): Promise<string> {
 
 async function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const token = await getAuthToken();
-  const res = await fetch(path, {
+  const res = await deliveryFetch(path, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -70,6 +85,7 @@ async function apiPost<T>(path: string, body: Record<string, unknown>): Promise<
   if (!res.ok) {
     throw new Error((json['error'] as string) ?? 'حدث خطأ غير متوقع');
   }
+  await confirmDelivery(path, token, json);
   return json as T;
 }
 
@@ -103,13 +119,17 @@ export function useCreateInvoice() {
     data: null,
   });
 
+  const attempt = useRef<{ agencyId: string; bookingId: string; key: string } | null>(null);
   const createInvoice = useCallback(
-    async (bookingId: string, _agencyId: string, _grandTotalHalalas?: number) => {
+    async (bookingId: string, agencyId: string, _grandTotalHalalas?: number) => {
       setState({ loading: true, error: null, data: null });
       try {
+        if (!attempt.current || attempt.current.bookingId !== bookingId || attempt.current.agencyId !== agencyId) {
+          attempt.current = { agencyId, bookingId, key: crypto.randomUUID() };
+        }
         const result = await apiPost<CreateInvoiceResponse>('/api/invoices/create', {
           bookingId,
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: attempt.current.key,
         });
         setState({ loading: false, error: null, data: result });
         return result;
@@ -123,7 +143,7 @@ export function useCreateInvoice() {
   );
 
   const reset = useCallback(
-    () => setState({ loading: false, error: null, data: null }),
+    () => { attempt.current = null; setState({ loading: false, error: null, data: null }); },
     [],
   );
 
@@ -137,19 +157,24 @@ export function useProcessPayment() {
     data: null,
   });
 
+  // A lost response must not turn a retry into a second charge.
+  const key = useRef<string | null>(null);
   const processPayment = useCallback(
     async (req: Omit<ProcessPaymentRequest, 'idempotencyKey'>) => {
       setState({ loading: true, error: null, data: null });
       try {
+        key.current ??= crypto.randomUUID();
         const result = await apiPost<ProcessPaymentResponse>('/api/payments/record', {
+          bankAccountId: req.bankAccountId,
           bookingId: req.bookingId,
           invoiceId: req.invoiceId,
           amountHalalas: req.amountHalalas,
           paymentMethod: req.paymentMethod,
           reference: req.reference,
           notes: req.notes,
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: key.current,
         });
+        key.current = null;
         setState({ loading: false, error: null, data: result });
         return result;
       } catch (err) {
@@ -162,7 +187,7 @@ export function useProcessPayment() {
   );
 
   const reset = useCallback(
-    () => setState({ loading: false, error: null, data: null }),
+    () => { key.current = null; setState({ loading: false, error: null, data: null }); },
     [],
   );
 
@@ -175,19 +200,30 @@ export function useProcessRefund() {
     error: null,
     data: null,
   });
+  // Keep one key for the whole logical refund attempt. If the server commits
+  // but the response is lost, pressing retry must replay the same result rather
+  // than issuing a second partial refund with a fresh key.
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   const processRefund = useCallback(
     async (req: Omit<ProcessRefundRequest, 'idempotencyKey'>) => {
       setState({ loading: true, error: null, data: null });
       try {
+        idempotencyKeyRef.current ??= crypto.randomUUID();
         const result = await apiPost<ProcessRefundResponse>('/api/refunds/process', {
+          bankAccountId: req.bankAccountId,
           bookingId: req.bookingId,
           originalInvoiceId: req.invoiceId,
           refundAmountHalalas: req.refundAmountHalalas,
           cancellationFeeHalalas: req.cancellationFeeHalalas,
+          cancelledTotalHalalas: req.cancelledTotalHalalas,
+          expectedCancelledHalalas: req.expectedCancelledHalalas,
           reason: req.reason,
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: idempotencyKeyRef.current,
         });
+        // A confirmed response completes this logical attempt. A future refund
+        // from the same mounted UI receives a new key.
+        idempotencyKeyRef.current = null;
         setState({ loading: false, error: null, data: result });
         return result;
       } catch (err) {

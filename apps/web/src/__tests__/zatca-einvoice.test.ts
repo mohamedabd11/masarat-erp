@@ -247,3 +247,26 @@ describe('parseStoredInvoiceItems — يحافظ على vatCategory/exemptionRea
     expect(items![0]!.exemptionReason).toBeUndefined();
   });
 });
+
+describe('VAT percentage consistency across lines and subtotals', () => {
+  for (const [net, vat, percent] of [[100000, 5000, '5.00'], [10, 2, '15.00']] as const) {
+    it('reconciles legacy totals at ' + percent, () => {
+      const { invoice } = buildZatcaInvoiceRecord({
+        ...BASE, subtotalHalalas: net, vatHalalas: vat, totalHalalas: net + vat,
+      });
+      const xml = buildInvoiceXml(invoice, 'previous');
+      expect(xml.match(/<cbc:Percent>[\d.]+<\/cbc:Percent>/g)).toEqual(
+        Array(2).fill(`<cbc:Percent>${percent}</cbc:Percent>`),
+      );
+    });
+  }
+  it('retains an explicit standard rate even on a one-halala line', () => {
+    const { invoice } = buildZatcaInvoiceRecord({
+      ...BASE, subtotalHalalas: 1, vatHalalas: 0, totalHalalas: 1,
+      items: [{ description: 'service', quantity: 1, unitPriceHalalas: 1, totalHalalas: 1,
+        vatHalalas: 0, vatCategory: 'S', vatRateBps: 1500 }],
+    });
+    expect(invoice.lines[0]).toMatchObject({ vatCategory: 'S', vatRate: 0.15 });
+    expect(buildInvoiceXml(invoice, 'previous').match(/<cbc:Percent>15\.00<\/cbc:Percent>/g)).toHaveLength(2);
+  });
+});

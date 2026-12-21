@@ -11,7 +11,7 @@ import { markOverdueInstallments } from '@/lib/payment-plans';
 import { requireCronAuth } from '@/lib/cron-auth';
 import type { ExchangeResult } from '@/lib/providers/types';
 
-// Invoked by Vercel Cron: "30 * * * *" (offset 30 min from expire-pnrs at :00)
+// Both vercel.json files schedule this route at 03:00 UTC daily.
 // Authorization: Bearer ${CRON_SECRET}
 // CRON_SECRET is required in every environment — missing/invalid → 401 (fail closed)
 //
@@ -59,14 +59,18 @@ export async function GET(request: Request) {
     recurring = { generated: 0, skipped: 0, errors: 1, invoiceIds: [] };
   }
 
+  let recognitionUnavailable = false;
   let revenueRecognition: Awaited<ReturnType<typeof recognizeDueRevenue>> = { recognized: 0, skipped: 0, errors: 0, invoiceIds: [] };
   try {
-    revenueRecognition = await recognizeDueRevenue(now);
+    revenueRecognition = await recognizeDueRevenue(now, now.getTime() + 40_000);
   } catch (err) {
     console.error(JSON.stringify({ event: 'revenue_recognition_in_reconcile_failed', error: String(err) }));
+    recognitionUnavailable = true;
     revenueRecognition = { recognized: 0, skipped: 0, errors: 1, invoiceIds: [] };
   }
 
+  // Finish ticket reconciliation even if retry ordering could not be saved.
+  const responseStatus = recognitionUnavailable || revenueRecognition.retrySaveErrors ? 503 : 200;
   let overdueInstallments: { marked: number; errors: number } = { marked: 0, errors: 0 };
   try {
     overdueInstallments = await markOverdueInstallments(now);
@@ -97,7 +101,7 @@ export async function GET(request: Request) {
     .limit(50);
 
   if (batch.length === 0) {
-    return NextResponse.json({ reconciled: 0, voided: 0, reset: 0, manualReview: 0, deferred: 0, recurring, revenueRecognition, overdueInstallments });
+    return NextResponse.json({ reconciled: 0, voided: 0, reset: 0, manualReview: 0, deferred: 0, recurring, revenueRecognition, overdueInstallments }, { status: responseStatus });
   }
 
   let reconciled   = 0;
@@ -213,7 +217,7 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ reconciled, voided, reset, manualReview, deferred, recurring, revenueRecognition, overdueInstallments });
+  return NextResponse.json({ reconciled, voided, reset, manualReview, deferred, recurring, revenueRecognition, overdueInstallments }, { status: responseStatus });
 }
 
 // ── Handlers ─────────────────────────────────────────────────────────────────

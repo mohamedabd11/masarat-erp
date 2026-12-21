@@ -1,14 +1,21 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
+import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { Spinner } from '@/components/ui/Spinner';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
+import { isCreditNote, signedInvoiceTotal } from '@/lib/invoice-presentation';
+import { NationalAddressInputs } from '@/components/customers/NationalAddressInputs';
+import { BUYER_ADDRESS_ERROR_AR, BUYER_ADDRESS_ERROR_EN, buyerAddressFromForm, buyerAddressText, readBuyerAddress, type BuyerAddress } from '@/lib/buyer-address';
 import {
   ArrowRight, ArrowLeft, User, Phone, Mail, BookOpen, TrendingUp,
   Calendar, Printer, AlertCircle, CheckCircle2,
@@ -22,6 +29,7 @@ type EntryType = 'invoice' | 'payment' | 'refund' | 'adjustment';
 interface StatementEntry {
   id: string;
   date: Date;
+  createdAt?: string;
   type: EntryType;
   descAr: string;
   descEn: string;
@@ -36,14 +44,21 @@ interface CustomerData {
   nameEn: string;
   phone: string;
   email: string;
+  vatNumber: string | null;
+  nationalAddress: BuyerAddress | null;
   nationality: string;
   nationalId: string;
   tier: 'standard' | 'silver' | 'gold' | 'platinum';
   totalBookings: number;
   totalSpentHalalas: number;
+  totalPaid: number;
+  truncated: boolean;
   outstandingHalalas: number;
+  refundableCreditHalalas: number;
+  netBalanceHalalas: number;
   createdAt: Date;
   statement: StatementEntry[];
+  isActive: boolean;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -77,9 +92,12 @@ interface ApiCustomer {
   nameEn: string | null;
   phone: string | null;
   email: string | null;
+  vatNumber: string | null;
+  nationalAddress: BuyerAddress | null;
   nationality: string | null;
   nationalId: string | null;
   createdAt: string;
+  isActive: boolean;
 }
 
 interface ApiBooking {
@@ -93,6 +111,8 @@ interface ApiInvoice {
   invoiceNumber: string;
   totalHalalas: number;
   paidHalalas: number;
+  type: string;
+  status: string;
   issueDate: string | null;
   createdAt: string;
 }
@@ -101,83 +121,172 @@ interface ApiPayment {
   id: string;
   amountHalalas: number;
   method: string;
-  receiptNumber: string | null;
-  type: string;
-  receivedAt: string | null;
+  voucherNumber: string | null;
+  date: string;
   createdAt: string;
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function CustomerDetailPage({ params }: { params: { locale: string; id: string } }) {
+  return <SectionAccess feature="customers"><CustomerDetail params={params} /></SectionAccess>;
+}
+
+function CustomerDetail({ params }: { params: { locale: string; id: string } }) {
   const { locale, id } = params;
   const isAr     = locale === 'ar';
   const fmtLoc   = isAr ? 'ar-SA' : 'en-SA';
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
   const { user } = useAuth();
 
+  const { canAccess, isLoading } = useSubscription();
+  const canReadStatement = !isLoading && canAccess('invoices') && canAccess('payments');
+  const canReadBookings = !isLoading && canAccess('bookings');
   const [customer, setCustomer]               = useState<CustomerData | null>(null);
   const [loading, setLoading]                 = useState(true);
   const [error, setError]                     = useState('');
   const [showFullStatement, setShowFullStatement] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState('');
+  const router = useRouter();
+  const [recordAction, setRecordAction] = useState<'delete' | 'archive' | 'restore' | null>(null);
+  const [recordError, setRecordError] = useState('');
+  const canManageRecord = ['owner', 'admin', 'manager'].includes(user?.claims?.role ?? '');
+
+  async function updateRecord() {
+    if (!recordAction || saving) return;
+    setSaving(true);
+    setRecordError('');
+    try {
+      if (recordAction === 'delete') {
+        await apiFetch(`/api/customers/${id}`, { method: 'DELETE' });
+        router.replace(`/${locale}/customers`);
+        return;
+      }
+      const isActive = recordAction === 'restore';
+      await apiFetch(`/api/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
+      setCustomer(current => current && { ...current, isActive });
+      setRecordAction(null);
+    } catch (err) {
+      setRecordError(isAr && err instanceof Error ? err.message
+        : isAr ? 'تعذّر حفظ الإجراء' : 'Could not complete this action');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const canEdit = ['owner', 'admin', 'manager', 'accountant', 'staff', 'agent'].includes(user?.claims?.role ?? '');
+
+  async function saveCustomer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const fields = Object.fromEntries(['nameAr', 'nameEn', 'phone', 'email', 'vatNumber'].map(key => [key, String(data.get(key) ?? '').trim()]));
+    const addressFields = buyerAddressFromForm(data);
+    const nationalAddress = readBuyerAddress(addressFields);
+    if (addressFields && !nationalAddress) {
+      setEditError(isAr ? BUYER_ADDRESS_ERROR_AR : BUYER_ADDRESS_ERROR_EN);
+      return;
+    }
+    setSaving(true);
+    setEditError('');
+    try {
+      const { customer: saved } = await apiFetch<{ customer: ApiCustomer }>(`/api/customers/${id}`, {
+        method: 'PATCH', body: JSON.stringify({ ...fields, nationalAddress }),
+      });
+      setCustomer(current => current && { ...current, nameAr: saved.nameAr, nameEn: saved.nameEn ?? '',
+        phone: saved.phone ?? '', email: saved.email ?? '', vatNumber: saved.vatNumber, nationalAddress: saved.nationalAddress });
+      setEditing(false);
+    } catch (err) {
+      setEditError(isAr && err instanceof Error ? err.message : (isAr ? 'تعذّر حفظ بيانات العميل' : 'Unable to save customer details'));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || isLoading) return;
+    setLoading(true);
     let cancelled = false;
 
     async function load() {
       try {
         // 1. Customer
-        const custRes = await apiFetch<{ customer: ApiCustomer }>(`/api/customers/${id}`);
+        const custRes = await apiFetch<{
+          customer: ApiCustomer;
+          statement?: {
+            totalInvoiced: number; totalPaid: number; outstanding: number; openingBalanceHalalas: number;
+            netBalanceHalalas: number; refundableCreditHalalas: number;
+          };
+          appliedReceipts?: ApiPayment[];
+          receiptsTruncated: boolean;
+        }>(`/api/customers/${id}`);
         if (cancelled) return;
         const cust = custRes.customer;
 
         // 2. Bookings, invoices, and payments in parallel
         const [bookingsRes, invoicesRes, paymentsRes] = await Promise.all([
-          apiFetch<{ bookings: ApiBooking[] }>(`/api/bookings?customerId=${id}`),
-          apiFetch<{ invoices: ApiInvoice[] }>(`/api/invoices?customerId=${id}`),
-          apiFetch<{ payments: ApiPayment[] }>(`/api/payments?customerId=${id}`),
+          canReadBookings ? apiFetch<{ bookings: ApiBooking[]; pagination?: { total: number } }>(`/api/bookings?customerId=${id}`)
+            : { bookings: [], pagination: { total: 0 } },
+          canReadStatement ? apiFetch<{ invoices: ApiInvoice[]; pagination: { total: number } }>(`/api/invoices?customerId=${id}`)
+            : { invoices: [], pagination: { total: 0 } },
+          canReadStatement ? apiFetch<{ payments: ApiPayment[]; pagination: { total: number } }>(`/api/payments?customerId=${id}`)
+            : { payments: [], pagination: { total: 0 } },
         ]);
         if (cancelled) return;
 
         const bookingList = bookingsRes.bookings;
         const invoiceList = invoicesRes.invoices;
-        const paymentList = paymentsRes.payments;
+        const paymentList = [...paymentsRes.payments, ...(custRes.appliedReceipts ?? [])];
+        const truncated = custRes.receiptsTruncated || invoicesRes.pagination.total > invoiceList.length
+          || paymentsRes.pagination.total > paymentsRes.payments.length;
 
         // 3. Build statement entries
         const statement: StatementEntry[] = [];
 
+        if (custRes.statement?.openingBalanceHalalas) {
+          statement.push({
+            id: 'opening', date: new Date(0), type: 'adjustment', reference: '—',
+            descAr: 'رصيد افتتاحي', descEn: 'Opening balance',
+            debitH: custRes.statement.openingBalanceHalalas, creditH: 0,
+          });
+        }
+
         for (const inv of invoiceList) {
+          if (inv.status === 'cancelled' || inv.status === 'draft') continue;
           const issueDate = inv.issueDate
             ? new Date(inv.issueDate)
             : new Date(inv.createdAt);
           const invNumber = inv.invoiceNumber ?? inv.id;
 
+          const creditNote = isCreditNote(inv);
+          const signedTotal = signedInvoiceTotal(inv);
           statement.push({
             id:        `inv-${inv.id}`,
             date:      issueDate,
-            type:      'invoice',
-            descAr:    `فاتورة — ${invNumber}`,
-            descEn:    `Invoice — ${invNumber}`,
+            createdAt: inv.createdAt,
+            type:      creditNote ? 'adjustment' : 'invoice',
+            descAr:    creditNote ? `إشعار دائن — ${invNumber}` : `فاتورة — ${invNumber}`,
+            descEn:    creditNote ? `Credit Note — ${invNumber}` : `Invoice — ${invNumber}`,
             reference: invNumber,
-            debitH:    inv.totalHalalas ?? 0,
-            creditH:   0,
+            debitH:    creditNote ? 0 : Math.max(0, signedTotal),
+            creditH:   creditNote ? Math.abs(signedTotal) : 0,
           });
         }
 
         for (const pay of paymentList) {
-          const amount      = pay.amountHalalas ?? 0;
-          const receivedAt  = pay.receivedAt
-            ? new Date(pay.receivedAt)
-            : new Date(pay.createdAt);
+          const amount       = pay.amountHalalas ?? 0;
+          const amountAbs    = Math.abs(amount);
+          const receivedAt   = pay.date ? new Date(pay.date) : new Date(pay.createdAt);
           const method        = pay.method ?? 'cash';
           const methodAr      = METHOD_AR[method] ?? 'دفعة';
-          const receiptNumber = pay.receiptNumber ?? pay.id;
-          const isRefund      = pay.type === 'refund';
+          const receiptNumber = pay.voucherNumber ?? pay.id;
+          const isRefund      = amount < 0;
 
           statement.push({
             id:       `pay-${pay.id}`,
             date:     receivedAt,
+            createdAt: pay.createdAt,
             type:     isRefund ? 'refund' : 'payment',
             descAr:   isRefund
               ? `استرداد — ${receiptNumber}`
@@ -186,15 +295,16 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
               ? `Refund — ${receiptNumber}`
               : `Payment — ${method} — ${receiptNumber}`,
             reference: receiptNumber,
-            debitH:   isRefund ? amount : 0,
-            creditH:  isRefund ? 0 : amount,
+            debitH:   isRefund ? amountAbs : 0,
+            creditH:  isRefund ? 0 : amountAbs,
           });
         }
 
         // 4. KPIs
-        const totalSpentHalalas  = invoiceList.reduce((s, inv) => s + (inv.totalHalalas ?? 0), 0);
-        const totalPaidHalalas   = invoiceList.reduce((s, inv) => s + (inv.paidHalalas ?? 0), 0);
-        const outstandingHalalas = Math.max(0, totalSpentHalalas - totalPaidHalalas);
+        const { totalInvoiced: totalSpentHalalas, outstanding: outstandingHalalas,
+          totalPaid, refundableCreditHalalas, netBalanceHalalas } = custRes.statement ?? {
+            totalInvoiced: 0, outstanding: 0, totalPaid: 0, refundableCreditHalalas: 0, netBalanceHalalas: 0,
+          };
 
         setCustomer({
           id:                cust.id,
@@ -202,14 +312,21 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
           nameEn:            cust.nameEn ?? '',
           phone:             cust.phone ?? '',
           email:             cust.email ?? '',
+          vatNumber:         cust.vatNumber,
+          nationalAddress:   cust.nationalAddress,
           nationality:       cust.nationality ?? '',
           nationalId:        cust.nationalId ?? '',
           tier:              'standard',
-          totalBookings:     bookingList.length,
+          totalBookings:     bookingsRes.pagination?.total ?? bookingList.length,
           totalSpentHalalas,
+          totalPaid,
+          truncated,
           outstandingHalalas,
+          refundableCreditHalalas,
+          netBalanceHalalas,
           createdAt:         new Date(cust.createdAt),
           statement,
+          isActive: cust.isActive,
         });
       } catch (err) {
         if (!cancelled) {
@@ -225,7 +342,7 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
 
     void load();
     return () => { cancelled = true; };
-  }, [id, user, isAr]);
+  }, [id, user, isAr, isLoading, canReadStatement, canReadBookings]);
 
   // ── Loading state ─────────────────────────────────────────────────────────
 
@@ -253,10 +370,12 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
 
   // ── Running balance ───────────────────────────────────────────────────────
 
-  const sorted = [...customer.statement].sort((a, b) => a.date.getTime() - b.date.getTime());
+  const sorted = [...customer.statement].sort((a, b) =>
+    a.date.getTime() - b.date.getTime() || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id),
+  );
   let runningBalance = 0;
   const enriched = sorted.map(e => {
-    runningBalance += e.debitH - e.creditH;
+    if (!customer.truncated) runningBalance += e.debitH - e.creditH;
     return { ...e, balance: runningBalance };
   }).reverse();
 
@@ -288,24 +407,66 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
               {isAr ? tierMeta.ar : tierMeta.en}
             </span>
           </div>
-          <p className="text-slate-500 text-sm font-mono">{customer.id}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          {canEdit && <Button size="sm" variant="outline" onClick={() => { setEditError(''); setEditing(true); }}>
+            {isAr ? 'تعديل العميل' : 'Edit customer'}
+          </Button>}
+          {canManageRecord && <>
+            <Button size="sm" variant="outline" onClick={() => { setRecordError(''); setRecordAction(customer.isActive ? 'archive' : 'restore'); }}>
+              {customer.isActive ? (isAr ? 'تعطيل العميل' : 'Deactivate customer') : (isAr ? 'إعادة تفعيل العميل' : 'Reactivate customer')}
+            </Button>
+            <Button size="sm" variant="outline" className="text-red-700" onClick={() => { setRecordError(''); setRecordAction('delete'); }}>
+              {isAr ? 'حذف العميل' : 'Delete customer'}
+            </Button>
+          </>}
+          {canReadStatement && <button
             onClick={() => window.print()}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
           >
             <Printer size={14} />
             {isAr ? 'طباعة الكشف' : 'Print Statement'}
-          </button>
-          <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
+          </button>}
+          {canReadBookings && customer.isActive && <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
             <Button size="sm">
               <BookOpen size={14} />
               {isAr ? 'حجز جديد' : 'New Booking'}
             </Button>
-          </Link>
+          </Link>}
         </div>
       </div>
+
+      {!customer.isActive && <p className="text-sm text-slate-600">{isAr ? 'سجل عميل معطّل' : 'Inactive customer record'}</p>}
+      {recordAction && <Card className="space-y-3 print:hidden">
+        <p className="text-sm">{recordAction === 'delete'
+          ? (isAr ? 'هل تريد حذف سجل العميل؟ يُسمح بالحذف للسجل الخالي من الرصيد والمستندات.' : 'Delete this customer record? Only records without a balance or linked documents can be deleted.')
+          : recordAction === 'archive'
+            ? (isAr ? 'سيُخفى العميل من القوائم النشطة مع الاحتفاظ بتاريخه.' : 'The customer will leave active lists and retain their history.')
+            : (isAr ? 'سيعود العميل إلى القوائم النشطة.' : 'The customer will return to active lists.')}</p>
+        {recordError && <p role="alert" className="text-sm text-red-700">{recordError}</p>}
+        <div className="flex gap-2">
+          <Button type="button" size="sm" loading={saving} variant={recordAction === 'delete' ? 'danger' : 'primary'} onClick={() => void updateRecord()}>
+            {isAr ? 'تأكيد' : 'Confirm'}
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setRecordAction(null)}>{isAr ? 'إلغاء' : 'Cancel'}</Button>
+        </div>
+      </Card>}
+      {editing && <Card className="print:hidden">
+        <form onSubmit={saveCustomer} className="grid gap-4 sm:grid-cols-2">
+          <Input name="nameAr" label={isAr ? 'الاسم بالعربي' : 'Arabic name'} defaultValue={customer.nameAr} required />
+          <Input name="nameEn" label={isAr ? 'الاسم بالإنجليزية' : 'English name'} defaultValue={customer.nameEn} />
+          <Input name="phone" type="tel" label={isAr ? 'الجوال' : 'Phone'} defaultValue={customer.phone} />
+          <Input name="email" type="email" label={isAr ? 'البريد الإلكتروني' : 'Email'} defaultValue={customer.email} />
+          <Input name="vatNumber" label={isAr ? 'الرقم الضريبي' : 'VAT number'} dir="ltr"
+            inputMode="numeric" maxLength={15} defaultValue={customer.vatNumber ?? ''} />
+          <NationalAddressInputs isAr={isAr} address={customer.nationalAddress} />
+          {editError && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{editError}</p>}
+          <div className="flex gap-2 sm:col-span-2">
+            <Button type="submit" loading={saving}>{isAr ? 'حفظ' : 'Save'}</Button>
+            <Button type="button" disabled={saving} variant="outline" onClick={() => setEditing(false)}>{isAr ? 'إلغاء' : 'Cancel'}</Button>
+          </div>
+        </form>
+      </Card>}
 
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6">
 
@@ -319,9 +480,6 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
               <h2 className="text-base font-bold text-slate-900">
                 {isAr ? customer.nameAr : (customer.nameEn || customer.nameAr)}
               </h2>
-              {customer.nameEn && customer.nameAr && (
-                <p className="text-xs text-slate-400">{isAr ? customer.nameEn : customer.nameAr}</p>
-              )}
               {customer.nationality && (
                 <p className="text-sm text-slate-500 mt-0.5">{customer.nationality}</p>
               )}
@@ -343,6 +501,12 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
                   <span dir="ltr" className="font-mono text-xs">{customer.nationalId}</span>
                 </div>
               )}
+              {customer.vatNumber && <p className="text-xs text-slate-600">
+                {isAr ? 'الرقم الضريبي' : 'VAT number'} <bdi>{customer.vatNumber}</bdi>
+              </p>}
+              {customer.nationalAddress && <p className="text-xs text-slate-600">
+                {isAr ? 'العنوان الوطني' : 'National address'} <span>{buyerAddressText(customer.nationalAddress)}</span>
+              </p>}
               <div className="flex items-center gap-2.5 text-slate-600">
                 <Calendar size={14} className="text-slate-400 flex-shrink-0" />
                 <span className="text-xs">
@@ -378,7 +542,7 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
                   ? formatCurrency(customer.outstandingHalalas, fmtLoc)
                   : (isAr ? 'لا يوجد' : 'None'),
               },
-            ].map(k => (
+            ].filter((_, index) => canReadStatement || (canReadBookings && index === 0)).map(k => (
               <div key={k.label} className="flex items-center gap-3 p-3.5 bg-white border border-slate-100 rounded-xl">
                 <div className={cn('p-2 rounded-lg flex-shrink-0', k.bg)}>
                   <span className={k.color}>{k.icon}</span>
@@ -393,7 +557,7 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
         </div>
 
         {/* Right: Account Statement */}
-        <div className="space-y-4">
+        {canReadStatement && <div className="space-y-4">
 
           {/* Outstanding alert */}
           {customer.outstandingHalalas > 0 && (
@@ -438,9 +602,9 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
                     {isAr ? 'كشف حساب العميل' : 'Customer Account Statement'}
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {isAr
-                      ? 'جميع الفواتير والمدفوعات مع الرصيد الجاري'
-                      : 'All invoices and payments with running balance'}
+                    {customer.truncated
+                      ? (isAr ? 'الحركات الأخيرة فقط. الإجماليات تشمل كامل السجل، والرصيد الجاري مخفي.' : 'Recent entries only. Totals cover all activity. Running balance hidden.')
+                      : (isAr ? 'صافي الحركات مع سندات القبض المخصصة والسارية' : 'Net activity including active applied receipts')}
                   </p>
                 </div>
                 <button
@@ -452,12 +616,15 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
               </div>
 
               {/* Summary row */}
-              <div className="grid grid-cols-3 gap-px bg-slate-100">
+              <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-3">
                 {[
-                  { labelAr: 'إجمالي الفواتير',   labelEn: 'Total Invoiced', amount: enriched.reduce((s, e) => s + e.debitH, 0),  color: 'text-red-600' },
-                  { labelAr: 'إجمالي المدفوعات',   labelEn: 'Total Paid',    amount: enriched.reduce((s, e) => s + e.creditH, 0), color: 'text-emerald-600' },
-                  { labelAr: 'الرصيد المستحق',     labelEn: 'Balance Due',   amount: customer.outstandingHalalas,
+                  { labelAr: 'صافي الفواتير',   labelEn: 'Net Invoiced', amount: customer.totalSpentHalalas,  color: 'text-red-600' },
+                  { labelAr: 'صافي المدفوعات',   labelEn: 'Net Paid',    amount: customer.totalPaid, color: 'text-emerald-600' },
+                  { labelAr: 'مستحق الفواتير المفتوحة والرصيد الافتتاحي', labelEn: 'Open invoices and opening balance', amount: customer.outstandingHalalas,
                     color: customer.outstandingHalalas > 0 ? 'text-red-700' : 'text-emerald-700' },
+                  { labelAr: 'رصيد دائن قابل للاسترداد', labelEn: 'Refundable customer credit', amount: customer.refundableCreditHalalas, color: 'text-emerald-700' },
+                  { labelAr: 'صافي رصيد الكشف', labelEn: 'Net statement balance', amount: customer.netBalanceHalalas,
+                    color: customer.netBalanceHalalas > 0 ? 'text-red-700' : 'text-emerald-700' },
                 ].map(s => (
                   <div key={s.labelEn} className="bg-white px-4 py-3 text-center">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -508,7 +675,7 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
                           )}
                         >
                           <td className="ps-5 pe-3 py-3.5">
-                            <span className="text-xs text-slate-500">{formatDate(entry.date, fmtLoc)}</span>
+                            <span className="text-xs text-slate-500">{entry.id === 'opening' ? '—' : formatDate(entry.date, fmtLoc)}</span>
                           </td>
                           <td className="px-3 py-3.5">
                             <p className="text-sm font-medium text-slate-800">
@@ -569,13 +736,13 @@ export default function CustomerDetailPage({ params }: { params: { locale: strin
                     <ChevronDown size={15} className={cn('transition-transform', showFullStatement && 'rotate-180')} />
                     {showFullStatement
                       ? (isAr ? 'عرض أقل' : 'Show less')
-                      : (isAr ? `عرض الكل (${enriched.length} حركة)` : `Show all (${enriched.length} entries)`)}
+                      : (isAr ? `عرض الحركات المحمّلة (${enriched.length} حركة)` : `Show loaded entries (${enriched.length} entries)`)}
                   </button>
                 </div>
               )}
             </Card>
           )}
-        </div>
+        </div>}
       </div>
     </div>
   );

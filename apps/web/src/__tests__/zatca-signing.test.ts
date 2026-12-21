@@ -111,10 +111,28 @@ describe('signInvoiceXmlWithQr — دمج التوقيع في XML', () => {
     expect(removeSignatureBlock(signed.signedXml)).toBe(removeSignatureBlock(xml));
   });
 
-  it('SignedProperties hash يطابق البايتات المدمجة فعلياً (base64 لـ hex)', () => {
+  it('canonicalizes plain UBL XML and excludes the embedded QR reference from its hash', () => {
+    const { signed } = signFixture();
+    const canonical = removeSignatureBlock(signed.signedXml);
+    expect(canonical.startsWith('<Invoice xmlns=')).toBe(true);
+    expect(canonical).not.toContain('<?xml');
+    expect(canonical).not.toContain('<cbc:ID>QR</cbc:ID>');
+    expect(signed.signedXml).toContain('<cbc:IssueTime>09:00:00Z</cbc:IssueTime>');
+    expect(signed.signedXml).toContain(`<cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">${signed.qrCodeData}</cbc:EmbeddedDocumentBinaryObject>`);
+    expect(txt(decodeTlvBytes(signed.qrCodeData).get(3))).toBe('2026-06-10T09:00:00Z');
+  });
+
+  it('matches the ZATCA SDK SignedProperties format and digest', () => {
     const { signed } = signFixture();
     const sp = signed.signedXml.match(/<xades:SignedProperties[\s\S]*?<\/xades:SignedProperties>/)![0];
-    const expected = Buffer.from(createHash('sha256').update(sp, 'utf8').digest('hex'), 'utf8').toString('base64');
+    expect(sp).toMatch(/\n {40}<xades:SigningTime>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z<\/xades:SigningTime>/);
+    const expectedFragment = sp
+      .replace(' Id=', ' xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id=')
+      .replace('<ds:DigestMethod', '<ds:DigestMethod xmlns:ds="http://www.w3.org/2000/09/xmldsig#"')
+      .replace('<ds:DigestValue>', '<ds:DigestValue xmlns:ds="http://www.w3.org/2000/09/xmldsig#">')
+      .replace('<ds:X509IssuerName>', '<ds:X509IssuerName xmlns:ds="http://www.w3.org/2000/09/xmldsig#">')
+      .replace('<ds:X509SerialNumber>', '<ds:X509SerialNumber xmlns:ds="http://www.w3.org/2000/09/xmldsig#">');
+    const expected = Buffer.from(createHash('sha256').update(expectedFragment, 'utf8').digest('hex'), 'utf8').toString('base64');
     expect(signed.signedXml).toContain(`<ds:DigestValue>${expected}</ds:DigestValue>`);
   });
 

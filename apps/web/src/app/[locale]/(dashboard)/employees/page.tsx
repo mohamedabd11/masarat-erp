@@ -1,10 +1,10 @@
 import { EmployeesClient } from '@/components/employees/EmployeesClient';
 import { UpgradeGate } from '@/components/ui/UpgradeGate';
 
-export default function EmployeesPage({ params }: { params: { locale: string } }) {
+export default function EmployeesPage({ params, searchParams }: { params: { locale: string }; searchParams: { record?: string } }) {
   return (
     <UpgradeGate feature="employees">
-      <EmployeesClient locale={params.locale} />
+      <EmployeesClient key={searchParams.record ?? 'all'} locale={params.locale} recordId={searchParams.record} />
     </UpgradeGate>
   );
 }

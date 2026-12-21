@@ -1,10 +1,13 @@
 import { ensureAdminApp } from './firebase-admin';
 import { setTenantContext } from './tenant-context';
+import { featureForPath, userHasFeature, parsePermissions, type FeatureKey } from './user-permissions';
 
 export interface AuthClaims {
   uid: string;
   agencyId: string;
   role: string;
+  /** Section-level grants. null = role preset for legacy users; admins bypass. */
+  permissions: FeatureKey[] | null;
 }
 
 export class ApiAuthError extends Error {
@@ -50,7 +53,7 @@ function getSuperAdminEmail(): string | undefined {
   return process.env['SUPER_ADMIN_EMAIL'] ?? undefined;
 }
 
-export async function verifyAuth(request: Request): Promise<AuthClaims> {
+export async function verifyAuth(request: Request, options?: { currentIdentity?: boolean }): Promise<AuthClaims> {
   ensureAdminApp();
   const authHeader = request.headers.get('Authorization') ?? '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
@@ -69,50 +72,89 @@ export async function verifyAuth(request: Request): Promise<AuthClaims> {
   const isSuperAdmin = !!superAdminEmail && decoded.email === superAdminEmail;
   if (!agencyId && !isSuperAdmin) throw new ApiAuthError('يجب تسجيل الدخول أولاً', 401);
 
-  // Block suspended / expired / deactivated agencies from all API access.
-  // Super-admin is exempt. We distinguish two failure modes:
-  //   • The lookup SUCCEEDS but the row is missing or inactive/suspended/expired
-  //     → FAIL CLOSED (the agency was deleted/disabled; deny access).
-  //   • The lookup itself THROWS (DB unreachable, import failure)
-  //     → FAIL OPEN, but log a degraded-path alert, so a transient infra blip
-  //       cannot lock every tenant out of the system.
+  // Block suspended / expired / deactivated agencies and users from all API
+  // access. Authorization is fail-closed: if the database cannot confirm the
+  // account, the request is rejected with 503 instead of receiving legacy full
+  // access. Super-admin remains exempt from tenant account lookups.
+  let permissions: FeatureKey[] | null = null;
+
   if (agencyId && !isSuperAdmin) {
     let ag: { isActive: boolean | null; subscriptionStatus: string | null } | undefined;
-    let lookupSucceeded = false;
+    let userRow: { agencyId: string; permissions: string | null; isActive: boolean | null } | undefined;
     try {
-      const { db } = await import('./db');
-      const { agencies } = await import('./schema');
-      const { eq } = await import('drizzle-orm');
-      [ag] = await db
-        .select({ isActive: agencies.isActive, subscriptionStatus: agencies.subscriptionStatus })
-        .from(agencies)
-        .where(eq(agencies.id, agencyId))
-        .limit(1);
-      lookupSucceeded = true;
+      const { readForAgency } = await import('./db-context');
+      const { agencies, users } = await import('./schema');
+      const { and, eq } = await import('drizzle-orm');
+      const [agRes, userRes] = await readForAgency(agencyId, async tx => {
+        const agencyRows = await tx.select({ isActive: agencies.isActive, subscriptionStatus: agencies.subscriptionStatus })
+          .from(agencies).where(eq(agencies.id, agencyId)).limit(1);
+        const userRows = await tx.select({ agencyId: users.agencyId, permissions: users.permissions, isActive: users.isActive })
+          .from(users)
+          .where(and(eq(users.id, decoded.uid), eq(users.agencyId, agencyId)))
+          .limit(1);
+        return [agencyRows, userRows] as const;
+      });
+      ag = agRes[0];
+      userRow = userRes[0];
     } catch (err) {
-      // Infrastructure error — fail open, but surface it so the swallow path is
-      // observable rather than silent.
-      console.error(JSON.stringify({ event: 'agency_status_check_degraded', agencyId, error: String(err) }));
+      console.error(JSON.stringify({ event: 'authorization_lookup_failed', agencyId, error: String(err) }));
+      throw new ApiAuthError('تعذر التحقق من صلاحية الحساب مؤقتاً', 503);
     }
-    if (lookupSucceeded) {
-      if (!ag) {
-        throw new ApiAuthError('حساب الوكالة غير موجود — يرجى التواصل مع الدعم', 403);
-      }
-      if (ag.isActive === false || ag.subscriptionStatus === 'suspended' || ag.subscriptionStatus === 'expired') {
-        throw new ApiAuthError('حساب الوكالة موقوف أو انتهى اشتراكه — يرجى التواصل مع الدعم', 403);
-      }
+    if (!ag) {
+      throw new ApiAuthError('حساب الوكالة غير موجود — يرجى التواصل مع الدعم', 403);
+    }
+    if (ag.isActive === false || ag.subscriptionStatus === 'suspended' || ag.subscriptionStatus === 'expired') {
+      throw new ApiAuthError('حساب الوكالة موقوف أو انتهى اشتراكه — يرجى التواصل مع الدعم', 403);
+    }
+    if (!userRow) {
+      throw new ApiAuthError('حساب المستخدم غير موجود في هذه الوكالة — يرجى التواصل مع المدير', 403);
+    }
+    // A deactivated user keeps a valid Firebase token until it expires; block
+    // them here so disabling a user takes effect on the next request.
+    if (userRow.isActive === false) {
+      throw new ApiAuthError('تم تعطيل حسابك — يرجى التواصل مع مدير الوكالة', 403);
+    }
+    permissions = parsePermissions(userRow.permissions);
+  }
+
+  // Retained for this async chain. Callers must explicitly scope their own work.
+  if (agencyId) setTenantContext(agencyId);
+
+  const role = (decoded['role'] as string) ?? (isSuperAdmin ? 'owner' : 'agent');
+
+  // ── Section-level authorization gate ──
+  // Map this request's path to the feature it belongs to and deny access (403)
+  // if the user lacks it. Super-admins bypass; common/infra routes resolve to a
+  // null feature and stay open. This is the central enforcement point — every
+  // protected route calls verifyAuth, so no route can silently skip the check.
+  if (agencyId && !isSuperAdmin) {
+    const { feature } = featureForPath(new URL(request.url).pathname);
+    if (feature && !userHasFeature(role, permissions, feature)) {
+      throw new ApiAuthError('ليس لديك صلاحية للوصول لهذا القسم', 403);
     }
   }
 
-  // Bind the tenant context for the rest of this request so db.transaction()
-  // can activate RLS isolation. Super-admins (no agencyId) are left unbound →
-  // RLS stays fail-open, preserving their cross-agency access.
-  if (agencyId) setTenantContext(agencyId);
+  // Extended roles are stored in Firebase claims. The local users.role
+  // column groups managers and accountants under staff. A token minted
+  // before a role or agency change cannot authorize a financial report.
+  if (options?.currentIdentity) {
+    const current = await getAuth().getUser(decoded.uid).catch((error: unknown) => {
+      if ((error as { code?: string })?.code === 'auth/user-not-found') {
+        throw new ApiAuthError('حساب المستخدم غير متاح', 403);
+      }
+      throw new ApiAuthError('تعذر التحقق من صلاحية المستخدم مؤقتاً', 503);
+    });
+    if (current.disabled || !agencyId || current.customClaims?.agencyId !== agencyId ||
+        current.customClaims?.role !== role) {
+      throw new ApiAuthError('تغيرت صلاحيات الحساب، أعد تسجيل الدخول', 403);
+    }
+  }
 
   return {
     uid:     decoded.uid,
     agencyId: agencyId ?? '',
-    role:    (decoded['role'] as string) ?? (isSuperAdmin ? 'owner' : 'agent'),
+    role,
+    permissions,
   };
 }
 

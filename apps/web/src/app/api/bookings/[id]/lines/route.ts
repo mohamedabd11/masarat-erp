@@ -1,10 +1,11 @@
+import { bookingVat, bookingRates } from '@/lib/booking-vat';
 import { NextResponse } from 'next/server';
-import { eq, and, ne, asc } from 'drizzle-orm';
+import { eq, and, asc } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { bookings, bookingLines, invoices, VAT_RATE_BPS } from '@/lib/schema';
+import { bookings, bookingLines } from '@/lib/schema';
 import type { VatCategory } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP } from '@/lib/api-auth';
-import { syncBookingTotalsFromLines } from '@/lib/booking-financials';
+import { lockBookingForLineChange, syncBookingTotalsFromLines } from '@/lib/booking-financials';
 
 const VALID_SERVICE_TYPES = new Set([
   'flight', 'hotel', 'package', 'umrah', 'hajj',
@@ -46,39 +47,6 @@ export async function POST(
   try {
     const { agencyId, role } = await verifyAuth(request);
     assertRole(role, [...ROLES_MANAGER_UP]);
-
-    // Validate booking exists and belongs to this agency
-    const [booking] = await db.select({ id: bookings.id, status: bookings.status })
-      .from(bookings)
-      .where(and(eq(bookings.id, params.id), eq(bookings.agencyId, agencyId)))
-      .limit(1);
-    if (!booking) return NextResponse.json({ error: 'الحجز غير موجود' }, { status: 404 });
-    if (booking.status === 'cancelled') {
-      return NextResponse.json({ error: 'لا يمكن إضافة سطر لحجز ملغي' }, { status: 422 });
-    }
-
-    // Block adding lines once a live invoice exists for this booking. Otherwise the
-    // booking totals (recomputed by syncBookingTotalsFromLines) would silently
-    // diverge from the already-issued invoice, leaving AR exposure with no matching
-    // invoice. Corrections after invoicing must go through a debit/credit note.
-    const [liveInvoice] = await db.select({ id: invoices.id })
-      .from(invoices)
-      .where(and(
-        eq(invoices.bookingId, booking.id),
-        eq(invoices.agencyId, agencyId),
-        // Any non-cancelled invoice counts as live — including DRAFT. The old
-        // allowlist ('issued','partial','paid') let an add-line slip through while
-        // a draft invoice existed, desyncing booking totals from the draft. Use
-        // the same predicate the cancel guards use.
-        ne(invoices.status, 'cancelled'),
-      ))
-      .limit(1);
-    if (liveInvoice) {
-      return NextResponse.json(
-        { error: 'لا يمكن إضافة خدمات بعد إصدار الفاتورة — استخدم إشعاراً مديناً لإضافة رسوم' },
-        { status: 422 },
-      );
-    }
 
     const body = await request.json() as {
       serviceType:              string;
@@ -131,17 +99,29 @@ export async function POST(
       return NextResponse.json({ error: `operationalStatus غير صالح. القيم: ${[...VALID_OP_STATUSES].join('|')}` }, { status: 400 });
     }
 
-    // ── Calculations ─────────────────────────────────────────────────────────
-    const vatRateBps  = body.vatRateBps ?? VAT_RATE_BPS[vatCategory];
     const unitCost    = body.unitCostHalalas ?? 0;
     const unitPrice   = body.unitPriceExclVatHalalas;
     const totalCost   = unitCost  * quantity;
     const totalPrice  = unitPrice * quantity;
-    // VAT is computed on the total exclusive-of-VAT amount
-    const vatHalalas  = Math.round(totalPrice * vatRateBps / 10000);
+    if (![unitCost, unitPrice, totalCost, totalPrice].every(n => Number.isSafeInteger(n) && n >= 0)
+        || quantity > 2_147_483_647) {
+      return NextResponse.json({ error: 'مبالغ البند أو الكمية غير صالحة' }, { status: 400 });
+    }
 
-    const id = crypto.randomUUID();
-    await db.transaction(async (tx) => {
+    return await db.transaction(async (tx) => {
+      const booking = await lockBookingForLineChange(tx, params.id, agencyId, 'add');
+      // ── Calculations ─────────────────────────────────────────────────────────
+      const expectedRate = booking.registered && vatCategory === 'S' ? booking.rate * 100 : 0;
+      const vatRateBps = body.vatRateBps ?? expectedRate;
+      if (vatRateBps !== expectedRate || !bookingRates.has(vatRateBps)) {
+        return NextResponse.json({ error: 'معدل الضريبة لا يطابق الفئة أو إعدادات المنشأة' }, { status: 400 });
+      }
+      const vatHalalas = bookingVat(totalPrice, totalCost, revenueModel, vatRateBps);
+      if (!Number.isSafeInteger(totalPrice + vatHalalas)) {
+        return NextResponse.json({ error: 'إجمالي البند يتجاوز النطاق الآمن' }, { status: 400 });
+      }
+
+      const id = crypto.randomUUID();
       await tx.insert(bookingLines).values({
         id,
         bookingId:                 params.id,
@@ -172,14 +152,14 @@ export async function POST(
       });
       // Keep booking aggregate totals in sync with lines (canonical layer)
       await syncBookingTotalsFromLines(params.id, agencyId, tx);
-    });
 
-    return NextResponse.json({
-      success: true,
-      id,
-      vatHalalas,
-      totalPriceExclVatHalalas: totalPrice,
-      totalInclVatHalalas: totalPrice + vatHalalas,
+      return NextResponse.json({
+        success: true,
+        id,
+        vatHalalas,
+        totalPriceExclVatHalalas: totalPrice,
+        totalInclVatHalalas: totalPrice + vatHalalas,
+      });
     });
   } catch (err) {
     if (err instanceof ApiAuthError || err instanceof BusinessError)

@@ -14,8 +14,8 @@
  * Bucketing is by `daysOverdue = asOf - COALESCE(dueDate, issueDate)`:
  *   <= 0 current | 1–30 | 31–60 | 61–90 | > 90.
  */
-import { eq, and, ne, inArray, sql } from 'drizzle-orm';
-import { invoices, customers, journalLines, journalEntries } from '@/lib/schema';
+import { eq, and, ne, inArray, lte, sql } from 'drizzle-orm';
+import { invoices, customers, journalLines, journalEntries, chartOfAccounts } from '@/lib/schema';
 import type { DB } from '@/lib/db';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -36,6 +36,7 @@ export interface AgingInvoiceLine {
   dueDate:            string | null;
   totalHalalas:       number;
   paidHalalas:        number;
+  creditNoteHalalas:  number;
   outstandingHalalas: number;
   daysOverdue:        number;
   bucket:             'current' | '1-30' | '31-60' | '61-90' | '91+';
@@ -50,6 +51,8 @@ export interface AgingCustomerRow extends AgingBuckets {
 }
 
 export interface AgingReconciliation {
+  openingBalanceHalalas: number;
+  subledgerTotal: number;
   agingTotalOutstanding: number;
   glReceivableBalance:   number;
   difference:            number;
@@ -104,7 +107,7 @@ function addToBucket(b: AgingBuckets, bucket: AgingInvoiceLine['bucket'], amount
  * per-customer bucket totals plus a GL-1120 reconciliation.
  */
 export async function getAgingReport(
-  db: DB,
+  db: Pick<DB, 'select'>,
   agencyId: string,
   asOfStr: string,
   filterCust: string | null,
@@ -117,12 +120,22 @@ export async function getAgingReport(
 // ── Drill-down: one customer, with invoice-level detail (bounded) ───────────────
 
 async function customerDrilldown(
-  db: DB,
+  db: Pick<DB, 'select'>,
   agencyId: string,
   asOfStr: string,
   filterCust: string,
 ): Promise<AgingReport> {
   const asOf = new Date(asOfStr + 'T00:00:00Z');
+  const linkedCredits = sql<string>`CAST(COALESCE((
+    SELECT SUM(cn.total_halalas)
+    FROM invoices AS cn
+    WHERE cn.agency_id = ${invoices.agencyId}
+      AND cn.original_invoice_id = ${invoices.id}
+      AND cn.type = '381'
+      AND cn.status <> 'cancelled'
+      AND cn.issue_date <= ${asOfStr}
+  ), 0) AS bigint)`;
+  const netOutstanding = sql`GREATEST(${invoices.totalHalalas} - ${invoices.paidHalalas} - ${linkedCredits}, 0)`;
 
   const rows = await db
     .select({
@@ -141,9 +154,32 @@ async function customerDrilldown(
       eq(invoices.agencyId, agencyId),
       eq(invoices.customerId, filterCust),
       inArray(invoices.type, [...AGING_DOC_TYPES]),
-      inArray(invoices.status, ['issued', 'partial']),
-      sql`${invoices.totalHalalas} > ${invoices.paidHalalas}`,
+      inArray(invoices.status, ['issued', 'partial', 'overdue']),
+      lte(invoices.issueDate, asOfStr),
+      sql`${netOutstanding} > 0`,
     ));
+
+  // Fetch the linked credit-note totals separately. Drizzle intentionally strips
+  // table qualification from raw SQL fields placed directly in a SELECT list;
+  // keeping this as a bounded second query avoids an incorrectly uncorrelated
+  // subquery while the main WHERE still filters by the exact net outstanding.
+  const creditRows = rows.length === 0 ? [] : await db
+    .select({
+      originalInvoiceId: invoices.originalInvoiceId,
+      totalHalalas: sql<string>`CAST(COALESCE(SUM(${invoices.totalHalalas}), 0) AS bigint)`,
+    })
+    .from(invoices)
+    .where(and(
+      eq(invoices.agencyId, agencyId),
+      eq(invoices.type, '381'),
+      ne(invoices.status, 'cancelled'),
+      lte(invoices.issueDate, asOfStr),
+      inArray(invoices.originalInvoiceId, rows.map((row) => row.id)),
+    ))
+    .groupBy(invoices.originalInvoiceId);
+  const creditsByInvoice = new Map(
+    creditRows.map((credit) => [credit.originalInvoiceId, Number(credit.totalHalalas)]),
+  );
 
   // Canonical customer name (may differ from the invoice's buyer snapshot).
   const [cust] = await db
@@ -161,7 +197,8 @@ async function customerDrilldown(
   };
 
   for (const r of rows) {
-    const outstanding = r.totalHalalas - r.paidHalalas;
+    const creditNoteHalalas = creditsByInvoice.get(r.id) ?? 0;
+    const outstanding = Math.max(0, r.totalHalalas - r.paidHalalas - creditNoteHalalas);
     if (outstanding <= 0) continue;
     // Treat an empty-string dueDate as absent (mirrors the SQL NULLIF) so it falls
     // back to the issue date instead of parsing to an Invalid Date.
@@ -175,6 +212,7 @@ async function customerDrilldown(
       dueDate:            effectiveDue,
       totalHalalas:       r.totalHalalas,
       paidHalalas:        r.paidHalalas,
+      creditNoteHalalas,
       outstandingHalalas: outstanding,
       daysOverdue,
       bucket,
@@ -201,13 +239,27 @@ async function customerDrilldown(
 // ── Roll-up: all customers, SQL-aggregated bucket totals (bounded) ──────────────
 
 async function agencyRollup(
-  db: DB,
+  db: Pick<DB, 'select'>,
   agencyId: string,
   asOfStr: string,
 ): Promise<AgingReport> {
   // Days overdue, computed in SQL against the stored YYYY-MM-DD text dates.
   const dueDays     = sql`(${asOfStr}::date - COALESCE(NULLIF(${invoices.dueDate}, '')::date, ${invoices.issueDate}::date))`;
-  const outstanding = sql`(${invoices.totalHalalas} - ${invoices.paidHalalas})`;
+  // A credit note is not a positive aging document, but its AR-reducing amount
+  // must still be applied to the original invoice. This is essential for partial
+  // refunds: the refund flow reduces paidHalalas and records the cancellation as
+  // a linked type-381 document. Ignoring that link would resurrect the refunded
+  // amount as an overdue receivable even though GL 1120 has already been credited.
+  const linkedCredits = sql`COALESCE((
+    SELECT SUM(cn.total_halalas)
+    FROM invoices AS cn
+    WHERE cn.agency_id = ${invoices.agencyId}
+      AND cn.original_invoice_id = ${invoices.id}
+      AND cn.type = '381'
+      AND cn.status <> 'cancelled'
+      AND cn.issue_date <= ${asOfStr}
+  ), 0)`;
+  const outstanding = sql`GREATEST(${invoices.totalHalalas} - ${invoices.paidHalalas} - ${linkedCredits}, 0)`;
   // Group registered customers by id; walk-ins (no customerId) by buyer name.
   const groupKey    = sql`COALESCE(${invoices.customerId}, '_walkin_' || COALESCE(${invoices.buyerNameAr}, 'unknown'))`;
 
@@ -229,8 +281,9 @@ async function agencyRollup(
     .where(and(
       eq(invoices.agencyId, agencyId),
       inArray(invoices.type, [...AGING_DOC_TYPES]),
-      inArray(invoices.status, ['issued', 'partial']),
-      sql`${invoices.totalHalalas} > ${invoices.paidHalalas}`,
+      inArray(invoices.status, ['issued', 'partial', 'overdue']),
+      lte(invoices.issueDate, asOfStr),
+      sql`${outstanding} > 0`,
     ))
     .groupBy(groupKey, invoices.customerId);
 
@@ -273,6 +326,7 @@ async function agencyRollup(
     .innerJoin(journalEntries, eq(journalLines.entryId, journalEntries.id))
     .where(and(
       eq(journalLines.agencyId, agencyId),
+      eq(journalEntries.agencyId, agencyId),
       eq(journalEntries.isPosted, true),
       ne(journalEntries.source, 'closing'),
       sql`${journalLines.accountCode} = '1120'`,
@@ -280,11 +334,24 @@ async function agencyRollup(
     ));
   const glReceivableBalance = Number(arGlRows[0]?.netDebit ?? 0);
 
+  const [openingRow] = await db
+    .select({ opening: chartOfAccounts.openingBalanceHalalas })
+    .from(chartOfAccounts)
+    .where(and(eq(chartOfAccounts.agencyId, agencyId), eq(chartOfAccounts.code, '1120')));
+  const glReceivableWithOpening = glReceivableBalance + Number(openingRow?.opening ?? 0);
+
+  // Opening receivables have no invoice due date. Keep them out of all age buckets.
+  const [openings] = await db.select({ total: sql<string>`sum(${customers.openingBalanceHalalas})` })
+    .from(customers).where(eq(customers.agencyId, agencyId));
+  const openingBalanceHalalas = Number(openings?.total ?? 0);
+  const subledgerTotal = summary.totalOutstanding + openingBalanceHalalas;
   const reconciliation: AgingReconciliation = {
+    openingBalanceHalalas,
+    subledgerTotal,
     agingTotalOutstanding: summary.totalOutstanding,
-    glReceivableBalance,
-    difference:            glReceivableBalance - summary.totalOutstanding,
-    reconciled:            glReceivableBalance === summary.totalOutstanding,
+    glReceivableBalance:   glReceivableWithOpening,
+    difference:            glReceivableWithOpening - subledgerTotal,
+    reconciled:            glReceivableWithOpening === subledgerTotal,
   };
 
   return { summary, customers: customerList, reconciliation };

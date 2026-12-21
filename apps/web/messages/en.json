@@ -62,6 +62,7 @@
     "invalidCredentials": "Invalid email or password",
     "tooManyRequests": "Too many attempts. Please wait before trying again",
     "networkError": "Network error. Please check your internet connection",
+    "signInUnavailable": "Sign-in is currently unavailable. Try again later or contact your administrator.",
     "emailRequired": "Email is required",
     "passwordRequired": "Password is required",
     "emailInvalid": "Invalid email address"

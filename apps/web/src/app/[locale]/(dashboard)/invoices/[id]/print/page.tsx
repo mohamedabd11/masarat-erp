@@ -30,7 +30,7 @@ export default function PrintInvoicePage({
       try {
         const [{ invoice: inv }, settingsResult] = await Promise.all([
           apiFetch<{ invoice: Invoice }>(`/api/invoices/${params.id}`),
-          apiFetch<{ agency: Record<string, unknown> }>('/api/settings').catch(() => ({ agency: {} as Record<string, unknown> })),
+          apiFetch<{ agency: Record<string, unknown> }>('/api/settings?view=document').catch(() => ({ agency: {} as Record<string, unknown> })),
         ]);
         const ag = settingsResult.agency;
         if (cancelled) return;
@@ -61,6 +61,7 @@ export default function PrintInvoicePage({
                 vatRate,
                 vatAmountHalalas:        vatAmt,
                 totalInclVatHalalas:     totalIncl,
+                vatCategory:             typeof l['vatCategory'] === 'string' ? l['vatCategory'] : undefined,
               };
             })
           : [{
@@ -113,7 +114,8 @@ export default function PrintInvoicePage({
             nameAr:    inv.buyerNameAr ?? '',
             nameEn:    inv.buyerNameEn ?? '',
             phone:     inv.buyerPhone ?? '',
-            vatNumber: undefined,
+            vatNumber: inv.buyerVatNumber ?? undefined,
+            address: inv.buyerAddress ?? undefined,
           },
           lines:   rawLines,
           totals: {

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { eq, and, desc, count } from 'drizzle-orm';
+import { eq, and, desc, count, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
+import { userHasFeature } from '@/lib/user-permissions';
 import { bookings, invoices } from '@/lib/schema';
 import { verifyAuth, ApiAuthError } from '@/lib/api-auth';
 
@@ -9,10 +10,12 @@ const MAX_PAGE_SIZE     = 200;
 
 export async function GET(request: Request) {
   try {
-    const { agencyId } = await verifyAuth(request);
+    const { agencyId, role, permissions } = await verifyAuth(request);
+    const canViewInvoices = userHasFeature(role, permissions, 'invoices');
     const url        = new URL(request.url);
     const status     = url.searchParams.get('status')     ?? undefined;
     const type       = url.searchParams.get('type')       ?? undefined;
+    const customTypeId = url.searchParams.get('customTypeId') ?? undefined;
     const customerId = url.searchParams.get('customerId') ?? undefined;
     const page       = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
     const pageSize   = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(url.searchParams.get('limit') ?? String(DEFAULT_PAGE_SIZE), 10) || DEFAULT_PAGE_SIZE));
@@ -21,6 +24,7 @@ export async function GET(request: Request) {
     const conditions = [eq(bookings.agencyId, agencyId)];
     if (status)     conditions.push(eq(bookings.status, status));
     if (type)       conditions.push(eq(bookings.serviceType, type));
+    if (customTypeId) conditions.push(eq(bookings.customTypeId, customTypeId));
     if (customerId) conditions.push(eq(bookings.customerId, customerId));
 
     const [{ total }] = await db
@@ -57,9 +61,17 @@ export async function GET(request: Request) {
         // invoice info
         invoiceId:         invoices.id,
         invoiceNumber:     invoices.invoiceNumber,
+        invoiceStatus:     invoices.status,
+        invoiceTotalHalalas: invoices.totalHalalas,
+        invoicePaidHalalas: invoices.paidHalalas,
+        invoiceCreditedHalalas: invoices.creditedHalalas,
       })
       .from(bookings)
-      .leftJoin(invoices, eq(invoices.bookingId, bookings.id))
+      .leftJoin(invoices, and(
+        eq(invoices.bookingId, bookings.id),
+        eq(invoices.agencyId, agencyId),
+        sql`${invoices.type} IN ('380','388')`,
+      ))
       .where(and(...conditions))
       .orderBy(desc(bookings.createdAt))
       .limit(pageSize)
@@ -69,6 +81,11 @@ export async function GET(request: Request) {
     const enriched = rows.map(r => ({
       ...r,
       hasInvoice: r.invoiceId !== null,
+      ...(!canViewInvoices && {
+        invoiceId: undefined, invoiceNumber: undefined, invoiceStatus: undefined,
+        invoiceTotalHalalas: undefined, invoicePaidHalalas: undefined,
+        invoiceCreditedHalalas: undefined, paidHalalas: undefined,
+      }),
     }));
 
     return NextResponse.json({

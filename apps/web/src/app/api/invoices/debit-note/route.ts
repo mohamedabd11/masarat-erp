@@ -1,10 +1,12 @@
+import { readInvoiceNoteRequest } from '@/lib/invoice-note-request';
+import { checkNoteAmounts, debitTreatment } from '@/lib/note-validation';
+import { checkCustomerCredit } from '@/lib/customer-credit';
 import { NextResponse } from 'next/server';
-import { eq, and } from 'drizzle-orm';
-import { db } from '@/lib/db';
+import { eq, and, ne, sql } from 'drizzle-orm';
 import { invoices, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { logAudit } from '@/lib/audit';
-import { withIdempotency, markIdempotencyComplete } from '@/lib/idempotency';
+import { lockNoteOriginal, postInvoiceNote } from '@/lib/invoice-note';
 import { getNextInvoiceNumber, getNextJournalNumber, type InvoiceType } from '@/lib/invoice-counter';
 import { assertPeriodOpen } from '@/lib/period-lock';
 import { GL } from '@/lib/gl-accounts';
@@ -22,7 +24,7 @@ export async function POST(request: Request) {
     const { uid, agencyId, role } = await verifyAuth(request);
     assertRole(role, [...ROLES_MANAGER_UP]);
 
-    const body = await request.json() as {
+    const body = await readInvoiceNoteRequest(request) as {
       originalInvoiceId?: string;
       customerId?:        string;
       buyerNameAr?:       string;
@@ -32,74 +34,95 @@ export async function POST(request: Request) {
       idempotencyKey?:    string;
     };
 
-    if (!body.reason?.trim()) {
+    if (typeof body?.reason !== 'string' || !body.reason.trim()) {
       return NextResponse.json({ error: 'سبب الإشعار المدين مطلوب' }, { status: 400 });
     }
     if (!Array.isArray(body.lines) || body.lines.length === 0) {
       return NextResponse.json({ error: 'يجب إضافة بند واحد على الأقل' }, { status: 400 });
     }
     for (const line of body.lines) {
-      if (!line.descriptionAr?.trim()) {
+      if (typeof line?.descriptionAr !== 'string' || !line.descriptionAr.trim()) {
         return NextResponse.json({ error: 'وصف البند مطلوب لكل سطر' }, { status: 400 });
       }
-      if (!Number.isFinite(line.unitPriceHalalas) || line.unitPriceHalalas < 0) {
+      if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) {
+        return NextResponse.json({ error: 'الكمية يجب أن تكون عدداً صحيحاً موجباً' }, { status: 400 });
+      }
+      if (!Number.isSafeInteger(line.unitPriceHalalas) || line.unitPriceHalalas < 0) {
         return NextResponse.json({ error: 'سعر البند غير صالح' }, { status: 400 });
       }
     }
 
-    let originalInvoice: typeof invoices.$inferSelect | null = null;
-    if (body.originalInvoiceId) {
-      const [orig] = await db.select().from(invoices)
-        .where(and(eq(invoices.id, body.originalInvoiceId), eq(invoices.agencyId, agencyId)));
-      if (!orig) return NextResponse.json({ error: 'الفاتورة الأصلية غير موجودة' }, { status: 404 });
-      if (orig.status === 'cancelled') return NextResponse.json({ error: 'الفاتورة الأصلية ملغاة' }, { status: 422 });
-      originalInvoice = orig;
-    }
-
-    const idempKey = body.idempotencyKey ?? crypto.randomUUID();
-    const result = await withIdempotency(idempKey, agencyId, 'debitNote', () => db.transaction(async (tx) => {
+    const { result, replayed } = await postInvoiceNote(agencyId, 'debitNote', body, async (tx) => {
       const now   = new Date();
       const year  = now.getFullYear();
       const today = now.toISOString().split('T')[0]!;
       await assertPeriodOpen(agencyId, today, tx);
+
+      const originalInvoice = await lockNoteOriginal(tx, agencyId, body);
+      const subtotal = body.lines.reduce((sum, l) => sum + l.quantity * l.unitPriceHalalas, 0);
+      if (!Number.isSafeInteger(subtotal)) throw new BusinessError('إجمالي البنود غير صالح', 400);
+      if (subtotal <= 0) throw new BusinessError('إجمالي الإشعار المدين يجب أن يكون أكبر من صفر', 422);
+
+      const base = originalInvoice?.subtotalHalalas ?? 0;
+      const tax = originalInvoice?.vatHalalas ?? 0;
+      // Even without a line snapshot, the original must supply a usable base
+      // and reconcile exactly. Do not turn a missing base into zero VAT.
+      if (originalInvoice && (![base, tax, originalInvoice.totalHalalas].every(Number.isSafeInteger)
+          || base <= 0 || tax < 0 || base + tax !== originalInvoice.totalHalalas)) {
+        throw new BusinessError('مبالغ الفاتورة الأصلية غير مكتملة أو غير متطابقة. يلزم مراجعتها قبل إصدار الإشعار', 422);
+      }
+      const treatment = originalInvoice ? debitTreatment(originalInvoice.items, base, tax) : undefined;
+      const numerator = treatment?.vatRateBps ?? tax;
+      const denominator = treatment?.vatRateBps ? 10000 : base;
+      const vatRate = denominator > 0 ? numerator / denominator : 0;
+      // Round cumulative VAT once per boundary. Differences are nonnegative
+      // and sum exactly to the document VAT even for very small line amounts.
+      const vatOn = (net: number) => denominator > 0
+        ? Number((BigInt(net) * BigInt(numerator) + BigInt(denominator) / 2n) / BigInt(denominator))
+        : 0;
+      const vat = vatOn(subtotal);
+      const total = subtotal + vat;
+      checkNoteAmounts(body, subtotal, vat);
+      if (vat < 0 || !Number.isSafeInteger(total)) throw new BusinessError('إجمالي الإشعار غير صالح', 400);
+
+      if (originalInvoice) {
+        // Read after acquiring the original row lock, in a separate statement
+        // so READ COMMITTED sees any debit committed while we waited.
+        const [prior] = await tx.select({ amount: sql<string>`coalesce(sum(${invoices.totalHalalas}), 0)` })
+          .from(invoices).where(and(
+            eq(invoices.agencyId, agencyId), eq(invoices.originalInvoiceId, originalInvoice.id),
+            eq(invoices.type, '383'), ne(invoices.status, 'cancelled'),
+          ));
+        if (Number(prior!.amount) + total > originalInvoice.totalHalalas) {
+          throw new BusinessError('إجمالي الإشعارات المدينة يتجاوز قيمة الفاتورة الأصلية', 422);
+        }
+      }
+
+      const customerId = originalInvoice?.customerId ?? body.customerId;
+      if (customerId) await checkCustomerCredit(tx, agencyId, customerId, total);
 
       const invNum = await getNextInvoiceNumber(agencyId, 'debitNote' as InvoiceType, year, tx);
       const jeNum  = await getNextJournalNumber(agencyId, year, tx);
       const invId  = crypto.randomUUID();
       const jeId   = crypto.randomUUID();
 
-      // Compute line totals (unit prices are excl. VAT; VAT is tracked separately)
-      const computedLines = body.lines.map((l) => {
-        const qty     = Math.max(1, Math.round(l.quantity || 1));
-        const lineNet = Math.round(qty * l.unitPriceHalalas);
-        return { ...l, qty, lineNet };
-      });
-      const subtotal = computedLines.reduce((s, l) => s + l.lineNet, 0);
-
-      if (subtotal <= 0) {
-        throw new BusinessError('إجمالي الإشعار المدين يجب أن يكون أكبر من صفر', 422);
-      }
-
-      // Resolve VAT from original invoice if available, otherwise default to 0
-      let vatRate = 0;
-      if (originalInvoice && originalInvoice.subtotalHalalas > 0) {
-        vatRate = originalInvoice.vatHalalas / originalInvoice.subtotalHalalas;
-      }
-      const vat   = Math.round(subtotal * vatRate);
-      const total = subtotal + vat;
-
-      // Build ZATCA-compatible items array
-      const items = computedLines.map((l, idx) => {
-        const isLast           = idx === computedLines.length - 1;
-        const assignedVatSoFar = computedLines.slice(0, idx).reduce((s, x) => s + Math.round(x.lineNet * vatRate), 0);
-        const itemVat          = isLast ? vat - assignedVatSoFar : Math.round(l.lineNet * vatRate);
+      let netSoFar = 0;
+      let vatSoFar = 0;
+      const items = body.lines.map(l => {
+        const net = l.quantity * l.unitPriceHalalas;
+        netSoFar += net;
+        const cumulativeVat = vatOn(netSoFar);
+        const itemVat = cumulativeVat - vatSoFar;
+        vatSoFar = cumulativeVat;
+        checkNoteAmounts(l, net, itemVat);
         return {
+          ...treatment,
           description:      l.descriptionAr,
           descriptionEn:    l.descriptionEn ?? null,
-          quantity:         l.qty,
+          quantity:         l.quantity,
           unitPriceHalalas: l.unitPriceHalalas,
           vatHalalas:       itemVat,
-          totalHalalas:     l.lineNet + itemVat,
+          totalHalalas:     net + itemVat,
         };
       });
 
@@ -109,7 +132,7 @@ export async function POST(request: Request) {
 
       if (originalInvoice?.journalEntryId) {
         const origLines = await tx.select().from(journalLines)
-          .where(eq(journalLines.entryId, originalInvoice.journalEntryId));
+          .where(and(eq(journalLines.entryId, originalInvoice.journalEntryId), eq(journalLines.agencyId, agencyId)));
         // Revenue line: the Cr line that is NOT AR, NOT VAT
         const revLine = origLines.find(l =>
           l.creditHalalas > 0 &&
@@ -124,7 +147,7 @@ export async function POST(request: Request) {
       }
 
       // ── ZATCA e-invoice record (type 383) ────────────────────────────────────
-      // Items reconcile by construction (last line absorbs VAT rounding), but
+      // Items reconcile by construction, but
       // never block note creation over the QR.
       let zatcaRecord: ReturnType<typeof buildZatcaInvoiceRecord> | null = null;
       if (originalInvoice?.sellerVatNumber && originalInvoice.sellerNameAr && originalInvoice.isEInvoice) {
@@ -139,6 +162,7 @@ export async function POST(request: Request) {
             crNumber:              originalInvoice.sellerCrNumber,
             buyerName:             body.buyerNameAr ?? originalInvoice.buyerNameAr ?? 'عميل',
             buyerVatNumber:        originalInvoice.buyerVatNumber,
+            buyerAddress:          originalInvoice.buyerAddress,
             vatRatePercent:        Math.round(vatRate * 100),
             invoiceTypeCode:       '383',
             subtotalHalalas:       subtotal,
@@ -216,12 +240,10 @@ export async function POST(request: Request) {
 
       await tx.insert(journalLines).values(jLines);
 
-      await markIdempotencyComplete(tx, agencyId, 'debitNote', idempKey, { invoiceId: invId, invoiceNumber: invNum });
-
       return { invoiceId: invId, invoiceNumber: invNum };
-    }));
+    });
 
-    await logAudit({
+    if (!replayed) await logAudit({
       agencyId, userId: uid, action: 'create', resource: 'debit_note', resourceId: result.invoiceId,
       after: { invoiceNumber: result.invoiceNumber, reason: body.reason, originalInvoiceId: body.originalInvoiceId },
     });

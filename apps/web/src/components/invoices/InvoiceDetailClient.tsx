@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
+import { buyerAddressText, type BuyerAddress } from '@/lib/buyer-address';
+import { Button } from '@/components/ui/Button';
 import { apiFetch } from '@/lib/api-client';
 import { InvoiceStatusBadge } from '@/components/ui/StatusBadge';
 import { Spinner } from '@/components/ui/Spinner';
@@ -10,22 +12,28 @@ import { formatCurrency, formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
   ArrowRight, ArrowLeft, Printer, Building2, User,
-  CalendarDays, Hash, ShieldCheck, Receipt, CheckCircle2,
+  CalendarDays, Receipt, CheckCircle2,
   FileX, AlertTriangle,
 } from 'lucide-react';
 import { ProcessPaymentModal } from '@/components/bookings/ProcessPaymentModal';
+import { InvoiceSupplier } from '@/components/invoices/InvoiceSupplier';
+import { RefundCustomerCreditModal } from '@/components/invoices/RefundCustomerCreditModal';
+import { invoiceOutstanding, invoiceSettlementStatus, isCreditNote as isCreditNoteDocument, refundableCustomerCredit, vatCategoryLabel } from '@/lib/invoice-presentation';
+import { useAuth } from '@masarat/firebase';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type ZatcaStatus = 'not_submitted' | 'submitted' | 'reported' | 'cleared' | 'rejected';
+type ZatcaStatus = 'pending' | 'reported' | 'cleared' | 'warning' | 'failed';
 
 interface InvoiceLine {
   description:      string;
   descriptionEn?:   string | null;
   quantity:         number;
   unitPriceHalalas: number;
+  unitDiscountHalalas?: number;
   vatHalalas:       number;
   totalHalalas:     number;
+  vatCategory?:     string;
 }
 
 // Postgres-backed invoice (flat fields from the invoices table)
@@ -40,6 +48,8 @@ interface FirestoreInvoice {
   // Postgres uses status for payment status; no separate paymentStatus field
   paymentStatus?: string;
   paidHalalas: number;
+  creditedHalalas: number;
+  cancelledHalalas?: number;
   subtotalHalalas: number;
   vatHalalas: number;
   totalHalalas: number;
@@ -48,6 +58,8 @@ interface FirestoreInvoice {
   buyerNameEn?: string;
   buyerPhone?: string;
   buyerNationalId?: string;
+  buyerVatNumber?: string | null;
+  buyerAddress?: BuyerAddress | null;
   // flat seller fields
   sellerNameAr?: string;
   sellerNameEn?: string;
@@ -61,17 +73,20 @@ interface FirestoreInvoice {
   dueDate?: string | null;
   createdAt?: string;
   zatcaUuid?: string;
+  zatcaHash?: string | null;
+  zatcaQr?: string | null;
+  zatcaStatus?: string | null;
   isEInvoice?: boolean;
 }
 
 // ─── ZATCA status styling ──────────────────────────────────────────────────────
 
 const ZATCA_STYLE: Record<ZatcaStatus, { bg: string; dot: string; ar: string; en: string }> = {
-  not_submitted: { bg: 'bg-amber-50 text-amber-700 ring-amber-200',    dot: 'bg-amber-400',   ar: 'بانتظار الإرسال', en: 'Pending' },
-  submitted:     { bg: 'bg-sky-50 text-sky-700 ring-sky-200',          dot: 'bg-sky-400',     ar: 'تم الإرسال',     en: 'Submitted' },
-  reported:      { bg: 'bg-emerald-50 text-emerald-700 ring-emerald-200', dot: 'bg-emerald-500', ar: 'مبلغ عنها',    en: 'Reported' },
-  cleared:       { bg: 'bg-emerald-50 text-emerald-700 ring-emerald-200', dot: 'bg-emerald-500', ar: 'مخلصة',         en: 'Cleared' },
-  rejected:      { bg: 'bg-red-50 text-red-700 ring-red-200',          dot: 'bg-red-500',     ar: 'مرفوضة',         en: 'Rejected' },
+  pending:  { bg: 'bg-sky-50 text-sky-700 ring-sky-200',              dot: 'bg-sky-400',     ar: 'جارٍ الإرسال',          en: 'Submitting' },
+  reported: { bg: 'bg-emerald-50 text-emerald-700 ring-emerald-200',  dot: 'bg-emerald-500', ar: 'تم الإبلاغ',            en: 'Reported' },
+  cleared:  { bg: 'bg-emerald-50 text-emerald-700 ring-emerald-200',  dot: 'bg-emerald-500', ar: 'تم الاعتماد',            en: 'Cleared' },
+  warning:  { bg: 'bg-amber-50 text-amber-700 ring-amber-200',        dot: 'bg-amber-400',   ar: 'تم الإرسال مع ملاحظات', en: 'Submitted with warnings' },
+  failed:   { bg: 'bg-red-50 text-red-700 ring-red-200',              dot: 'bg-red-500',     ar: 'تعذر الإرسال',          en: 'Submission failed' },
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -84,15 +99,55 @@ interface InvoiceDetailClientProps {
 export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientProps) {
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
+  const { user } = useAuth();
+  const [submittingZatca, setSubmittingZatca] = useState(false);
+  const [zatcaFeedback, setZatcaFeedback] = useState('');
+  async function sendZatca() {
+    if (submittingZatca) return;
+    setSubmittingZatca(true);
+    setZatcaFeedback('');
+    try {
+      const response = await apiFetch<{ status: string; code: string | null; environment: string }>(
+        `/api/invoices/${invoiceId}/zatca`, { method: 'POST' },
+      );
+      const messages: Record<string, [string, string]> = {
+        onboarding_required: ['يلزم إكمال ربط الوكالة وتأهيلها في بيئة ZATCA المحددة.', 'Complete onboarding in the configured ZATCA environment.'],
+        environment_mismatch: ['بيئة إصدار الفاتورة تختلف عن البيئة المحددة أو لم تُسجّل.', 'The invoice submission environment is different or unavailable.'],
+        vat_mismatch: ['الرقم الضريبي للفاتورة يختلف عن رقم شهادة البيئة.', 'The invoice VAT number differs from the environment certificate.'],
+        production_disabled: ['الإرسال الإنتاجي غير متاح في المعاينة.', 'Production submission is unavailable in preview.'],
+        credentials_missing: ['بيانات الاعتماد المطلوبة للإرسال غير مكتملة.', 'Submission credentials are missing.'],
+        buyer_address_missing: ['عنوان المشتري المطلوب لفاتورة المنشأة غير مكتمل.', 'The business buyer address is incomplete.'],
+        pending: ['الإرسال قيد المعالجة.', 'Submission is in progress.'],
+        already_submitted: ['سبق إرسال الفاتورة.', 'This invoice was already submitted.'],
+        not_eligible: ['الفاتورة غير مؤهلة للإرسال الإلكتروني.', 'This invoice is not eligible for electronic submission.'],
+        cleared: ['قُبلت الفاتورة للتخليص.', 'Invoice cleared.'],
+        reported: ['قُبل الإبلاغ عن الفاتورة.', 'Invoice reported.'],
+        warning: ['قُبلت الفاتورة مع تنبيهات.', 'Invoice accepted with warnings.'],
+        failed: ['تعذّر إرسال الفاتورة. راجع حالة الربط ونتيجة التحقق.', 'Submission failed. Check the connection and validation result.'],
+      };
+      setZatcaFeedback((messages[response.code ?? response.status] ?? messages.failed!)[isAr ? 0 : 1]);
+      setZatcaEnvironment(response.environment);
+      if (['cleared', 'reported', 'warning', 'failed'].includes(response.status)) {
+        setInvoice(previous => previous && { ...previous, zatcaStatus: response.status });
+      }
+    } catch (err) {
+      setZatcaFeedback(err instanceof Error ? err.message : (isAr ? 'تعذّر الإرسال.' : 'Submission failed.'));
+    } finally { setSubmittingZatca(false); }
+  }
+
+  const [zatcaEnvironment, setZatcaEnvironment] = useState<string | null>(null);
   const [invoice, setInvoice] = useState<FirestoreInvoice | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [isVatRegistered, setIsVatRegistered] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState('');
   const [resolvedBookingNumber, setResolvedBookingNumber] = useState<string | null>(null);
-  const [amountDue, setAmountDue]   = useState(0);
-  const [amountPaid, setAmountPaid] = useState(0);
   const [showPayment,    setShowPayment]    = useState(false);
+  const [showCreditRefund, setShowCreditRefund] = useState(false);
+  const [refundVoucher, setRefundVoucher] = useState('');
   const [showCreditNote, setShowCreditNote] = useState(false);
+  const [creditNoteKey, setCreditNoteKey] = useState('');
+  const [creditNoteAmount, setCreditNoteAmount] = useState('');
   const [creditNoteErr,  setCreditNoteErr]  = useState('');
   const [creditNoteBusy, setCreditNoteBusy] = useState(false);
   const [showCancel,     setShowCancel]     = useState(false);
@@ -106,15 +161,21 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
 
     async function load() {
       try {
-        const data = await apiFetch<{ invoice: FirestoreInvoice }>(`/api/invoices/${invoiceId}`);
+        const data = await apiFetch<{ invoice: FirestoreInvoice; zatcaConfiguredEnvironment: string | null }>(`/api/invoices/${invoiceId}`);
         if (cancelled) return;
         const inv = data.invoice;
+        setZatcaEnvironment(data.zatcaConfiguredEnvironment);
         setInvoice(inv);
-        const grandTotal = inv.totalHalalas ?? 0;
-        const paid       = inv.paidHalalas  ?? 0;
-        setAmountPaid(paid);
-        setAmountDue(grandTotal - paid);
         setIsVatRegistered(inv.isEInvoice === true || inv.vatHalalas > 0);
+
+        if (inv.zatcaQr || inv.zatcaHash) {
+          try {
+            const qr = await apiFetch<{ dataUrl: string }>(`/api/invoices/${invoiceId}/qr`);
+            if (!cancelled) setQrDataUrl(qr.dataUrl);
+          } catch {
+            // QR display is optional; invoice details remain available.
+          }
+        }
 
         // Resolve booking number from invoice or fetch booking
         if (inv.bookingNumber) {
@@ -155,10 +216,9 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
 
   // ── Extract data ──────────────────────────────────────────────────────────
 
-  const isCreditNote = invoice.type === 'credit_note' || invoice.type === '381';
-  const zatcaStatus = 'not_submitted' as ZatcaStatus;
-  const zStyle = ZATCA_STYLE[zatcaStatus] ?? ZATCA_STYLE.not_submitted;
-  const uuid = invoice.zatcaUuid ?? '';
+  const isCreditNote = isCreditNoteDocument(invoice);
+  const zatcaStatus = invoice.zatcaStatus as ZatcaStatus | undefined;
+  const zStyle = zatcaStatus ? ZATCA_STYLE[zatcaStatus] : undefined;
   const issueDate = invoice.issueDate ? new Date(invoice.issueDate) : (invoice.createdAt ? new Date(invoice.createdAt) : new Date());
   const dueDate = invoice.dueDate ? new Date(invoice.dueDate) : null;
 
@@ -170,8 +230,15 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
   const sellerNameEn = invoice.sellerNameEn ?? '';
 
   const grandTotal = invoice.totalHalalas ?? 0;
+  const amountDue = invoiceOutstanding(invoice);
+  const amountPaid = invoice.paidHalalas ?? 0;
+  const creditedTotal = invoice.creditedHalalas ?? 0;
+  const creditNoteLimit = Math.max(0, grandTotal - Math.max(creditedTotal, invoice.cancelledHalalas ?? 0));
+  const refundableCredit = refundableCustomerCredit(invoice);
+  const canRefund = ['owner', 'admin', 'manager', 'accountant'].includes(user?.claims.role ?? '');
   const subtotalExclVat = invoice.subtotalHalalas ?? Math.round(grandTotal / 1.15);
   const totalVat = invoice.vatHalalas ?? (grandTotal - subtotalExclVat);
+  const settlementStatus = invoiceSettlementStatus(invoice);
 
   // ── Line items: use stored items or create synthetic line ─────────────────
   const lines: InvoiceLine[] = (invoice.items && invoice.items.length > 0)
@@ -215,7 +282,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           {/* Cancel Invoice — only for unpaid invoices */}
-          {invoice.status !== 'cancelled' && invoice.status !== 'paid' && invoice.paidHalalas === 0 && (
+          {invoice.status === 'issued' && !isCreditNote && invoice.paidHalalas === 0 && (
             <button
               onClick={() => setShowCancel(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-orange-200
@@ -225,10 +292,14 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               {isAr ? 'إلغاء الفاتورة' : 'Cancel Invoice'}
             </button>
           )}
-          {/* Credit Note — only for tax invoices (380) that are not cancelled */}
-          {invoice.type === '380' && invoice.status !== 'cancelled' && (
+          {['380', '388'].includes(invoice.type) && ['issued', 'partial', 'paid', 'overdue'].includes(invoice.status)
+            && creditNoteLimit > 0 && (
             <button
-              onClick={() => setShowCreditNote(true)}
+              onClick={() => {
+                setCreditNoteKey(crypto.randomUUID());
+                setCreditNoteAmount((creditNoteLimit / 100).toFixed(2));
+                setShowCreditNote(true);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-200
                          text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
             >
@@ -247,6 +318,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
           </Link>
         </div>
       </div>
+      {!!invoice.bookingId && !isCreditNote && <InvoiceSupplier key={invoice.id} invoiceId={invoiceId} locale={locale} />}
 
       {/* ── Invoice meta card ────────────────────────────────────────────────── */}
       <Card>
@@ -255,23 +327,53 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
             {/* Number + status badges */}
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-mono text-lg font-bold text-slate-900">{invoice.invoiceNumber}</span>
-              <InvoiceStatusBadge status={(invoice.paymentStatus ?? invoice.status) as never} locale={locale} />
+              <InvoiceStatusBadge
+                status={(!isCreditNote && settlementStatus === 'settled') ? 'settled' : (invoice.paymentStatus ?? invoice.status)}
+                locale={locale}
+              />
               {isCreditNote && (
                 <span className="text-[11px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-semibold">
                   {isAr ? 'إشعار دائن' : 'Credit Note'}
                 </span>
               )}
-              {/* ZATCA status — only shown for VAT-registered agencies */}
-              {isVatRegistered && (
+              {/* Only show a real submission state; never imply a pending integration. */}
+              {isVatRegistered && zStyle && (
                 <span className={cn(
                   'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ring-inset',
                   zStyle.bg,
                 )}>
                   <span className={cn('w-1.5 h-1.5 rounded-full', zStyle.dot)} />
-                  ZATCA: {isAr ? zStyle.ar : zStyle.en}
+                  {isAr ? 'الفوترة الإلكترونية:' : 'ZATCA:'} {isAr ? zStyle.ar : zStyle.en}
+                </span>
+              )}
+              {invoice.isEInvoice && !zStyle && (
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700">
+                  {isAr ? 'حالة إرسال الفاتورة غير مسجّلة' : 'Submission status not recorded'}
                 </span>
               )}
             </div>
+            {invoice.isEInvoice && (zatcaEnvironment === 'simulation' || zatcaEnvironment === 'production') && (
+              <p className="text-xs text-slate-600">
+                {isAr ? 'بيئة هيئة الزكاة والضريبة والجمارك المهيأة حاليًا ' : 'Configured ZATCA environment '}
+                <strong>{zatcaEnvironment === 'simulation' ? (isAr ? 'محاكاة' : 'Simulation') : (isAr ? 'إنتاج' : 'Production')}</strong>
+              </p>
+            )}
+            {invoice.isEInvoice && !['cleared', 'reported', 'warning'].includes(invoice.zatcaStatus ?? '') && (
+              <div className="space-y-2">
+                <Button type="button" variant="outline" size="sm" loading={submittingZatca}
+                  disabled={['draft', 'cancelled'].includes(invoice.status)} onClick={() => void sendZatca()}>
+                  {zatcaEnvironment === 'simulation'
+                    ? (isAr ? 'إرسال إلى محاكاة ZATCA' : 'Send to ZATCA simulation')
+                    : (isAr ? 'إرسال إلى ZATCA' : 'Send to ZATCA')}
+                </Button>
+                {zatcaFeedback && <p role="status" className="text-sm text-slate-700">{zatcaFeedback}</p>}
+              </div>
+            )}
+            {invoice.isEInvoice && invoice.zatcaUuid && (
+              <p className="break-all text-xs text-slate-600">
+                {isAr ? 'المعرّف الضريبي للفاتورة (UUID)' : 'Tax invoice UUID'} <bdi>{invoice.zatcaUuid}</bdi>
+              </p>
+            )}
 
             {/* Dates */}
             <div className="grid grid-cols-2 gap-x-8 gap-y-3">
@@ -291,40 +393,16 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
                   </div>
                 </div>
               )}
-              {isVatRegistered && uuid && (
-                <div className="col-span-2 flex items-start gap-2">
-                  <Hash size={15} className="text-slate-400 mt-0.5 flex-shrink-0" />
-                  <div>
-                    <p className="text-xs text-slate-400">{isAr ? 'معرف ZATCA' : 'ZATCA UUID'}</p>
-                    <p className="text-xs font-mono text-slate-600 break-all">{uuid}</p>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
-          {/* QR placeholder — only for VAT-registered agencies */}
-          {isVatRegistered && (
+          {/* Show the real QR only; no development placeholder. */}
+          {isVatRegistered && qrDataUrl && (
             <div className="flex flex-col items-center gap-2 flex-shrink-0">
-              <div className="w-28 h-28 rounded-lg border-2 border-dashed border-slate-200 bg-slate-50 flex items-center justify-center">
-                {false ? (
-                  <span className="text-[10px] text-slate-400 text-center px-2 break-all font-mono">
-                    QR
-                  </span>
-                ) : (
-                  <div className="text-center">
-                    <div className="grid grid-cols-3 gap-0.5 mb-1 mx-auto w-fit">
-                      {Array.from({ length: 9 }).map((_, i) => (
-                        <div key={i} className={cn('w-2.5 h-2.5 rounded-sm',
-                          [0, 2, 6, 8, 4].includes(i) ? 'bg-slate-300' : 'bg-slate-100')} />
-                      ))}
-                    </div>
-                    <p className="text-[9px] text-slate-400">{isAr ? 'قريباً' : 'Soon'}</p>
-                  </div>
-                )}
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrDataUrl} width={112} height={112} alt={isAr ? 'رمز التحقق الضريبي' : 'Tax verification QR code'} />
               <p className="text-[10px] text-slate-400 text-center max-w-[7rem]">
-                {isAr ? 'امسح للتحقق' : 'Scan to verify'}
+                {isAr ? 'رمز التحقق الضريبي' : 'Tax verification QR code'}
               </p>
             </div>
           )}
@@ -398,6 +476,14 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
                 <dd className="text-slate-700 font-mono mt-0.5" dir="rtl">{invoice.buyerPhone}</dd>
               </div>
             )}
+            {invoice.buyerVatNumber && <div>
+              <dt className="text-xs text-slate-500">{isAr ? 'الرقم الضريبي للمشتري' : 'Buyer VAT number'}</dt>
+              <dd dir="ltr" className="font-mono text-sm">{invoice.buyerVatNumber}</dd>
+            </div>}
+            {invoice.buyerAddress && <div>
+              <dt className="text-xs text-slate-500">{isAr ? 'عنوان المشتري' : 'Buyer address'}</dt>
+              <dd className="text-sm">{buyerAddressText(invoice.buyerAddress)}</dd>
+            </div>}
             {invoice.buyerNationalId && (
               <div>
                 <dt className="text-xs text-slate-400">{isAr ? 'الرقم الضريبي' : 'VAT Number'}</dt>
@@ -468,13 +554,16 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
                   </td>
                   <td className="px-4 py-4 text-end text-slate-600">
                     {formatCurrency(line.unitPriceHalalas, fmtLocale)}
+                    {!!line.unitDiscountHalalas && <p className="text-xs text-slate-600">
+                      {isAr ? 'خصم الوحدة' : 'Unit discount'} · {formatCurrency(line.unitDiscountHalalas, fmtLocale)}
+                    </p>}
                   </td>
                   {isVatRegistered && (
                     <>
                       <td className="px-4 py-4 text-center">
                         {line.vatHalalas === 0 ? (
                           <span className="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded font-medium">
-                            {isAr ? 'معفى' : 'Exempt'}
+                            {vatCategoryLabel(line.vatCategory, isAr)}
                           </span>
                         ) : (
                           <span className="text-slate-600">
@@ -509,7 +598,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
                     <span className="text-slate-700 font-medium">{formatCurrency(subtotalExclVat, fmtLocale)}</span>
                   </div>
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-500">{isAr ? 'ضريبة القيمة المضافة (15%)' : 'VAT (15%)'}</span>
+                    <span className="text-slate-500">{isAr ? 'ضريبة القيمة المضافة' : 'VAT'}</span>
                     <span className="text-slate-700 font-medium">{formatCurrency(totalVat, fmtLocale)}</span>
                   </div>
                 </>
@@ -533,8 +622,14 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               {/* Payment summary */}
               {amountPaid > 0 && (
                 <div className="flex items-center justify-between text-sm text-emerald-700 font-medium">
-                  <span>{isAr ? 'المدفوع' : 'Paid'}</span>
+                  <span>{isAr ? 'صافي المحصّل' : 'Net collected'}</span>
                   <span className="tabular-nums">{formatCurrency(amountPaid, fmtLocale)}</span>
+                </div>
+              )}
+              {creditedTotal > 0 && !isCreditNote && (
+                <div className="flex items-center justify-between text-sm text-purple-700 font-medium">
+                  <span>{isAr ? 'الإشعارات الدائنة' : 'Credit Notes'}</span>
+                  <span className="tabular-nums">{formatCurrency(creditedTotal, fmtLocale)}</span>
                 </div>
               )}
               {amountDue > 0 && (
@@ -543,9 +638,35 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
                   <span className="tabular-nums">{formatCurrency(amountDue, fmtLocale)}</span>
                 </div>
               )}
+              {refundableCredit > 0 && (
+                <div className="space-y-2 border-t border-slate-200 pt-2">
+                  <div className="flex items-center justify-between text-sm font-semibold text-emerald-700">
+                    <span>{isAr ? 'رصيد العميل الدائن' : 'Customer credit'}</span>
+                    <span className="tabular-nums">{formatCurrency(refundableCredit, fmtLocale)}</span>
+                  </div>
+                  {canRefund && (
+                    <button type="button" onClick={() => setShowCreditRefund(true)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                      {isAr ? 'استرداد الرصيد الدائن' : 'Refund customer credit'}
+                    </button>
+                  )}
+                </div>
+              )}
+              {refundVoucher && (
+                <p className="text-sm text-emerald-700" role="status">
+                  {isAr ? 'تم تسجيل الاسترداد بسند' : 'Refund recorded as voucher'} <bdi>{refundVoucher}</bdi>
+                </p>
+              )}
 
               {/* Payment action */}
-              {amountDue > 0 ? (
+              {invoice.status === 'cancelled' ? (
+                <p className="text-sm text-slate-600">{isAr ? 'فاتورة ملغاة' : 'Invoice cancelled'}</p>
+              ) : invoice.status === 'refunded' ? (
+                <div className="mt-3 flex items-center justify-center gap-2 text-sm text-amber-700 font-medium">
+                  <CheckCircle2 size={15} />
+                  {isAr ? 'مستردة بالكامل' : 'Fully Refunded'}
+                </div>
+              ) : amountDue > 0 ? (
                 <button
                   onClick={() => setShowPayment(true)}
                   className="mt-3 w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 transition-colors"
@@ -553,16 +674,30 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
                   <Receipt size={15} />
                   {isAr ? 'تسجيل دفعة' : 'Record Payment'}
                 </button>
-              ) : grandTotal > 0 ? (
+              ) : grandTotal > 0 && refundableCredit === 0 ? (
                 <div className="mt-3 flex items-center justify-center gap-2 text-sm text-emerald-700 font-medium">
                   <CheckCircle2 size={15} />
-                  {isAr ? 'مدفوعة بالكامل' : 'Fully Paid'}
+                  {creditedTotal > 0
+                    ? (isAr ? 'تمت التسوية بالكامل' : 'Fully Settled')
+                    : (isAr ? 'مدفوعة بالكامل' : 'Fully Paid')}
                 </div>
               ) : null}
             </div>
           </div>
         </div>
       </Card>
+
+      {showCreditRefund && (
+        <RefundCustomerCreditModal
+          invoiceId={invoice.id} creditHalalas={refundableCredit} locale={locale}
+          onClose={() => setShowCreditRefund(false)}
+          onRefund={(paidHalalas, voucherNumber) => {
+            setInvoice(current => current ? { ...current, paidHalalas } : current);
+            setRefundVoucher(voucherNumber);
+            setShowCreditRefund(false);
+          }}
+        />
+      )}
 
       {/* ── Payment modal ──────────────────────────────────────────────────────── */}
       {showPayment && invoice && (
@@ -572,9 +707,16 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
           agencyId={invoice.agencyId}
           remainingDueHalalas={amountDue}
           onClose={() => setShowPayment(false)}
-          onSuccess={(remaining) => {
-            setAmountPaid(grandTotal - remaining);
-            setAmountDue(remaining);
+          onSuccess={(remaining, current) => {
+            if (current) {
+              setInvoice({ ...invoice, ...current, paymentStatus: invoiceSettlementStatus(current) });
+              return;
+            }
+            setInvoice({ ...invoice,
+              paidHalalas: Math.max(0, grandTotal - creditedTotal - remaining),
+              status: remaining === 0 ? 'paid' : 'partial',
+              paymentStatus: remaining === 0 ? 'fully_paid' : 'partial',
+            });
           }}
         />
       )}
@@ -597,28 +739,26 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               </div>
             </div>
 
-            {/* Summary */}
             <div className="bg-slate-50 rounded-xl p-4 space-y-2 text-sm">
               <div className="flex justify-between">
-                <span className="text-slate-600">{isAr ? 'المبلغ قبل الضريبة' : 'Subtotal'}</span>
-                <span className="font-medium">{formatCurrency(invoice.subtotalHalalas, fmtLocale)}</span>
+                <span className="text-slate-600">{isAr ? 'أقصى مبلغ متاح للإشعار' : 'Maximum available credit'}</span>
+                <span className="font-medium">{formatCurrency(creditNoteLimit, fmtLocale)}</span>
               </div>
-              {invoice.vatHalalas > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-slate-600">{isAr ? 'ضريبة القيمة المضافة' : 'VAT'}</span>
-                  <span className="font-medium">{formatCurrency(invoice.vatHalalas, fmtLocale)}</span>
-                </div>
-              )}
-              <div className="flex justify-between border-t pt-2">
-                <span className="font-semibold text-slate-800">{isAr ? 'الإجمالي المسترد' : 'Total Credit'}</span>
-                <span className="font-bold text-red-600">{formatCurrency(invoice.totalHalalas, fmtLocale)}</span>
-              </div>
+              <label className="block font-medium text-slate-700">
+                {isAr ? 'مبلغ الإشعار شامل الضريبة بالريال' : 'Credit amount including VAT (SAR)'}
+                <input type="number" min="0.01" step="0.01" max={creditNoteLimit / 100}
+                  value={creditNoteAmount} disabled={creditNoteBusy} onChange={event => setCreditNoteAmount(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" />
+              </label>
+              <p className="text-xs text-slate-600">
+                {isAr ? 'يوزّع النظام المبلغ والضريبة على بنود الفاتورة الأصلية.' : 'The system allocates the credit and VAT across the original invoice lines.'}
+              </p>
             </div>
 
             {/* Reason */}
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-slate-700">
-                {isAr ? 'سبب الإلغاء / الاسترداد' : 'Reason for credit note'}
+                {isAr ? 'سبب إصدار الإشعار الدائن' : 'Reason for credit note'}
                 <span className="text-red-500 ms-1">*</span>
               </label>
               <textarea
@@ -650,6 +790,11 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
                 disabled={creditNoteBusy}
                 onClick={async () => {
                   const reason = (document.getElementById('credit-note-reason') as HTMLTextAreaElement)?.value?.trim();
+                  const creditAmountHalalas = Math.round(Number(creditNoteAmount) * 100);
+                  if (!Number.isSafeInteger(creditAmountHalalas) || creditAmountHalalas <= 0 || creditAmountHalalas > creditNoteLimit) {
+                    setCreditNoteErr(isAr ? 'أدخل مبلغًا صالحًا ضمن الحد المتاح' : 'Enter an amount within the available credit limit');
+                    return;
+                  }
                   if (!reason) {
                     setCreditNoteErr(isAr ? 'يرجى إدخال سبب الإشعار الدائن' : 'Please enter a reason');
                     return;
@@ -657,22 +802,19 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
                   setCreditNoteBusy(true);
                   setCreditNoteErr('');
                   try {
-                    await apiFetch('/api/invoices/credit-note', {
+                    const result = await apiFetch<{ currentInvoice: Pick<FirestoreInvoice, 'status' | 'paidHalalas' | 'creditedHalalas' | 'cancelledHalalas'> }>('/api/invoices/credit-note', {
                       method: 'POST',
                       body: JSON.stringify({
+                        idempotencyKey:    creditNoteKey,
                         originalInvoiceId: invoice.id,
-                        subtotalHalalas:   invoice.subtotalHalalas,
-                        vatHalalas:        invoice.vatHalalas,
-                        totalHalalas:      invoice.totalHalalas,
+                        creditAmountHalalas,
+                        expectedCancelledHalalas: invoice.cancelledHalalas ?? 0,
                         reason,
                         buyerNameAr:       invoice.buyerNameAr ?? '',
-                        items:             invoice.items ?? [],
                       }),
                     });
                     setShowCreditNote(false);
-                    // Reload invoice to reflect cancelled status
-                    const data = await apiFetch<{ invoice: FirestoreInvoice }>(`/api/invoices/${invoice.id}`);
-                    setInvoice(data.invoice);
+                    setInvoice({ ...invoice, ...result.currentInvoice, paymentStatus: undefined });
                   } catch (e: unknown) {
                     setCreditNoteErr(
                       e instanceof Error ? e.message : (isAr ? 'حدث خطأ' : 'An error occurred'),
@@ -764,6 +906,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
                       body: JSON.stringify({ action: 'cancel', reason }),
                     });
                     setShowCancel(false);
+                    setInvoice({ ...invoice, status: 'cancelled' });
                     const data = await apiFetch<{ invoice: FirestoreInvoice }>(`/api/invoices/${invoice.id}`);
                     setInvoice(data.invoice);
                   } catch (e: unknown) {
@@ -785,34 +928,6 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
         </div>
       )}
 
-      {/* ── ZATCA compliance footer — only shown for VAT-registered agencies ──── */}
-      {isVatRegistered && <Card className={cn(
-        zatcaStatus === 'cleared' || zatcaStatus === 'reported'
-          ? 'border-emerald-200 bg-emerald-50/40'
-          : 'border-amber-200 bg-amber-50/40',
-      )}>
-        <div className="flex items-start gap-3">
-          <ShieldCheck size={20} className={cn(
-            'flex-shrink-0 mt-0.5',
-            zatcaStatus === 'cleared' || zatcaStatus === 'reported' ? 'text-emerald-600' : 'text-amber-600',
-          )} />
-          <div className="text-sm space-y-1">
-            <p className="font-semibold text-amber-800">
-              {isAr
-                ? 'فاتورة ضريبية (مرحلة أولى) — تكامل ZATCA المرحلة الثانية قيد التطوير'
-                : 'Tax Invoice (Phase 1) — ZATCA Phase 2 Integration Pending'}
-            </p>
-            <p className="text-xs text-amber-700">
-              {isAr
-                ? 'الفوترة الإلكترونية عبر منصة ZATCA المرحلة الثانية غير مفعّلة حالياً في هذا النظام.'
-                : 'ZATCA Phase 2 electronic invoicing is not yet active in this system.'}
-            </p>
-            {uuid && (
-              <p className="text-xs text-slate-500 font-mono">{`UUID: ${uuid}`}</p>
-            )}
-          </div>
-        </div>
-      </Card>}
     </div>
   );
 }

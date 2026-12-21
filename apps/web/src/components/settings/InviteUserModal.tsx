@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
+import { presetFeatures, type FeatureKey } from '@/lib/user-permissions';
+import { PermissionsPicker } from '@/components/settings/PermissionsPicker';
 import {
   X, UserPlus, Mail, User, Phone, Shield,
   CheckCircle2, Copy, Check,
@@ -29,7 +31,7 @@ type FormValues = z.infer<typeof schema>;
 interface InviteUserModalProps {
   isAr:    boolean;
   onClose: () => void;
-  onDone:  () => void;
+  onInvited: () => void;
 }
 
 // ─── Role options ─────────────────────────────────────────────────────────────
@@ -43,11 +45,12 @@ const ROLES: { value: UserRole; ar: string; en: string; desc: string }[] = [
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function InviteUserModal({ isAr, onClose, onDone }: InviteUserModalProps) {
+export function InviteUserModal({ isAr, onClose, onInvited }: InviteUserModalProps) {
   const [step, setStep]           = useState<'form' | 'success'>('form');
   const [setupLink, setSetupLink] = useState('');
   const [copied, setCopied]       = useState(false);
   const [serverError, setServerError] = useState('');
+  const [permissions, setPermissions] = useState<FeatureKey[]>(() => presetFeatures('agent'));
 
   const {
     register,
@@ -62,6 +65,12 @@ export function InviteUserModal({ isAr, onClose, onDone }: InviteUserModalProps)
 
   const selectedRole = watch('role');
 
+  // Re-fill the permission checkboxes from the role preset whenever the role
+  // changes (the admin can then trim them). Admin = full access (no picker).
+  useEffect(() => {
+    setPermissions(presetFeatures(selectedRole));
+  }, [selectedRole]);
+
   async function onSubmit(values: FormValues) {
     setServerError('');
     try {
@@ -72,22 +81,32 @@ export function InviteUserModal({ isAr, onClose, onDone }: InviteUserModalProps)
       const resp = await fetch('/api/auth/invite', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body:    JSON.stringify(values),
+        body:    JSON.stringify({
+          ...values,
+          permissions: values.role === 'admin' ? undefined : permissions,
+        }),
       });
-      const data = await resp.json() as { userId?: string; setupLink?: string; error?: string };
+      const data = await resp.json() as { setupLink?: string; error?: string; code?: string; maxUsers?: number };
 
       if (resp.status === 409 || data.error?.includes('مسجّل مسبقاً')) {
         setServerError(isAr ? 'هذا البريد الإلكتروني مسجّل مسبقاً في النظام' : 'This email is already registered');
         return;
       }
       if (resp.status === 403) {
-        setServerError(isAr ? 'ليس لديك صلاحية دعوة مستخدمين' : 'You do not have permission to invite users');
+        if (data.code === 'INVITE_SEAT_LIMIT' && typeof data.maxUsers === 'number') {
+          setServerError(isAr
+            ? `وصلت إلى حد الاشتراك (${data.maxUsers} مستخدمين). تواصل مع إدارة النظام لزيادة الحد.`
+            : `You have reached the subscription limit of ${data.maxUsers} users. Contact support to add seats.`);
+        } else {
+          setServerError(isAr ? 'ليس لديك صلاحية دعوة مستخدمين' : 'You do not have permission to invite users');
+        }
         return;
       }
       if (!resp.ok) throw new Error(data.error ?? 'خطأ');
 
       setSetupLink(data.setupLink ?? '');
       setStep('success');
+      onInvited();
     } catch (err: unknown) {
       const msg = (err as { message?: string }).message ?? '';
       setServerError(msg || (isAr ? 'حدث خطأ، يرجى المحاولة مجدداً' : 'An error occurred, please try again'));
@@ -103,10 +122,10 @@ export function InviteUserModal({ isAr, onClose, onDone }: InviteUserModalProps)
   return (
     /* Backdrop */
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/40 backdrop-blur-sm"
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+      <div className="bg-white animate-slide-up sm:animate-none rounded-t-2xl rounded-b-none sm:rounded-2xl shadow-2xl w-full sm:max-w-lg max-h-[92vh] overflow-y-auto">
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
@@ -119,7 +138,7 @@ export function InviteUserModal({ isAr, onClose, onDone }: InviteUserModalProps)
                 {isAr ? 'دعوة موظف جديد' : 'Invite New User'}
               </h3>
               <p className="text-xs text-slate-400">
-                {isAr ? 'سيصله رابط لتعيين كلمة مروره' : 'They will receive a setup link'}
+                {isAr ? 'سيُنشأ رابط لتشاركه مع الموظف' : 'A setup link will be created for you to share'}
               </p>
             </div>
           </div>
@@ -190,7 +209,7 @@ export function InviteUserModal({ isAr, onClose, onDone }: InviteUserModalProps)
                 <Button variant="outline" fullWidth onClick={onClose}>
                   {isAr ? 'إغلاق' : 'Close'}
                 </Button>
-                <Button fullWidth onClick={() => { setStep('form'); setSetupLink(''); setServerError(''); onDone(); }}>
+                <Button fullWidth onClick={onClose}>
                   {isAr ? 'دعوة آخر' : 'Invite Another'}
                 </Button>
               </div>
@@ -249,6 +268,7 @@ export function InviteUserModal({ isAr, onClose, onDone }: InviteUserModalProps)
                     <button
                       key={r.value}
                       type="button"
+                      aria-pressed={selectedRole === r.value}
                       onClick={() => setValue('role', r.value)}
                       className={cn(
                         'p-3 rounded-xl border-2 text-start transition-colors',
@@ -267,6 +287,32 @@ export function InviteUserModal({ isAr, onClose, onDone }: InviteUserModalProps)
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Section permissions */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  <div className="flex items-center gap-1.5">
+                    <Shield size={14} className="text-slate-400" />
+                    {isAr ? 'الأقسام المتاحة لهذا المستخدم' : 'Sections this user can access'}
+                  </div>
+                </label>
+                {selectedRole === 'admin' ? (
+                  <div className="rounded-xl bg-brand-50 border border-brand-200 px-4 py-3 text-sm text-brand-700">
+                    {isAr
+                      ? 'المدير لديه صلاحية كاملة على كل الأقسام.'
+                      : 'An admin has full access to every section.'}
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-xs text-slate-400 mb-2">
+                      {isAr
+                        ? 'اختر الأقسام التي يصل إليها هذا المستخدم. القالب مُعبّأ حسب الدور ويمكنك تعديله.'
+                        : 'Pick the sections this user can reach. Pre-filled from the role — adjust freely.'}
+                    </p>
+                    <PermissionsPicker isAr={isAr} selected={permissions} onChange={setPermissions} />
+                  </>
+                )}
               </div>
 
               {serverError && (

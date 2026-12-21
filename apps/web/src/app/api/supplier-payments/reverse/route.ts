@@ -1,3 +1,4 @@
+import { reverseFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { eq, and, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -6,6 +7,7 @@ import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ADMIN_ONLY }
 import { getNextJournalNumber } from '@/lib/invoice-counter';
 import { SUPPLIER_PAYMENT_EXPENSE_ACCOUNT, PAYMENT_METHOD_ACCOUNT } from '@/lib/gl-accounts';
 import { assertPeriodOpen } from '@/lib/period-lock';
+import { findVoucherReclassification } from '@/lib/voucher-reclassification';
 
 interface ReverseBody {
   supplierPaymentId: string;
@@ -28,10 +30,16 @@ export async function POST(request: Request) {
 
       const [orig] = await tx.select().from(supplierPayments).where(
         and(eq(supplierPayments.id, supplierPaymentId), eq(supplierPayments.agencyId, agencyId)),
-      );
+      ).for('update');
       if (!orig) throw new BusinessError(`سند الصرف ${supplierPaymentId} غير موجود`, 404);
+      if (orig.id.startsWith('cq-') && orig.method === 'check') {
+        throw new BusinessError('تُعكس حركة الشيك من سجل الشيكات فقط', 409);
+      }
       if (orig.isRefund === 'true') throw new BusinessError('لا يمكن عكس سند استرداد', 400);
       if (orig.status === 'reversed') throw new BusinessError('سند الصرف مُعكوس بالفعل', 409);
+      if (await findVoucherReclassification(tx, agencyId, orig.id)) {
+        throw new BusinessError('السند له قيد تصحيح. راجع القيد قبل معالجة الإلغاء', 409);
+      }
 
       const now  = new Date();
       const year = now.getFullYear();
@@ -42,20 +50,21 @@ export async function POST(request: Request) {
       const payeeName           = orig.payeeName ?? orig.supplierName ?? '';
       const originalVoucherNumber = orig.voucherNumber ?? supplierPaymentId;
 
-      const jeNumber            = await getNextJournalNumber(agencyId, year, tx);
-      const reversalId          = crypto.randomUUID();
       const jeId                = crypto.randomUUID();
       const reversalVoucherNumber = `${originalVoucherNumber}-REV`;
       const today               = now.toISOString().split('T')[0]!;
 
       await assertPeriodOpen(agencyId, today, tx);
+      const reversalId          = crypto.randomUUID();
+      await reverseFunds(tx, agencyId, 'supplier_payment', orig.id, reversalId, today, -amountHalalas);
+      const jeNumber            = await getNextJournalNumber(agencyId, year, tx);
 
       const expenseAc = SUPPLIER_PAYMENT_EXPENSE_ACCOUNT[expenseCategory] ?? SUPPLIER_PAYMENT_EXPENSE_ACCOUNT['other']!;
       const paymentAc = PAYMENT_METHOD_ACCOUNT[paymentMethod]             ?? PAYMENT_METHOD_ACCOUNT['cash']!;
 
       const origJLines = orig.journalEntryId
         ? await tx.select().from(journalLines)
-            .where(eq(journalLines.entryId, orig.journalEntryId))
+            .where(and(eq(journalLines.entryId, orig.journalEntryId), eq(journalLines.agencyId, agencyId)))
         : [];
 
       const reversalJLines = origJLines.length > 0
@@ -74,7 +83,10 @@ export async function POST(request: Request) {
         id:              reversalId,
         agencyId,
         payeeName,
-        supplierName:    payeeName,
+        supplierName:    orig.supplierName ?? payeeName,
+        supplierId:      orig.supplierId,
+        bookingId:       orig.bookingId,
+        bookingNumber:   orig.bookingNumber,
         amountHalalas,
         method:          paymentMethod,
         voucherNumber:   reversalVoucherNumber,
@@ -97,8 +109,8 @@ export async function POST(request: Request) {
         source:             'payment',
         sourceId:           reversalId,
         isPosted:           true,
-        totalDebitHalalas:  amountHalalas,
-        totalCreditHalalas: amountHalalas,
+        totalDebitHalalas:  reversalJLines?.reduce((sum, line) => sum + line.debitHalalas, 0) ?? amountHalalas,
+        totalCreditHalalas: reversalJLines?.reduce((sum, line) => sum + line.creditHalalas, 0) ?? amountHalalas,
         createdBy:          uid,
       });
 
@@ -116,17 +128,24 @@ export async function POST(request: Request) {
       // 'reversed' row, match 0 rows, and roll back (no double reversal).
       const claim = await tx.update(supplierPayments)
         .set({ status: 'reversed' })
-        .where(and(eq(supplierPayments.id, supplierPaymentId), ne(supplierPayments.status, 'reversed')))
+        .where(and(eq(supplierPayments.id, supplierPaymentId), eq(supplierPayments.agencyId, agencyId), ne(supplierPayments.status, 'reversed')))
         .returning({ id: supplierPayments.id });
       if (claim.length === 0) {
         throw new BusinessError('سند الصرف مُعكوس بالفعل', 409);
       }
 
-      // Restore supplier balance if the original payment was linked to a supplier
+      // Restore the supplier subledger by the SAME amount the original payment
+      // cleared from AP 2000 (the booked SAR), mirroring create — never the
+      // FX-adjusted cash (IAS 21). Legacy fallback follows the actual account credited.
       if (orig.supplierId) {
-        await tx.update(suppliers)
-          .set({ balanceHalalas: sql`${suppliers.balanceHalalas} + ${amountHalalas}`, updatedAt: now })
-          .where(and(eq(suppliers.id, orig.supplierId), eq(suppliers.agencyId, agencyId)));
+        const apCode = SUPPLIER_PAYMENT_EXPENSE_ACCOUNT['supplier']!.code;
+        const apCleared = origJLines.reduce((s, l) => s + (l.accountCode === apCode ? l.debitHalalas : 0), 0);
+        const restoreHalalas = origJLines.length > 0 ? apCleared : (expenseAc.code === apCode ? amountHalalas : 0);
+        if (restoreHalalas > 0) {
+          await tx.update(suppliers)
+            .set({ balanceHalalas: sql`${suppliers.balanceHalalas} + ${restoreHalalas}`, updatedAt: now })
+            .where(and(eq(suppliers.id, orig.supplierId), eq(suppliers.agencyId, agencyId)));
+        }
       }
 
       return { id: reversalId, reversalVoucherNumber };

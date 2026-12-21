@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { eq, and, sql, ne } from 'drizzle-orm';
-import { db } from '@/lib/db';
+import { readForAgency } from '@/lib/db-context';
 import { bookings, supplierPayments } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
-import { requireFeature } from '@/lib/feature-access';
+import { ApiAuthError } from '@/lib/api-auth';
+import { requireReportAccess } from '@/lib/report-access';
 
 /**
  * Supplier Profitability Report (ربحية الموردين)
@@ -14,55 +14,61 @@ import { requireFeature } from '@/lib/feature-access';
  */
 export async function GET(request: Request) {
   try {
-    const { agencyId, role } = await verifyAuth(request);
-    assertRole(role, [...ROLES_MANAGER_UP]);
-    await requireFeature(agencyId, 'financial_reports', db);
+    const { agencyId } = await requireReportAccess(request, 'manager');
 
     const url  = new URL(request.url);
     const currentYear = new Date().getFullYear();
     const from = url.searchParams.get('from') ?? `${currentYear}-01-01`;
     const to   = url.searchParams.get('to')   ?? `${currentYear}-12-31`;
 
-    // ── Cost per supplier (from supplier payments) ────────────────────────────
-    const costRows = await db
-      .select({
-        supplierId:   supplierPayments.supplierId,
-        supplierName: supplierPayments.supplierName,
-        paymentCount: sql<number>`cast(count(*) as int)`,
-        totalCost:    sql<number>`cast(coalesce(sum(${supplierPayments.amountHalalas}), 0) as int)`,
-      })
-      .from(supplierPayments)
-      .where(and(
-        eq(supplierPayments.agencyId, agencyId),
-        ne(supplierPayments.status, 'reversed'),
-        sql`${supplierPayments.date} >= ${from}`,
-        sql`${supplierPayments.date} <= ${to}`,
-      ))
-      .groupBy(supplierPayments.supplierId, supplierPayments.supplierName)
-      .orderBy(sql`sum(${supplierPayments.amountHalalas}) desc`);
+    const { costRows, revenueRows } = await readForAgency(agencyId, async tx => {
+      // ── Cost per supplier (from supplier payments) ────────────────────────────
+      const costRows = await tx
+        .select({
+          supplierId:   supplierPayments.supplierId,
+          supplierName: supplierPayments.supplierName,
+          paymentCount: sql<number>`cast(count(*) as int)`,
+          totalCost:    sql<number>`cast(coalesce(sum(${supplierPayments.amountHalalas}), 0) as int)`,
+        })
+        .from(supplierPayments)
+        .where(and(
+          eq(supplierPayments.agencyId, agencyId),
+          ne(supplierPayments.status, 'reversed'),
+          sql`${supplierPayments.date} >= ${from}`,
+          sql`${supplierPayments.date} <= ${to}`,
+        ))
+        .groupBy(supplierPayments.supplierId, supplierPayments.supplierName)
+        .orderBy(sql`sum(${supplierPayments.amountHalalas}) desc`);
 
-    // ── Revenue per supplier (via bookings linked through supplier payments) ──
-    // For each supplier, find bookings where they were paid and sum up booking revenue
-    // Use a subquery to sum distinct booking revenue per supplier, avoiding
-    // multiplication when a booking has multiple supplier payments.
-    const revenueRows = await db
-      .select({
-        supplierId:    supplierPayments.supplierId,
-        totalRevenue:  sql<number>`cast(coalesce(sum(distinct ${bookings.totalPriceHalalas}), 0) as int)`,
-        bookingCount:  sql<number>`cast(count(distinct ${bookings.id}) as int)`,
+      // ── Revenue per supplier (via bookings linked through supplier payments) ──
+      // Deduplicate by booking identity per supplier. Two bookings can have the
+      // same price, and one booking can have several payments.
+      const linked = tx.selectDistinct({
+        supplierId: supplierPayments.supplierId,
+        bookingId: bookings.id,
+        price: bookings.totalPriceHalalas,
       })
-      .from(supplierPayments)
-      .innerJoin(bookings, and(
-        eq(bookings.id, supplierPayments.bookingId),
-        ne(bookings.status, 'cancelled'),
-      ))
-      .where(and(
-        eq(supplierPayments.agencyId, agencyId),
-        ne(supplierPayments.status, 'reversed'),
-        sql`${supplierPayments.date} >= ${from}`,
-        sql`${supplierPayments.date} <= ${to}`,
-      ))
-      .groupBy(supplierPayments.supplierId);
+        .from(supplierPayments)
+        .innerJoin(bookings, and(
+          eq(bookings.id, supplierPayments.bookingId),
+          eq(bookings.agencyId, agencyId),
+          ne(bookings.status, 'cancelled'),
+        ))
+        .where(and(
+          eq(supplierPayments.agencyId, agencyId),
+          ne(supplierPayments.status, 'reversed'),
+          sql`${supplierPayments.date} >= ${from}`,
+          sql`${supplierPayments.date} <= ${to}`,
+        ))
+        .as('linked_bookings');
+      const revenueRows = await tx.select({
+        supplierId: linked.supplierId,
+        totalRevenue: sql<string>`coalesce(sum(${linked.price}), 0)`,
+        bookingCount: sql<number>`count(*)::int`,
+      }).from(linked).groupBy(linked.supplierId);
+
+      return { costRows, revenueRows };
+    });
 
     const revenueMap = new Map<string, { revenue: number; bookingCount: number }>();
     for (const r of revenueRows) {

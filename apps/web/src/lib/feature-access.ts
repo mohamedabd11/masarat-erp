@@ -88,15 +88,11 @@ export async function getAgencyFeatureOverrides(
   agencyId: string,
   db:       AnyDb,
 ): Promise<Array<{ featureKey: string; overrideType: string }>> {
-  try {
-    return await (db as typeof DbType)
-      .select({
-        featureKey:   agencyFeatures.featureKey,
-        overrideType: agencyFeatures.overrideType,
-      })
-      .from(agencyFeatures)
-      .where(eq(agencyFeatures.agencyId, agencyId));
-  } catch {
-    return [];
-  }
+  return await (db as typeof DbType)
+    .select({
+      featureKey:   agencyFeatures.featureKey,
+      overrideType: agencyFeatures.overrideType,
+    })
+    .from(agencyFeatures)
+    .where(eq(agencyFeatures.agencyId, agencyId));
 }

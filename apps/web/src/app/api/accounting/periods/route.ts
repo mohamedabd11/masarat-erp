@@ -5,14 +5,14 @@
  *
  * When December is locked, a year-end closing entry is automatically created
  * (idempotent — won't duplicate if December is re-locked).
- * The closing entry zeros all revenue (4xxx) and expense (5xxx) account
+ * The closing entry zeros revenue and expense account
  * balances for the year and transfers the net income/loss to Retained
  * Earnings (3200).
  */
 import { NextResponse } from 'next/server';
-import { eq, and, ne, desc, sql } from 'drizzle-orm';
+import { eq, and, desc, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { allowFinancialPurge } from '@/lib/financial-guard';
+import { getProfitAndLoss } from '@/lib/profit-and-loss';
 import { accountingPeriods, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ADMIN_ONLY } from '@/lib/api-auth';
 import { requireFeature } from '@/lib/feature-access';
@@ -26,6 +26,47 @@ const RE = { code: '3200', ar: 'الأرباح المحتجزة', en: 'Retained 
 
 // ── Year-end closing entry ────────────────────────────────────────────────────
 
+// Reversals keep the same source so P&L and cash flow exclude both sides.
+// sourceId links each reversal to its immutable original.
+async function activeClosing(tx: Tx, agencyId: string, year: number) {
+  const entries = await tx.select().from(journalEntries).where(and(
+    eq(journalEntries.agencyId, agencyId), eq(journalEntries.source, 'closing'),
+    eq(journalEntries.isPosted, true),
+    sql`${journalEntries.date} between ${year + '-01-01'} and ${year + '-12-31'}`,
+  ));
+  const reversed = new Set(entries.map(e => e.sourceId).filter(Boolean));
+  const active = entries.filter(e => !e.sourceId && !reversed.has(e.id));
+  if (active.length > 1 || entries.some(e => e.sourceId && !entries.some(o => o.id === e.sourceId && !o.sourceId))
+    || entries.length !== active.length + 2 * reversed.size) {
+    throw new BusinessError('قيود الإقفال تحتاج مراجعة قبل تغيير الفترة', 409);
+  }
+  return active[0];
+}
+
+async function reverseClosing(tx: Tx, agencyId: string, year: number, uid: string) {
+  const original = await activeClosing(tx, agencyId, year);
+  if (!original) return;
+  const lines = await tx.select().from(journalLines).where(and(
+    eq(journalLines.agencyId, agencyId), eq(journalLines.entryId, original.id)));
+  const debit = lines.reduce((sum, line) => sum + line.debitHalalas, 0);
+  const credit = lines.reduce((sum, line) => sum + line.creditHalalas, 0);
+  if (!lines.length || !Number.isSafeInteger(debit) || debit !== credit ||
+      debit !== original.totalDebitHalalas || credit !== original.totalCreditHalalas) {
+    throw new BusinessError('تعذر مطابقة سطور قيد الإقفال', 409);
+  }
+  const id = crypto.randomUUID();
+  await tx.insert(journalEntries).values({
+    id, agencyId, entryNumber: await getNextJournalNumber(agencyId, year, tx),
+    date: original.date, source: 'closing', sourceId: original.id, isPosted: true,
+    descriptionAr: 'عكس قيد الإقفال ' + original.entryNumber, createdBy: uid,
+    totalDebitHalalas: credit, totalCreditHalalas: debit,
+  });
+  await tx.insert(journalLines).values(lines.map(line => ({
+    ...line, id: crypto.randomUUID(), entryId: id,
+    debitHalalas: line.creditHalalas, creditHalalas: line.debitHalalas,
+  })));
+}
+
 async function createYearEndClosingEntry(
   agencyId: string,
   uid:      string,
@@ -35,67 +76,16 @@ async function createYearEndClosingEntry(
   const yearStart = `${year}-01-01`;
   const yearEnd   = `${year}-12-31`;
 
-  // Idempotency: skip if a closing entry already exists for this year
-  const [existing] = await tx
-    .select({ id: journalEntries.id })
-    .from(journalEntries)
-    .where(and(
-      eq(journalEntries.agencyId, agencyId),
-      eq(journalEntries.source, 'closing'),
-      sql`${journalEntries.date} >= ${yearStart}`,
-      sql`${journalEntries.date} <= ${yearEnd}`,
-    ))
-    .limit(1);
+  if (await activeClosing(tx, agencyId, year)) return;
 
-  if (existing) return;
-
-  // Aggregate all posted P&L lines for the year (excluding prior closing entries)
-  const plRows = await tx
-    .select({
-      accountCode:   journalLines.accountCode,
-      accountNameAr: journalLines.accountNameAr,
-      accountNameEn: journalLines.accountNameEn,
-      totalDebit:    sql<number>`cast(sum(${journalLines.debitHalalas})  as int)`,
-      totalCredit:   sql<number>`cast(sum(${journalLines.creditHalalas}) as int)`,
-    })
-    .from(journalLines)
-    .innerJoin(journalEntries, eq(journalLines.entryId, journalEntries.id))
-    .where(and(
-      eq(journalLines.agencyId, agencyId),
-      eq(journalEntries.isPosted, true),
-      ne(journalEntries.source, 'closing'),
-      sql`${journalEntries.date} >= ${yearStart}`,
-      sql`${journalEntries.date} <= ${yearEnd}`,
-      sql`(${journalLines.accountCode} LIKE '4%' OR ${journalLines.accountCode} LIKE '5%' OR ${journalLines.accountCode} LIKE '6%' OR ${journalLines.accountCode} LIKE '8%')`,
-    ))
-    .groupBy(
-      journalLines.accountCode,
-      journalLines.accountNameAr,
-      journalLines.accountNameEn,
-    );
-
-  type JLine = { code: string; ar: string; en: string; dr: number; cr: number };
-  const jLines: JLine[] = [];
-  let netIncome = 0;
-
-  for (const row of plRows) {
-    const debit  = Number(row.totalDebit)  || 0;
-    const credit = Number(row.totalCredit) || 0;
-    const code   = row.accountCode ?? '';
-    const ar     = row.accountNameAr ?? code;
-    const en     = row.accountNameEn ?? '';
-
-    if (code.startsWith('4')) {
-      // Revenue: normal credit balance → Dr to zero it out
-      const netCredit = credit - debit;
-      if (netCredit > 0) { jLines.push({ code, ar, en, dr: netCredit, cr: 0 }); netIncome += netCredit; }
-      else if (netCredit < 0) { jLines.push({ code, ar, en, dr: 0, cr: -netCredit }); netIncome += netCredit; }
-    } else if (code.startsWith('5') || code.startsWith('6') || code.startsWith('8')) {
-      // Expense (5xxx cost/opex, 6xxx payroll/GOSI/EOSB, 8xxx other): normal debit balance → Cr to zero it out
-      const netDebit = debit - credit;
-      if (netDebit > 0) { jLines.push({ code, ar, en, dr: 0, cr: netDebit }); netIncome -= netDebit; }
-      else if (netDebit < 0) { jLines.push({ code, ar, en, dr: -netDebit, cr: 0 }); netIncome -= netDebit; }
-    }
+  // Match the report's chart-defined account types, even for non-numeric codes.
+  const { revenue, expenses, netIncome } = await getProfitAndLoss(tx, agencyId, { from: yearStart, to: yearEnd });
+  const jLines = [...revenue, ...expenses].filter(row => row.debit !== row.credit).map(row => ({
+    code: row.code, ar: row.nameAr || row.code, en: row.nameEn ?? '',
+    dr: Math.max(0, row.credit - row.debit), cr: Math.max(0, row.debit - row.credit),
+  }));
+  if (!Number.isSafeInteger(netIncome) || jLines.some(l => !Number.isSafeInteger(l.dr) || !Number.isSafeInteger(l.cr))) {
+    throw new BusinessError('تعذر حساب قيد الإقفال بدقة', 422);
   }
 
   if (jLines.length === 0 && netIncome === 0) return; // Nothing to close
@@ -172,7 +162,8 @@ export async function POST(request: Request) {
       notes?:   string;
     };
 
-    if (!body.year || !body.month || body.isLocked == null) {
+    if (!Number.isInteger(body.year) || body.year < 2000 || body.year > 9999 ||
+        !Number.isInteger(body.month) || typeof body.isLocked !== 'boolean') {
       return NextResponse.json({ error: 'year, month, isLocked مطلوبة' }, { status: 400 });
     }
     if (body.month < 1 || body.month > 12) {
@@ -183,6 +174,14 @@ export async function POST(request: Request) {
     const periodId = crypto.randomUUID();
 
     await db.transaction(async (tx: Tx) => {
+      // Pair with assertPeriodOpen, including implicit closures in prior years.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agencyId}), 0)`);
+      if (!body.isLocked && body.month !== 12) {
+        const [december] = await tx.select({ locked: accountingPeriods.isLocked }).from(accountingPeriods)
+          .where(and(eq(accountingPeriods.agencyId, agencyId), eq(accountingPeriods.periodYear, body.year),
+            eq(accountingPeriods.periodMonth, 12)));
+        if (december?.locked) throw new BusinessError('افتح ديسمبر أولاً لإلغاء الإقفال السنوي', 409);
+      }
       await tx.insert(accountingPeriods)
         .values({
           id:          periodId,
@@ -207,27 +206,8 @@ export async function POST(request: Request) {
           },
         });
 
-      // When December is UNLOCKED, reverse any existing year-end closing entry —
-      // otherwise the books contain stale retained-earnings figures while the
-      // period is open for new postings.
       if (!body.isLocked && body.month === 12) {
-        const yearStart = `${body.year}-01-01`;
-        const yearEnd   = `${body.year}-12-31`;
-        const [closingJe] = await tx
-          .select({ id: journalEntries.id })
-          .from(journalEntries)
-          .where(and(
-            eq(journalEntries.agencyId, agencyId),
-            eq(journalEntries.source, 'closing'),
-            sql`${journalEntries.date} >= ${yearStart}`,
-            sql`${journalEntries.date} <= ${yearEnd}`,
-          ))
-          .limit(1);
-        if (closingJe) {
-          await allowFinancialPurge(tx);
-          await tx.delete(journalLines).where(and(eq(journalLines.entryId, closingJe.id), eq(journalLines.agencyId, agencyId)));
-          await tx.delete(journalEntries).where(and(eq(journalEntries.id, closingJe.id), eq(journalEntries.agencyId, agencyId)));
-        }
+        await reverseClosing(tx, agencyId, body.year, uid);
       }
 
       // Year-end closing: automatically create the closing entry when December is locked

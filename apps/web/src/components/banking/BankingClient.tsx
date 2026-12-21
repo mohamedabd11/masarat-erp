@@ -3,9 +3,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
+import { TreasuryLedgerPanel } from './TreasuryLedgerPanel';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
+import { MobileList, MobileListItem, MobileItemHeader, MobileItemFooter } from '@/components/ui/MobileList';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
@@ -216,8 +218,8 @@ function NewAccountModal({ isAr, onClose, onSave }: {
   const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4">
+      <div className="bg-white animate-slide-up sm:animate-none rounded-t-2xl rounded-b-none sm:rounded-2xl shadow-2xl w-full sm:max-w-lg max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-surface-border">
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <Landmark size={20} className="text-brand-600" />
@@ -296,7 +298,7 @@ function NewAccountModal({ isAr, onClose, onSave }: {
 
 function TransferModal({ accounts, isAr, fmtLocale, onClose, onTransfer }: {
   accounts: (BankAccount & { id: string })[]; isAr: boolean; fmtLocale: string;
-  onClose: () => void; onTransfer: (fromId: string, toId: string, amountH: number, desc: string) => void;
+  onClose: () => void; onTransfer: (fromId: string, toId: string, amountH: number, desc: string, key: string, date: string) => Promise<void>;
 }) {
   const [fromId, setFromId] = useState(accounts[0]?.id ?? '');
   const [toId, setToId]     = useState(accounts[1]?.id ?? '');
@@ -307,20 +309,32 @@ function TransferModal({ accounts, isAr, fmtLocale, onClose, onTransfer }: {
   const fromAcc = accounts.find(a => a.id === fromId);
   const toAcc   = accounts.find(a => a.id === toId);
 
-  function handleTransfer() {
+  const [busy, setBusy] = useState(false);
+  const [attempt] = useState(() => ({key: crypto.randomUUID(), date: new Date().toISOString().slice(0,10)}));
+
+  async function handleTransfer() {
+    if (busy) return;
     const amH = Math.round(Number(amount) * 100);
     if (!fromId || !toId || fromId === toId) { setError(isAr ? 'اختر حسابين مختلفين' : 'Select two different accounts'); return; }
     if (isNaN(amH) || amH <= 0) { setError(isAr ? 'أدخل مبلغاً صحيحاً' : 'Enter a valid amount'); return; }
     if (fromAcc && amH > fromAcc.balanceHalalas) { setError(isAr ? 'المبلغ أكبر من الرصيد المتاح' : 'Amount exceeds available balance'); return; }
-    onTransfer(fromId, toId, amH, desc.trim() || (isAr ? 'تحويل داخلي' : 'Internal transfer'));
-    onClose();
+    setBusy(true);
+    setError('');
+    try {
+      await onTransfer(fromId, toId, amH, desc.trim() || (isAr ? 'تحويل داخلي' : 'Internal transfer'), attempt.key, attempt.date);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (isAr ? 'تعذر التحويل' : 'Transfer failed'));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const inputCls = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4">
+      <div className="bg-white animate-slide-up sm:animate-none rounded-t-2xl rounded-b-none sm:rounded-2xl shadow-2xl w-full sm:max-w-md max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-surface-border">
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <ArrowLeftRight size={20} className="text-brand-600" />
@@ -332,7 +346,7 @@ function TransferModal({ accounts, isAr, fmtLocale, onClose, onTransfer }: {
           <div>
             <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'من حساب' : 'From Account'}</label>
             <select className={inputCls} value={fromId} onChange={e => setFromId(e.target.value)}>
-              {accounts.map(a => <option key={a.id} value={a.id}>{isAr ? a.nameAr : a.nameEn} — {formatCurrency(a.balanceHalalas, fmtLocale)}</option>)}
+              {accounts.map(a => <option key={a.id} value={a.id}>{isAr ? a.nameAr : a.nameEn || a.nameAr} — {formatCurrency(a.balanceHalalas, fmtLocale)}</option>)}
             </select>
           </div>
           <div className="flex justify-center">
@@ -343,7 +357,7 @@ function TransferModal({ accounts, isAr, fmtLocale, onClose, onTransfer }: {
           <div>
             <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'إلى حساب' : 'To Account'}</label>
             <select className={inputCls} value={toId} onChange={e => setToId(e.target.value)}>
-              {accounts.filter(a => a.id !== fromId).map(a => <option key={a.id} value={a.id}>{isAr ? a.nameAr : a.nameEn}</option>)}
+              {accounts.filter(a => a.id !== fromId).map(a => <option key={a.id} value={a.id}>{isAr ? a.nameAr : a.nameEn || a.nameAr}</option>)}
             </select>
           </div>
           <div>
@@ -365,7 +379,7 @@ function TransferModal({ accounts, isAr, fmtLocale, onClose, onTransfer }: {
           <button onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 font-medium">
             {isAr ? 'إلغاء' : 'Cancel'}
           </button>
-          <Button onClick={handleTransfer}>
+          <Button loading={busy} onClick={handleTransfer}>
             <ArrowLeftRight size={15} /> {isAr ? 'تحويل' : 'Transfer'}
           </Button>
         </div>
@@ -478,7 +492,7 @@ export function BankingClient({ locale }: BankingClientProps) {
     }
   }
 
-  async function handleTransfer(fromId: string, toId: string, amountH: number, desc: string) {
+  async function handleTransfer(fromId: string, toId: string, amountH: number, desc: string, idempotencyKey: string, date: string) {
     const ref = `TRF-${Date.now()}`;
     const now = Date.now();
     const fromAcc = accounts.find(a => a.id === fromId);
@@ -497,23 +511,18 @@ export function BankingClient({ locale }: BankingClientProps) {
       return;
     }
 
-    const nowIso = new Date(now).toISOString();
-    await Promise.all([
-      apiFetch('/api/banking/transactions', {
-        method: 'POST',
-        body: JSON.stringify({ bankAccountId: fromId, type: 'transfer_out', amountHalalas: amountH, description: desc, reference: ref, date: nowIso }),
-      }),
-      apiFetch('/api/banking/transactions', {
-        method: 'POST',
-        body: JSON.stringify({ bankAccountId: toId, type: 'transfer_in', amountHalalas: amountH, description: desc, reference: ref, date: nowIso }),
-      }),
-    ]);
+    await apiFetch('/api/banking/transactions', {
+      method: 'POST',
+      body: JSON.stringify({bankAccountId:fromId, toBankAccountId:toId, type:'transfer',
+        amountHalalas:amountH, description:desc, date, idempotencyKey}),
+    });
     setTick(t => t + 1);
   }
 
-  const totalBalance = accounts.filter(a => a.isActive).reduce((s, a) => s + a.balanceHalalas, 0);
-  const bankBalance  = accounts.filter(a => a.isActive && a.type === 'bank').reduce((s, a) => s + a.balanceHalalas, 0);
-  const cashBalance  = accounts.filter(a => a.isActive && a.type !== 'bank').reduce((s, a) => s + a.balanceHalalas, 0);
+  const activeAccounts = accounts.filter(account => account.isActive);
+  const activeBanks = activeAccounts.filter(account => account.type === 'bank');
+  const activeBoxes = activeAccounts.filter(account => account.type !== 'bank');
+  const balance = (entries: typeof accounts) => entries.reduce((sum, account) => sum + account.balanceHalalas, 0);
 
   const selectedAccount = accounts.find(a => a.id === selectedId);
 
@@ -536,7 +545,7 @@ export function BankingClient({ locale }: BankingClientProps) {
     { id: 'fee',              ar: 'رسوم',        en: 'Fees' },
   ];
 
-  if (loading) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
+  if (loading && !accounts.length) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
 
   return (
     <div className="space-y-5">
@@ -566,18 +575,20 @@ export function BankingClient({ locale }: BankingClientProps) {
       {/* Summary KPIs */}
       <div className="grid grid-cols-3 gap-4">
         {[
-          { labelAr: 'إجمالي الأرصدة',    labelEn: 'Total Balance',  amount: totalBalance, bg: 'bg-gradient-to-br from-brand-600 to-brand-800', text: 'text-white' },
-          { labelAr: 'أرصدة بنكية',        labelEn: 'Bank Balances',  amount: bankBalance,  bg: 'bg-slate-50 border border-slate-200',            text: 'text-slate-900' },
-          { labelAr: 'نقدية وصناديق',      labelEn: 'Cash & Boxes',   amount: cashBalance,  bg: 'bg-emerald-50 border border-emerald-200',         text: 'text-emerald-900' },
+          { labelAr: 'إجمالي الأرصدة', labelEn: 'Total Balance', entries: activeAccounts, bg: 'bg-gradient-to-br from-brand-600 to-brand-800', text: 'text-white' },
+          { labelAr: 'أرصدة بنكية', labelEn: 'Bank Balances', entries: activeBanks, bg: 'bg-slate-50 border border-slate-200', text: 'text-slate-900' },
+          { labelAr: 'نقدية وصناديق', labelEn: 'Cash & Boxes', entries: activeBoxes, bg: 'bg-emerald-50 border border-emerald-200', text: 'text-emerald-900' },
         ].map(s => (
           <div key={s.labelEn} className={`rounded-2xl p-5 shadow-sm ${s.bg}`}>
             <p className={`text-[11px] font-bold uppercase tracking-widest opacity-70 mb-1 ${s.text}`}>{isAr ? s.labelAr : s.labelEn}</p>
-            <p className={`text-2xl font-extrabold tabular-nums ${s.text}`}>{formatCurrency(s.amount, fmtLocale)}</p>
-            <p className={`text-xs opacity-60 mt-0.5 ${s.text}`}>{isAr ? `${accounts.filter(a => a.isActive).length} حساب نشط` : `${accounts.filter(a => a.isActive).length} active accounts`}</p>
+            <p className={`text-2xl font-extrabold tabular-nums ${s.text}`}>{formatCurrency(balance(s.entries), fmtLocale)}</p>
+            <p className={`text-xs opacity-60 mt-0.5 ${s.text}`}>{isAr ? `${s.entries.length} حساب نشط` : `${s.entries.length} active accounts`}</p>
           </div>
         ))}
       </div>
 
+      {agencyId && <TreasuryLedgerPanel isAr={isAr} canPost={['owner', 'admin', 'manager', 'accountant'].includes(user?.claims.role ?? '')}
+        revision={tick} onPosted={() => setTick(t => t + 1)} />}
       <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-6">
         {/* Accounts list */}
         <div className="space-y-3">
@@ -646,7 +657,34 @@ export function BankingClient({ locale }: BankingClientProps) {
                     {isAr ? 'لا توجد حركات مالية' : 'No transactions'}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <>
+                  {/* Mobile cards */}
+                  <MobileList>
+                    {filteredTxs.map(tx => {
+                      const m = TX_META[tx.type];
+                      return (
+                        <MobileListItem key={tx.id}>
+                          <MobileItemHeader>
+                            <p className="text-sm font-medium text-slate-800 truncate">{isAr ? tx.descAr : tx.descEn}</p>
+                            <span className={cn('text-sm font-bold tabular-nums font-mono flex-shrink-0', m.color)}>
+                              {m.sign > 0 ? '+' : '−'}{formatCurrency(tx.amountHalalas, fmtLocale)}
+                            </span>
+                          </MobileItemHeader>
+                          <MobileItemFooter>
+                            <span className="inline-flex items-center gap-2 text-xs text-slate-400">
+                              {formatDate(new Date(tx.date), fmtLocale)}
+                              <span className={cn('font-semibold', m.color)}>{isAr ? m.ar : m.en}</span>
+                              {tx.isReconciled && <span className="text-emerald-600 inline-flex items-center gap-0.5"><CheckCircle2 size={10} />{isAr ? 'مطابق' : 'Rec'}</span>}
+                            </span>
+                            {tx.reference && <span className="text-xs font-mono text-slate-400">{tx.reference}</span>}
+                          </MobileItemFooter>
+                        </MobileListItem>
+                      );
+                    })}
+                  </MobileList>
+
+                  {/* Desktop table */}
+                  <div className="hidden sm:block overflow-x-auto">
                     <table className="w-full">
                       <thead>
                         <tr className="bg-slate-50 border-b border-surface-border">
@@ -689,6 +727,7 @@ export function BankingClient({ locale }: BankingClientProps) {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
                 <div className="px-5 py-3 border-t border-surface-border flex items-center justify-between">
                   <span className="text-xs text-slate-400">{isAr ? `${filteredTxs.length} حركة` : `${filteredTxs.length} transactions`}</span>
@@ -715,7 +754,7 @@ export function BankingClient({ locale }: BankingClientProps) {
         <NewAccountModal isAr={isAr} onClose={() => setShowNewAcc(false)} onSave={handleNewAccount} />
       )}
       {showTransfer && (
-        <TransferModal accounts={accounts} isAr={isAr} fmtLocale={fmtLocale} onClose={() => setShowTransfer(false)} onTransfer={handleTransfer} />
+        <TransferModal accounts={accounts.filter(a=>a.isActive && a.currencyCode==='SAR')} isAr={isAr} fmtLocale={fmtLocale} onClose={() => setShowTransfer(false)} onTransfer={handleTransfer} />
       )}
 
       {/* Delete Account Confirmation Modal */}

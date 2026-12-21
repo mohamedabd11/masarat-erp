@@ -8,14 +8,18 @@ import { Button } from '@/components/ui/Button';
 import { BookingStatusBadge } from '@/components/ui/StatusBadge';
 import { Spinner } from '@/components/ui/Spinner';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { useSubscription } from '@/providers/SubscriptionProvider';
+import { collectibleBalance } from '@/lib/invoice-presentation';
+import { bookingSaleAmounts, bookingServiceName } from '@/lib/booking-voucher';
 import { BookingActions } from './BookingActions';
 import { BookingPassengersSection } from './BookingPassengersSection';
 import { BookingMessagesSection } from './BookingMessagesSection';
 import { BookingLinesSection } from './BookingLinesSection';
+import { BookingCancellationDialog } from './BookingCancellationDialog';
 import { BookingPaymentPlanSection } from './BookingPaymentPlanSection';
 import { DocumentsSection } from '@/components/ui/DocumentsSection';
 import {
-  ArrowRight, ArrowLeft, FileText, User, MapPin, Receipt,
+  ArrowRight, ArrowLeft, FileText, User, MapPin, Receipt, Printer,
   TrendingDown, Banknote, CreditCard, Building2, Globe, FileCheck2, ArrowUpRight,
   CheckCircle2, Circle, Clock, BadgeCheck,
 } from 'lucide-react';
@@ -111,20 +115,6 @@ interface BookingDetailClientProps {
 
 type BookingData = Record<string, any>; // Firestore raw data – type-safe access via explicit casts below
 
-const TYPE_LABELS: Record<string, { ar: string; en: string }> = {
-  flight:       { ar: 'طيران',        en: 'Flight' },
-  hotel:        { ar: 'فندق',         en: 'Hotel' },
-  flight_hotel: { ar: 'طيران + فندق', en: 'Flight + Hotel' },
-  package:      { ar: 'باقة سياحية',  en: 'Package' },
-  umrah:        { ar: 'عمرة',         en: 'Umrah' },
-  hajj:         { ar: 'حج',           en: 'Hajj' },
-  visa:         { ar: 'تأشيرة',       en: 'Visa' },
-  insurance:    { ar: 'تأمين سفر',    en: 'Insurance' },
-  transfer:     { ar: 'نقل',          en: 'Transfer' },
-  family_visit: { ar: 'زيارة عائلية', en: 'Family Visit' },
-  cruise:       { ar: 'رحلة بحرية',   en: 'Cruise' },
-};
-
 interface SupplierPayment {
   id: string;
   supplierName: string;
@@ -156,11 +146,14 @@ function methodLabel(method: string, isAr: boolean) {
 
 export function BookingDetailClient({ locale, bookingId }: BookingDetailClientProps) {
   const isAr = locale === 'ar';
+  const { canAccess, isLoading } = useSubscription();
+  const canViewInvoices = !isLoading && canAccess('invoices');
   const [booking, setBooking] = useState<BookingData | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>([]);
   const [tick, setTick] = useState(0);
+  const [showBookingCancel, setShowBookingCancel] = useState(false);
 
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
@@ -181,7 +174,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
 
     void fetchBooking();
     return () => { cancelled = true; };
-  }, [bookingId]);
+  }, [bookingId, tick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -227,8 +220,16 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
     : (booking.customerName?.en ?? booking.customerName?.ar ?? booking.customerName ?? '');
 
   const pricing = booking.pricing ?? {};
-  const grandTotalHalalas = booking.totalPriceHalalas ?? booking.grandTotalHalalas ?? pricing.totalAmount ?? 0;
-  const paidHalalas = booking.paidHalalas ?? booking.totalPaid ?? 0;
+  const { totalHalalas: grandTotalHalalas, vatHalalas, sellingHalalas } = bookingSaleAmounts(booking);
+  const money = (amount: number) => formatCurrency(amount, isAr ? 'ar-SA' : 'en-SA');
+  const financialTotalHalalas = booking.invoiceTotalHalalas ?? grandTotalHalalas;
+  const paidHalalas = booking.invoicePaidHalalas ?? booking.paidHalalas ?? booking.totalPaid ?? 0;
+  const creditedHalalas = booking.invoiceCreditedHalalas ?? 0;
+  const outstandingHalalas = collectibleBalance({
+    totalHalalas: financialTotalHalalas,
+    paidHalalas,
+    creditedHalalas,
+  });
 
   // Dates and passengers are stored inside the details JSONB
   const det = (booking.details ?? {}) as Record<string, unknown>;
@@ -241,9 +242,12 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
   const existingInvoiceId = invoiceIds[0];
 
   const isCompleted = booking.status === 'completed';
-  const isPaid      = grandTotalHalalas > 0 && paidHalalas >= grandTotalHalalas;
-  const isPartial   = paidHalalas > 0 && !isPaid;
-  const hasInvoice  = !!existingInvoiceId;
+  const isCancelled = booking.status === 'cancelled';
+  const wasRefunded = booking.status === 'refunded' || booking.invoiceStatus === 'refunded';
+  const isPaid      = financialTotalHalalas > 0 && outstandingHalalas === 0;
+  const isSettledWithCredit = isPaid && creditedHalalas > 0 && !isCancelled;
+  const isPartial   = paidHalalas + creditedHalalas > 0 && !isPaid;
+  const hasInvoice  = booking.hasInvoice ?? !!existingInvoiceId;
 
   const progressSteps: Step[] = [
     {
@@ -253,22 +257,24 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
       subAr:   booking.bookingNumber ?? undefined,
       subEn:   booking.bookingNumber ?? undefined,
     },
+    ...(canViewInvoices ? [
     {
       labelAr: 'إصدار فاتورة',
       labelEn: 'Invoiced',
       status:  hasInvoice ? 'done' : 'current',
     },
     {
-      labelAr: isPaid ? 'مدفوع بالكامل' : isPartial ? 'دفع جزئي' : 'الدفع',
-      labelEn: isPaid ? 'Fully Paid'    : isPartial ? 'Partial'   : 'Payment',
+      labelAr: isSettledWithCredit ? 'تمت التسوية' : isPaid ? 'مدفوع بالكامل' : isPartial ? 'دفع جزئي' : 'الدفع',
+      labelEn: isSettledWithCredit ? 'Settled'      : isPaid ? 'Fully Paid'    : isPartial ? 'Partial'   : 'Payment',
       status:  isPaid ? 'done' : isPartial ? 'partial' : hasInvoice ? 'current' : 'pending',
       subAr:   isPartial
-        ? `${formatCurrency(paidHalalas, 'ar-SA')} / ${formatCurrency(grandTotalHalalas, 'ar-SA')}`
+        ? `${formatCurrency(paidHalalas + creditedHalalas, 'ar-SA')} / ${formatCurrency(financialTotalHalalas, 'ar-SA')}`
         : undefined,
       subEn:   isPartial
-        ? `${formatCurrency(paidHalalas, 'en-SA')} / ${formatCurrency(grandTotalHalalas, 'en-SA')}`
+        ? `${formatCurrency(paidHalalas + creditedHalalas, 'en-SA')} / ${formatCurrency(financialTotalHalalas, 'en-SA')}`
         : undefined,
     },
+    ] as Step[] : []),
     {
       labelAr: 'مكتمل',
       labelEn: 'Completed',
@@ -276,8 +282,15 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
     },
   ];
 
+  const serviceName = bookingServiceName(booking, isAr);
+  const bookingAmounts = [
+    [isAr ? 'سعر البيع قبل الضريبة' : 'Selling price before VAT', sellingHalalas],
+    [isAr ? 'ضريبة القيمة المضافة' : 'VAT', vatHalalas],
+    [isAr ? 'الإجمالي' : 'Total', grandTotalHalalas],
+  ] as const;
+
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-4xl mx-auto space-y-6 print:hidden">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex items-center gap-3">
@@ -295,14 +308,23 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
               <BookingStatusBadge status={booking.status} locale={locale} />
             </div>
             <p className="text-slate-500 text-sm mt-0.5">
-              {(TYPE_LABELS[booking.type]?.[isAr ? 'ar' : 'en'] ?? booking.type)} · {booking.pricing?.revenueModel === 'agent'
+              {serviceName} · {booking.pricing?.revenueModel === 'agent'
                 ? (isAr ? 'نموذج وكيل' : 'Agent Model')
                 : (isAr ? 'نموذج أصيل' : 'Principal Model')}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 sm:ms-auto">
-          {existingInvoiceId && (
+        <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
+          <Link href={`/${locale}/bookings/${encodeURIComponent(bookingId)}/print`}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            <Printer size={14} />{isAr ? 'طباعة سند الحجز / PDF' : 'Print booking voucher / PDF'}
+          </Link>
+          {!hasInvoice && ['draft', 'confirmed'].includes(booking.status) && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setShowBookingCancel(true)}>
+              {isAr ? 'إلغاء الحجز' : 'Cancel booking'}
+            </Button>
+          )}
+          {canViewInvoices && existingInvoiceId && (
             <Link href={`/${locale}/invoices/${existingInvoiceId}`}>
               <Button variant="outline" size="sm">
                 <FileText size={14} />
@@ -312,6 +334,20 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
           )}
         </div>
       </div>
+      {hasInvoice && !isCancelled && (
+        <p className="text-xs text-slate-600">
+          {canViewInvoices
+            ? (isAr ? 'لإلغاء حجز مفوتر، افتح الفاتورة لإصدار إشعار دائن أو معالجة الاسترداد.'
+              : 'To cancel an invoiced booking, open the invoice to issue a credit note or process a refund.')
+            : (isAr ? 'يتطلب إلغاء هذا الحجز مراجعة المسؤول المالي.' : 'Cancellation requires review by the finance team.')}
+        </p>
+      )}
+      {showBookingCancel && (
+        <BookingCancellationDialog isAr={isAr} onClose={() => setShowBookingCancel(false)} onConfirm={async cancellationReason => {
+          await apiFetch(`/api/bookings/${bookingId}`, { method: 'PATCH', body: JSON.stringify({ status: 'cancelled', cancellationReason }) });
+          setBooking(current => current ? { ...current, status: 'cancelled' } : current);
+        }} />
+      )}
 
       {/* ── Progress stepper ─────────────────────────────────────────────── */}
       <div className="bg-white rounded-2xl border border-surface-border shadow-sm px-6 py-5">
@@ -398,7 +434,8 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
             bookingId={bookingId}
             locale={locale}
             isCancelled={booking.status === 'cancelled'}
-            hasInvoice={!!existingInvoiceId}
+            hasInvoice={hasInvoice}
+            onChanged={() => setTick(value => value + 1)}
           />
 
           {/* Passengers — structured, editable records */}
@@ -409,27 +446,28 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
           />
 
           {/* Payment Plan — installment schedule */}
-          <BookingPaymentPlanSection
+          {canViewInvoices && <BookingPaymentPlanSection
             bookingId={bookingId}
             bookingNumber={booking.bookingNumber ?? ''}
-            hasInvoice={!!existingInvoiceId}
+            hasInvoice={hasInvoice}
             locale={locale}
             isCancelled={booking.status === 'cancelled'}
             totalHalalas={grandTotalHalalas}
             paidHalalas={paidHalalas}
-          />
+          />}
 
           {/* Customer Messages — outbound communication log */}
-          <BookingMessagesSection
+          {canViewInvoices && <BookingMessagesSection
             bookingId={bookingId}
             bookingNumber={booking.bookingNumber ?? ''}
             customerNameAr={booking.customerName?.ar ?? booking.customerName ?? ''}
             customerPhone={booking.customerPhone ?? null}
             totalHalalas={grandTotalHalalas}
             paidHalalas={paidHalalas}
+            creditedHalalas={creditedHalalas}
             locale={locale}
             isCancelled={booking.status === 'cancelled'}
-          />
+          />}
 
           {/* Documents & Attachments */}
           <DocumentsSection
@@ -529,7 +567,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
               {[
                 { label: isAr ? 'سعر التكلفة' : 'Cost Price', value: formatCurrency(pricing.totalCost ?? 0, isAr ? 'ar-SA' : 'en-SA') },
                 { label: isAr ? 'رسوم الخدمة' : 'Service Fee', value: formatCurrency(pricing.serviceFee ?? 0, isAr ? 'ar-SA' : 'en-SA') },
-                { label: isAr ? 'ضريبة القيمة المضافة 15%' : 'VAT 15%', value: formatCurrency(pricing.vatAmount ?? 0, isAr ? 'ar-SA' : 'en-SA') },
+                ...bookingAmounts.slice(0, 2).map(([label, amount]) => ({ label, value: money(amount) })),
               ].map(row => (
                 <div key={row.label} className="flex justify-between text-slate-600">
                   <span>{row.label}</span>
@@ -542,25 +580,45 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
                   {formatCurrency(grandTotalHalalas, isAr ? 'ar-SA' : 'en-SA')}
                 </span>
               </div>
+              {canViewInvoices && (
               <div className="flex justify-between text-emerald-600 font-medium">
                 <span>{isAr ? 'المدفوع' : 'Paid'}</span>
                 <span>{formatCurrency(paidHalalas, isAr ? 'ar-SA' : 'en-SA')}</span>
               </div>
-              {grandTotalHalalas - paidHalalas > 0 && (
+              )}
+              {creditedHalalas > 0 && (
+                <div className="flex justify-between text-purple-700 font-medium">
+                  <span>{isAr ? 'الإشعارات الدائنة' : 'Credit Notes'}</span>
+                  <span>{formatCurrency(creditedHalalas, isAr ? 'ar-SA' : 'en-SA')}</span>
+                </div>
+              )}
+              {canViewInvoices && isCancelled && (
+                <div className="flex justify-between text-purple-700 font-semibold">
+                  <span>{isAr ? 'الحالة المالية' : 'Financial Status'}</span>
+                  <span>{wasRefunded ? (isAr ? 'مسترد وملغى' : 'Refunded & Cancelled') : (isAr ? 'ملغى' : 'Cancelled')}</span>
+                </div>
+              )}
+              {canViewInvoices && !isCancelled && outstandingHalalas > 0 && (
                 <div className="flex justify-between text-red-600 font-medium">
                   <span>{isAr ? 'المتبقي' : 'Due'}</span>
-                  <span>{formatCurrency(grandTotalHalalas - paidHalalas, isAr ? 'ar-SA' : 'en-SA')}</span>
+                  <span>{formatCurrency(outstandingHalalas, isAr ? 'ar-SA' : 'en-SA')}</span>
                 </div>
               )}
             </div>
-            <BookingActions
+            {canViewInvoices && <BookingActions
               bookingId={booking.id}
               agencyId={booking.agencyId ?? ''}
               bookingStatus={booking.status}
               existingInvoiceId={existingInvoiceId}
               grandTotalHalalas={grandTotalHalalas}
               paidHalalas={paidHalalas}
-            />
+              onPaidChange={(newPaid) => {
+                setBooking((current) => current ? { ...current, paidHalalas: newPaid, invoicePaidHalalas: newPaid } : current);
+              }}
+              onRefunded={() => {
+                setBooking((current) => current ? { ...current, paidHalalas: 0, status: 'cancelled' } : current);
+              }}
+            />}
           </Card>
 
           {/* Timeline */}
@@ -593,7 +651,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
                   </div>
                 </div>
               )}
-              {existingInvoiceId && (
+              {canViewInvoices && existingInvoiceId && (
                 <div className="flex items-start gap-3">
                   <div className="w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0 bg-brand-500" />
                   <div>

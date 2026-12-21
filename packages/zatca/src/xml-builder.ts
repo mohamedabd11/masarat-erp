@@ -22,7 +22,7 @@ function formatDateTime(date: Date): { dateStr: string; timeStr: string } {
   const iso = date.toISOString();
   return {
     dateStr: iso.split('T')[0]!,
-    timeStr: iso.split('T')[1]!.replace('Z', '+03:00'), // توقيت الرياض
+    timeStr: iso.slice(11, 19) + 'Z',
   };
 }
 
@@ -61,6 +61,20 @@ function buildVatCategory(
  */
 export function buildInvoiceXml(invoice: ZatcaInvoice, previousHash: string, icv?: number): string {
   const { dateStr, timeStr } = formatDateTime(invoice.issueDateTime);
+  // A rounded tax amount divided by its base is not the nominal rate.
+  const rates = new Map<string, number>();
+  for (const line of invoice.lines) {
+    const key = [line.vatCategory, line.exemptionReason ?? ''].join('|');
+    if (rates.has(key) && rates.get(key) !== line.vatRate) {
+      throw new Error('Ambiguous VAT rates in a single tax subtotal');
+    }
+    rates.set(key, line.vatRate);
+  }
+  function nominalRate(category: string, reason?: ZatcaExemptionReason) {
+    const rate = rates.get([category, reason ?? ''].join('|'));
+    if (rate === undefined) throw new Error('VAT breakdown without a matching invoice line');
+    return rate;
+  }
 
   // subtype codes (BR-KSA-06): 01xxxxx = فاتورة قياسية (B2B — clearance)
   //                            02xxxxx = فاتورة مبسطة (B2C — reporting)
@@ -118,23 +132,23 @@ export function buildInvoiceXml(invoice: ZatcaInvoice, previousHash: string, icv
               </ds:KeyInfo>
               <ds:Object>
                 <xades:QualifyingProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Target="signature">
-                  <xades:SignedProperties Id="xadesSignedProperties">
-                    <xades:SignedSignatureProperties>
-                      <xades:SigningTime>{{SIGNING_TIME}}</xades:SigningTime>
-                      <xades:SigningCertificate>
-                        <xades:Cert>
-                          <xades:CertDigest>
-                            <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
-                            <ds:DigestValue>{{CERT_DIGEST}}</ds:DigestValue>
-                          </xades:CertDigest>
-                          <xades:IssuerSerial>
-                            <ds:X509IssuerName>{{CERT_ISSUER}}</ds:X509IssuerName>
-                            <ds:X509SerialNumber>{{CERT_SERIAL}}</ds:X509SerialNumber>
-                          </xades:IssuerSerial>
-                        </xades:Cert>
-                      </xades:SigningCertificate>
-                    </xades:SignedSignatureProperties>
-                  </xades:SignedProperties>
+                                <xades:SignedProperties Id="xadesSignedProperties">
+                                    <xades:SignedSignatureProperties>
+                                        <xades:SigningTime>{{SIGNING_TIME}}</xades:SigningTime>
+                                        <xades:SigningCertificate>
+                                            <xades:Cert>
+                                                <xades:CertDigest>
+                                                    <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+                                                    <ds:DigestValue>{{CERT_DIGEST}}</ds:DigestValue>
+                                                </xades:CertDigest>
+                                                <xades:IssuerSerial>
+                                                    <ds:X509IssuerName>{{CERT_ISSUER}}</ds:X509IssuerName>
+                                                    <ds:X509SerialNumber>{{CERT_SERIAL}}</ds:X509SerialNumber>
+                                                </xades:IssuerSerial>
+                                            </xades:Cert>
+                                        </xades:SigningCertificate>
+                                    </xades:SignedSignatureProperties>
+                                </xades:SignedProperties>
                 </xades:QualifyingProperties>
               </ds:Object>
             </ds:Signature>
@@ -167,10 +181,17 @@ export function buildInvoiceXml(invoice: ZatcaInvoice, previousHash: string, icv
     <cbc:ID>ICV</cbc:ID>
     <cbc:UUID>${icv ?? extractCounter(invoice.invoiceNumber)}</cbc:UUID>
   </cac:AdditionalDocumentReference>
+
   <cac:AdditionalDocumentReference>
     <cbc:ID>PIH</cbc:ID>
     <cac:Attachment>
       <cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">${previousHash}</cbc:EmbeddedDocumentBinaryObject>
+    </cac:Attachment>
+  </cac:AdditionalDocumentReference>
+  <cac:AdditionalDocumentReference>
+    <cbc:ID>QR</cbc:ID>
+    <cac:Attachment>
+      <cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">{{QR_DATA}}</cbc:EmbeddedDocumentBinaryObject>
     </cac:Attachment>
   </cac:AdditionalDocumentReference>
 
@@ -213,7 +234,11 @@ export function buildInvoiceXml(invoice: ZatcaInvoice, previousHash: string, icv
   <cac:AccountingCustomerParty>
     <cac:Party>
       <cac:PostalAddress>
+        ${invoice.buyer.address?.streetName ? `<cbc:StreetName>${escapeXml(invoice.buyer.address.streetName)}</cbc:StreetName>` : ''}
+        ${invoice.buyer.address?.buildingNumber ? `<cbc:BuildingNumber>${escapeXml(invoice.buyer.address.buildingNumber)}</cbc:BuildingNumber>` : ''}
+        ${invoice.buyer.address?.district ? `<cbc:CitySubdivisionName>${escapeXml(invoice.buyer.address.district)}</cbc:CitySubdivisionName>` : ''}
         <cbc:CityName>${escapeXml(invoice.buyer.address?.city ?? '')}</cbc:CityName>
+        ${invoice.buyer.address?.postalCode ? `<cbc:PostalZone>${escapeXml(invoice.buyer.address.postalCode)}</cbc:PostalZone>` : ''}
         <cac:Country>
           <cbc:IdentificationCode>${invoice.buyer.address?.countryCode ?? 'SA'}</cbc:IdentificationCode>
         </cac:Country>
@@ -230,15 +255,26 @@ export function buildInvoiceXml(invoice: ZatcaInvoice, previousHash: string, icv
       </cac:PartyLegalEntity>
     </cac:Party>
   </cac:AccountingCustomerParty>
+${invoice.supplyDate ? `
+  <cac:Delivery>
+    <cbc:ActualDeliveryDate>${escapeXml(invoice.supplyDate)}</cbc:ActualDeliveryDate>
+  </cac:Delivery>` : ''}${invoice.paymentMeans ? `
+  <cac:PaymentMeans>
+    <cbc:PaymentMeansCode>${escapeXml(invoice.paymentMeans.code)}</cbc:PaymentMeansCode>
+    ${invoice.paymentMeans.instructionNote ? `<cbc:InstructionNote>${escapeXml(invoice.paymentMeans.instructionNote)}</cbc:InstructionNote>` : ''}
+  </cac:PaymentMeans>` : ''}
 
   <!-- ── الضريبة الإجمالية ── -->
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="SAR">${hal(invoice.totals.totalVat)}</cbc:TaxAmount>
+  </cac:TaxTotal>
   <cac:TaxTotal>
     <cbc:TaxAmount currencyID="SAR">${hal(invoice.totals.totalVat)}</cbc:TaxAmount>
     ${invoice.totals.vatBreakdown.map(vb => `
     <cac:TaxSubtotal>
       <cbc:TaxableAmount currencyID="SAR">${hal(vb.taxableAmount)}</cbc:TaxableAmount>
       <cbc:TaxAmount currencyID="SAR">${hal(vb.vatAmount)}</cbc:TaxAmount>
-      ${buildVatCategory(vb.category, vb.taxableAmount > 0 ? vb.vatAmount / vb.taxableAmount : 0, vb.exemptionReason)}
+      ${buildVatCategory(vb.category, nominalRate(vb.category, vb.exemptionReason), vb.exemptionReason)}
     </cac:TaxSubtotal>`).join('')}
   </cac:TaxTotal>
 

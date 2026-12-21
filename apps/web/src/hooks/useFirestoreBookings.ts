@@ -5,14 +5,25 @@ import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
 import type { Booking } from '@/lib/schema';
 
+export type BookingListItem = Booking & {
+  invoiceId?: string | null;
+  invoiceNumber?: string | null;
+  invoiceStatus?: string | null;
+  invoiceTotalHalalas?: number | null;
+  invoicePaidHalalas?: number | null;
+  invoiceCreditedHalalas?: number | null;
+  hasInvoice?: boolean;
+};
+
 interface UseFirestoreBookingsOptions {
   status?: string;
   type?: string;
+  customTypeId?: string;
   pageSize?: number;
 }
 
 export interface BookingsState {
-  bookings: Booking[];
+  bookings: BookingListItem[];
   loading: boolean;
   error: string | null;
   lastDoc: null;
@@ -24,7 +35,7 @@ export interface BookingsState {
 
 export function useFirestoreBookings(options: UseFirestoreBookingsOptions = {}): BookingsState {
   const { user } = useAuth();
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookings, setBookings] = useState<BookingListItem[]>([]);
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
   const refreshRef = useRef(0);
@@ -39,7 +50,10 @@ export function useFirestoreBookings(options: UseFirestoreBookingsOptions = {}):
     if (options.status) params.set('status', options.status);
     if (options.type)   params.set('type',   options.type);
 
-    apiFetch<{ bookings: Booking[] }>(`/api/bookings?${params}`)
+    if (options.customTypeId) params.set('customTypeId', options.customTypeId);
+    if (options.pageSize) params.set('limit', String(options.pageSize));
+
+    apiFetch<{ bookings: BookingListItem[] }>(`/api/bookings?${params}`)
       .then(data => {
         if (!cancelled) { setBookings(data.bookings); setError(null); }
       })
@@ -48,7 +62,7 @@ export function useFirestoreBookings(options: UseFirestoreBookingsOptions = {}):
 
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.agencyId, options.status, options.type, tick]);
+  }, [user?.agencyId, options.status, options.type, options.customTypeId, options.pageSize, tick]);
 
   const refresh = useCallback(() => setTick(t => t + 1), []);
 

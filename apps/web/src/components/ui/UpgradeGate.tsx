@@ -2,6 +2,7 @@
 
 import { useLocale } from 'next-intl';
 import Link from 'next/link';
+import { AccessDenied } from './SectionAccess';
 import { Lock, MessageCircle } from 'lucide-react';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { type FeatureKey, FEATURE_LABEL } from '@/lib/plan-features';
@@ -14,11 +15,13 @@ interface UpgradeGateProps {
 const WHATSAPP_NUMBER = '249969837823';
 
 export function UpgradeGate({ feature, children }: UpgradeGateProps) {
-  const { canAccess, isLoading } = useSubscription();
+  const { canAccess, hasSectionPermission, isLoading } = useSubscription();
   const locale = useLocale();
   const isAr = locale === 'ar';
 
-  if (isLoading || canAccess(feature)) return <>{children}</>;
+  if (isLoading) return null;
+  if (!hasSectionPermission(feature)) return <AccessDenied />;
+  if (canAccess(feature)) return <>{children}</>;
 
   const label = FEATURE_LABEL[feature];
   const waMsg = encodeURIComponent(
@@ -41,8 +44,8 @@ export function UpgradeGate({ feature, children }: UpgradeGateProps) {
           </h2>
           <p className="text-slate-500 text-sm leading-relaxed">
             {isAr
-              ? 'هذه الميزة غير مفعّلة لحسابك. يرجى التواصل مع إدارة النظام.'
-              : 'This feature is not enabled for your account. Please contact your system administrator.'}
+              ? 'هذه الميزة غير مشمولة في باقتك الحالية.'
+              : 'This feature is not included in your current plan.'}
           </p>
         </div>
 
@@ -57,12 +60,12 @@ export function UpgradeGate({ feature, children }: UpgradeGateProps) {
             {isAr ? 'تواصل لتفعيل اشتراكك' : 'Activate Your Subscription'}
           </a>
 
-          <Link
+          {canAccess('settings') && <Link
             href={`/${locale}/settings?tab=billing`}
             className="flex items-center justify-center gap-2 px-5 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium rounded-xl transition-colors text-sm"
           >
             {isAr ? 'عرض حالة الاشتراك' : 'View Subscription Status'}
-          </Link>
+          </Link>}
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
-export const dynamic = 'force-dynamic';
-import { getTranslations } from 'next-intl/server';
+'use client';
+import { useTranslations } from 'next-intl';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { DashboardStats } from '@/components/dashboard/DashboardStats';
 import { DashboardRecentBookings } from '@/components/dashboard/DashboardRecentBookings';
@@ -24,10 +25,14 @@ const QUICK_SERVICES = [
   { type: 'transfer',     ar: 'نقل',          en: 'Transfer',      icon: Car,       color: '#84cc16', bg: '#f7fee7' },
 ];
 
-export default async function DashboardPage({ params }: { params: { locale: string } }) {
-  const t      = await getTranslations('dashboard');
+export default function DashboardPage({ params }: { params: { locale: string } }) {
+  const t      = useTranslations('dashboard');
   const locale = params.locale;
   const isAr   = locale === 'ar';
+  const { canAccess, isLoading, financialReportsAvailable } = useSubscription();
+  if (isLoading) return null;
+  const canBook = canAccess('bookings');
+  const showFinance = financialReportsAvailable && canAccess('reports') && canAccess('invoices');
 
   return (
     <div className="space-y-6">
@@ -43,29 +48,29 @@ export default async function DashboardPage({ params }: { params: { locale: stri
               : new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
           </p>
         </div>
-        <Link
+        {canBook && <Link
           href={`/${locale}/bookings/new`}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 transition-colors shadow-sm"
         >
           <Plus size={16} />
           {isAr ? 'تقديم خدمة جديدة' : 'New Service'}
-        </Link>
+        </Link>}
       </div>
 
       {/* Onboarding banner — shown only when agency profile is incomplete */}
-      <OnboardingBanner />
+      {canAccess('settings') && <OnboardingBanner />}
 
       {/* VAT threshold warning — shown only when approaching/exceeding threshold */}
-      <VatThresholdBanner />
+      {showFinance && canAccess('accounting') && <VatThresholdBanner />}
 
       {/* KPI Stats */}
-      <DashboardStats locale={locale} />
+      {showFinance && <DashboardStats locale={locale} />}
 
       {/* Charts */}
-      <DashboardCharts locale={locale} />
+      {showFinance && <DashboardCharts locale={locale} showBookingTypes={canBook} />}
 
       {/* Quick Service Launch */}
-      <Card>
+      {canBook && <Card>
         <CardHeader>
           <CardTitle>{isAr ? 'تقديم خدمة' : 'New Service'}</CardTitle>
           <Link
@@ -86,7 +91,9 @@ export default async function DashboardPage({ params }: { params: { locale: stri
               >
                 <div
                   className="w-12 h-12 rounded-xl flex items-center justify-center transition-all duration-200 group-hover:scale-110 group-hover:shadow-md"
-                  style={{ backgroundColor: svc.bg, color: svc.color }}
+                  // Translucent tint of the service colour — reads correctly in
+                  // both light and dark themes (no fixed pastel background).
+                  style={{ backgroundColor: `${svc.color}1f`, color: svc.color }}
                 >
                   <Icon size={22} />
                 </div>
@@ -97,12 +104,12 @@ export default async function DashboardPage({ params }: { params: { locale: stri
             );
           })}
         </div>
-      </Card>
+      </Card>}
 
       {/* Content grid */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Recent bookings */}
-        <Card className="xl:col-span-2" padding="none">
+        {canBook && <Card className="xl:col-span-2" padding="none">
           <div className="px-6 py-4 border-b border-surface-border flex items-center justify-between">
             <h2 className="text-base font-semibold text-slate-900">{t('recentBookings')}</h2>
             <Link href={`/${locale}/bookings`} className="text-sm text-brand-600 hover:text-brand-700 font-medium">
@@ -110,7 +117,7 @@ export default async function DashboardPage({ params }: { params: { locale: stri
             </Link>
           </div>
           <DashboardRecentBookings locale={locale} />
-        </Card>
+        </Card>}
 
         {/* Quick actions */}
         <Card>
@@ -120,30 +127,34 @@ export default async function DashboardPage({ params }: { params: { locale: stri
           <div className="space-y-2.5">
             {[
               {
+                feature: 'customers' as const,
                 label: isAr ? 'عميل جديد'    : 'New Customer',
                 href:  `/${locale}/customers/new`,
                 icon:  <Users size={16} />,
                 color: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
               },
               {
+                feature: 'invoices' as const,
                 label: isAr ? 'إصدار فاتورة' : 'Create Invoice',
                 href:  `/${locale}/invoices`,
                 icon:  <FileText size={16} />,
                 color: 'bg-amber-50 text-amber-700 hover:bg-amber-100',
               },
               {
+                feature: 'reports' as const,
                 label: isAr ? 'التقارير'     : 'View Reports',
                 href:  `/${locale}/reports`,
                 icon:  <TrendingUp size={16} />,
                 color: 'bg-purple-50 text-purple-700 hover:bg-purple-100',
               },
               {
+                feature: 'settings' as const,
                 label: isAr ? 'خدمة مخصصة'  : 'Custom Service',
                 href:  `/${locale}/settings?tab=service_types`,
                 icon:  <Layers size={16} />,
                 color: 'bg-slate-100 text-slate-700 hover:bg-slate-200',
               },
-            ].map(action => (
+            ].filter(action => canAccess(action.feature)).map(action => (
               <Link
                 key={action.href}
                 href={action.href}

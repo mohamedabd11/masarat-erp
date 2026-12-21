@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { pgTable, text, integer, bigint, boolean, timestamp, uniqueIndex, index } from 'drizzle-orm/pg-core';
 import { agencies } from './agencies';
 
@@ -51,6 +52,9 @@ export const journalEntries = pgTable('journal_entries', {
   index('idx_je_agency_source').on(t.agencyId, t.source),
   index('idx_je_source_id').on(t.agencyId, t.sourceId),
   uniqueIndex('journal_entries_agency_number_uq').on(t.agencyId, t.entryNumber),
+  uniqueIndex('journal_entries_fx_reval_uq')
+    .on(t.agencyId, t.sourceId, t.date)
+    .where(sql`${t.source} = 'fx_revaluation'`),
 ]);
 
 export type JournalEntry    = typeof journalEntries.$inferSelect;
@@ -86,6 +90,12 @@ export const exchangeRates = pgTable('exchange_rates', {
   fromCurrency: text('from_currency').notNull(),
   toCurrency:   text('to_currency').notNull().default('SAR'),
   rate:         integer('rate').notNull(),                   // stored as rate × 10000
+  buyRate:      integer('buy_rate'),
+  sellRate:     integer('sell_rate'),
+  nameAr:       text('name_ar'),
+  nameEn:       text('name_en'),
+  symbol:       text('symbol'),
+  isActive:     boolean('is_active').notNull().default(true),
   effectiveDate: text('effective_date').notNull(),
   createdAt:  timestamp('created_at').notNull().defaultNow(),
 }, (t) => [

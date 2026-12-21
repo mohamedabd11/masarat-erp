@@ -1,7 +1,9 @@
+import { reverseFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { eq, and, sql } from 'drizzle-orm';
+import { lockReceipt, reverseInvoiceAllocation } from '@/lib/collection';
 import { db } from '@/lib/db';
-import { receiptVouchers, invoices, bookings, journalEntries, journalLines } from '@/lib/schema';
+import { receiptVouchers, bookings, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ADMIN_ONLY } from '@/lib/api-auth';
 import { getNextReceiptNumber, getNextJournalNumber } from '@/lib/invoice-counter';
 import { assertPeriodOpen } from '@/lib/period-lock';
@@ -24,19 +26,7 @@ export async function POST(
     const { reason } = await request.json() as { reason?: string };
 
     const result = await db.transaction(async (tx) => {
-      const [orig] = await tx.select().from(receiptVouchers).where(
-        and(eq(receiptVouchers.id, params.id), eq(receiptVouchers.agencyId, agencyId)),
-      );
-      if (!orig) throw new BusinessError('سند القبض غير موجود', 404);
-      if (orig.isRefund === 'true') throw new BusinessError('لا يمكن عكس سند استرداد', 400);
-
-      // Guard against double-reversal: a reversal voucher carries
-      // originalVoucherId = this id. The friendly check below handles the common
-      // case; a unique index (receipt_vouchers_reversal_uq) blocks the rare race.
-      const [existingReversal] = await tx.select({ id: receiptVouchers.id }).from(receiptVouchers)
-        .where(and(eq(receiptVouchers.originalVoucherId, params.id), eq(receiptVouchers.agencyId, agencyId)))
-        .limit(1);
-      if (existingReversal) throw new BusinessError('تم عكس سند القبض هذا مسبقاً', 409);
+      const orig = await lockReceipt(tx, agencyId, params.id);
 
       const now   = new Date();
       const year  = now.getFullYear();
@@ -45,14 +35,14 @@ export async function POST(
       await assertPeriodOpen(agencyId, today, tx);
 
       const { amountHalalas, method, customerName, voucherNumber } = orig;
-      // Use AR (1120) if the receipt was invoice-linked; Customer Deposits (2300) if standalone
-      const originalCreditAc = orig.invoiceId
-        ? GL.receivable
-        : GL.customerDeposits;
       const paymentAc  = METHOD_ACCOUNT[method] ?? METHOD_ACCOUNT['cash']!;
+
+      const customerDebitLines = await reverseInvoiceAllocation(tx, agencyId, orig, now);
+
+      const reversalId = crypto.randomUUID();
+      await reverseFunds(tx, agencyId, 'receipt', orig.id, reversalId, today, amountHalalas);
       const revNumber  = await getNextReceiptNumber(agencyId, year, tx);
       const jeNumber   = await getNextJournalNumber(agencyId, year, tx);
-      const reversalId = crypto.randomUUID();
       const jeId       = crypto.randomUUID();
 
       await tx.insert(receiptVouchers).values({
@@ -70,7 +60,8 @@ export async function POST(
         createdBy:        uid,
       });
 
-      // Reversal journal: Credit cash/bank (money goes out), Debit customer deposits (liability decreases)
+      // Reversal journal: credit cash/bank (money goes out), debit the customer
+      // deposit first and then AR for any newly reopened invoice balance.
       await tx.insert(journalEntries).values({
         id:                 jeId,
         agencyId,
@@ -86,32 +77,17 @@ export async function POST(
       });
 
       await tx.insert(journalLines).values([
-        {
+        ...customerDebitLines.map((line, index) => ({
           id: crypto.randomUUID(), entryId: jeId, agencyId,
-          accountCode: originalCreditAc.code, accountNameAr: originalCreditAc.ar, accountNameEn: originalCreditAc.en,
-          debitHalalas: amountHalalas, creditHalalas: 0, sortOrder: 1,
-        },
+          accountCode: line.code, accountNameAr: line.ar, accountNameEn: line.en,
+          debitHalalas: line.amount, creditHalalas: 0, sortOrder: index + 1,
+        })),
         {
           id: crypto.randomUUID(), entryId: jeId, agencyId,
           accountCode: paymentAc.code, accountNameAr: paymentAc.ar, accountNameEn: paymentAc.en,
-          debitHalalas: 0, creditHalalas: amountHalalas, sortOrder: 2,
+          debitHalalas: 0, creditHalalas: amountHalalas, sortOrder: customerDebitLines.length + 1,
         },
       ]);
-
-      // If the voucher was linked to an invoice, reduce paidHalalas and update status
-      if (orig.invoiceId) {
-        await tx.update(invoices)
-          .set({
-            paidHalalas: sql`GREATEST(0, ${invoices.paidHalalas} - ${amountHalalas})`,
-            status: sql`CASE
-              WHEN GREATEST(0, ${invoices.paidHalalas} - ${amountHalalas}) <= 0 THEN 'refunded'
-              WHEN GREATEST(0, ${invoices.paidHalalas} - ${amountHalalas}) < ${invoices.totalHalalas} THEN 'partial'
-              ELSE ${invoices.status}
-            END`,
-            updatedAt: now,
-          })
-          .where(and(eq(invoices.id, orig.invoiceId), eq(invoices.agencyId, agencyId)));
-      }
 
       // Sync booking.paidHalalas if this receipt was linked to a booking
       if (orig.bookingId) {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { readForAgency } from '@/lib/db-context';
 import { verifyAuth, ApiAuthError } from '@/lib/api-auth';
 import { getAgencyFeatureOverrides } from '@/lib/feature-access';
 
@@ -9,7 +9,7 @@ import { getAgencyFeatureOverrides } from '@/lib/feature-access';
 export async function GET(request: Request) {
   try {
     const { agencyId } = await verifyAuth(request);
-    const overrides = await getAgencyFeatureOverrides(agencyId, db);
+    const overrides = await readForAgency(agencyId, tx => getAgencyFeatureOverrides(agencyId, tx));
     return NextResponse.json({ overrides });
   } catch (err) {
     if (err instanceof ApiAuthError) {

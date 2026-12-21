@@ -1,0 +1,243 @@
+import { POST as undo } from '@/app/api/supplier-payments/reverse/route';
+import { POST as manual } from '@/app/api/accounting/journal/route';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeTestDb, getTestDb, SKIP_IF_NO_DB, sql } from './test-db';
+import { agencies, bankAccounts, bookings, bookingLines, customers, suppliers, chartOfAccounts,
+  journalEntries, journalLines, supplierPayments } from '@/lib/schema';
+import { GET as trial } from '@/app/api/accounting/trial-balance/route';
+import { GET as sheet } from '@/app/api/reports/balance-sheet/route';
+import { GET as profit } from '@/app/api/reports/pl/route';
+import { GET as flow } from '@/app/api/reports/cash-flow/route';
+import { GET as vat } from '@/app/api/reports/vat-return/route';
+import { POST as lock } from '@/app/api/accounting/periods/route';
+import { POST as issue } from '@/app/api/invoices/create/route';
+import { POST as receive } from '@/app/api/receipts/create/route';
+import { POST as pay } from '@/app/api/supplier-payments/create/route';
+
+vi.mock('@/lib/db', () => ({ get db() { return getTestDb(); } }));
+vi.mock('@/lib/api-auth', async load => ({
+  ...await load<typeof import('@/lib/api-auth')>(),
+  verifyAuth: async () => ({ uid: 'finance-test', agencyId, role: 'owner' }),
+}));
+
+const day = (date: string) => vi.setSystemTime(new Date(date + 'T12:00:00Z'));
+let agencyId: string, customerId: string, supplierId: string;
+const today = '2024-12-31';
+const get = (query = '') => new Request('http://localhost/api?' + query);
+const range = (day = today) => get('from=' + day + '&to=' + day);
+const post = (values: object) => new Request('http://localhost/api', {
+  method: 'POST', body: JSON.stringify({ idempotencyKey: crypto.randomUUID(), ...values }),
+});
+async function ok(response: Promise<Response>) {
+  const res = await response;
+  const data = await res.json();
+  expect(res.status, JSON.stringify(data)).toBe(200);
+  return data;
+}
+const find = (rows: { code: string; balance: number }[], code: string) => rows.find(row => row.code === code);
+const account = (code: string, type: string, openingBalanceHalalas = 0, isActive = true) =>
+  getTestDb().insert(chartOfAccounts).values({ id: agencyId + code, agencyId, code, type, nameAr: code, openingBalanceHalalas, isActive });
+
+async function entry(dr: string, cr: string, amount: number, date = today, label = dr, posted = true) {
+  const id = crypto.randomUUID();
+  await getTestDb().insert(journalEntries).values({ id, agencyId, entryNumber: id, date, isPosted: posted,
+    totalDebitHalalas: amount, totalCreditHalalas: amount });
+  await getTestDb().insert(journalLines).values([
+    { id: id + 'd', agencyId, entryId: id, accountCode: dr, accountNameAr: label, debitHalalas: amount },
+    { id: id + 'c', agencyId, entryId: id, accountCode: cr, accountNameAr: cr, creditHalalas: amount },
+  ]);
+}
+
+async function book(price: number, cost = 0, tax = 0) {
+  const id = crypto.randomUUID();
+  await getTestDb().insert(bookings).values({ id, agencyId, customerId, bookingNumber: id, serviceType: 'hotel',
+    totalPriceHalalas: price + tax, costPriceHalalas: cost });
+  await getTestDb().insert(bookingLines).values({ id: id + 'l', agencyId, bookingId: id, supplierId,
+    serviceType: 'hotel', description: 'Room', revenueModel: 'principal', vatCategory: tax ? 'S' : 'O',
+    vatRateBps: tax ? 1500 : 0, vatHalalas: tax, unitPriceExclVatHalalas: price, totalPriceExclVatHalalas: price,
+    unitCostHalalas: cost, totalCostHalalas: cost });
+  return id;
+}
+
+describe.skipIf(SKIP_IF_NO_DB)('five financial statements on PostgreSQL', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    day(today);
+    agencyId = 'statements-' + crypto.randomUUID();
+    customerId = agencyId + '-customer';
+    supplierId = agencyId + '-supplier';
+    await getTestDb().insert(agencies).values({ id: agencyId, nameAr: 'اختبار', isVatRegistered: true });
+    await getTestDb().insert(customers).values({ id: customerId, agencyId, nameAr: 'عميل' });
+    await getTestDb().insert(suppliers).values({ id: supplierId, agencyId, nameAr: 'مورد' });
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    for (const table of ['bank_transactions', 'bank_accounts', 'accounting_periods', 'idempotency_keys', 'audit_log', 'supplier_payments',
+      'payments', 'receipt_vouchers', 'invoices', 'journal_lines', 'journal_entries', 'booking_lines', 'bookings',
+      'customers', 'suppliers', 'chart_of_accounts', 'agency_counters']) {
+      await sql(`DELETE FROM ${table} WHERE agency_id = '${agencyId}'`);
+    }
+    await sql(`DELETE FROM agencies WHERE id = '${agencyId}'`);
+  });
+  afterAll(closeTestDb);
+
+  const expense = () => ok(pay(post({ expenseCategory: 'other', payeeName: 'مورد', paymentMethod: 'cash',
+    amountHalalas: 2300, vatAmountHalalas: 300 })));
+  const reverse = (id: string) => ok(undo(post({ supplierPaymentId: id, reason: 'تصحيح' })));
+  const next = '2025-01-01';
+  async function funded() {
+    await getTestDb().insert(bankAccounts).values({ agencyId, id: agencyId, type: 'cash', nameAr: 'صندوق' });
+    const { invoiceId } = await ok(issue(post({ bookingId: await book(20000, 10000, 3000) })));
+    await ok(receive(post({ invoiceId, paymentMethod: 'cash', bankAccountId: agencyId,
+      amountHalalas: 15000, customerNameAr: 'عميل' })));
+    return expense();
+  }
+
+  it('ties a credit sale, partial collection and taxable overhead to all five statements across closing', async () => {
+    const { id } = await funded();
+    const result = await sql(`SELECT sum(l.debit_halalas)::int dr, sum(l.credit_halalas)::int cr,
+      sum(l.debit_halalas-l.credit_halalas) FILTER (WHERE account_code='1100')::int cash,
+      sum(l.debit_halalas-l.credit_halalas) FILTER (WHERE account_code='1120')::int ar,
+      sum(l.credit_halalas-l.debit_halalas) FILTER (WHERE account_code IN ('2200','1230'))::int vat
+      FROM journal_lines l JOIN journal_entries j ON j.id=l.entry_id AND j.agency_id=l.agency_id
+      WHERE j.agency_id='${agencyId}' AND j.is_posted AND j.date='${today}'`);
+    expect(result.rows[0]).toEqual({ dr: 50300, cr: 50300, cash: 12700, ar: 8000, vat: 2700 });
+    expect(await ok(trial(get('asOf=' + today)))).toMatchObject({ grandTotalDebit: 50300, grandTotalCredit: 50300, isBalanced: true });
+    for (const closed of [false, true]) {
+      if (closed) {
+        for (let month = 1; month <= 12; month++) await ok(lock(post({ year: 2024, month, isLocked: true })));
+      }
+      const bs = await ok(sheet(get('asOf=' + today)));
+      expect(bs).toMatchObject({ totalAssets: 21000, totalLiabilities: 13000, totalEquity: 8000,
+        netProfit: closed ? 0 : 8000, balanced: true });
+      expect(find(bs.equity, closed ? '3200' : '3900')?.balance).toBe(8000);
+      expect(await ok(profit(range()))).toMatchObject({ totalRevenue: 20000, totalExpenses: 12000, netIncome: 8000 });
+      expect(await ok(flow(range()))).toMatchObject({ operating: { netIncome: 8000, total: 12700 },
+        netCashChange: 12700, cashAndBankChange: 12700, isReconciled: true });
+      expect(await ok(vat(range()))).toMatchObject({ summary: { standardRatedSales: 20000, inputVat: 300,
+        outputVat: 3000, netVatDue: 2700 }, reconciliation: { reconciled: true } });
+    }
+    day(next);
+    await reverse(id);
+    const tb = await ok(trial(get('from=' + next + '&asOf=' + next)));
+    expect(find(tb.rows, '1100')).toMatchObject({ openDebit: 12700, periodDebit: 2300, balance: 15000 });
+    expect(tb.isBalanced).toBe(true);
+    expect(await ok(sheet(get('asOf=' + next)))).toMatchObject({ totalAssets: 23000, totalLiabilities: 13000,
+      totalEquity: 10000, netProfit: 2000, balanced: true });
+    expect((await ok(profit(range(next)))).netIncome).toBe(2000);
+    expect((await ok(flow(range(next)))).netCashChange).toBe(2300);
+    expect((await ok(vat(range(next)))).summary.netVatDue).toBe(300);
+  });
+
+  it('reports purchases excluding the input tax booked on that voucher', async () => {
+    await funded();
+    await entry('1230', '2000', 45);
+    const result = await ok(vat(range()));
+    expect(result.summary.inputVat).toBe(345);
+    expect(result.purchases.netAmount).toBe(2000);
+  });
+
+  it('flags a missing journal without adding an unposted voucher to the base', async () => {
+    await funded();
+    await getTestDb().insert(supplierPayments).values({
+      agencyId, id: crypto.randomUUID(), amountHalalas: 9000, payeeName: 'مورد', method: 'cash', date: today,
+    });
+    expect((await ok(vat(range()))).purchases).toMatchObject({
+      count: 1, unmatchedCount: 1, netAmount: 2000, linkedInputVat: 300, vatAmount: 300,
+    });
+  });
+
+  it('separates linked voucher VAT from other input VAT journals', async () => {
+    await funded();
+    await entry('1230', '2000', 45);
+    expect((await ok(vat(range()))).purchases).toMatchObject({
+      netAmount: 2000, linkedInputVat: 300, vatAmount: 345, inputVatDifference: 45, unmatchedCount: 0,
+    });
+  });
+
+  it('cancels both sides of a same-period supplier reversal', async () => {
+    await reverse((await funded()).id);
+    expect(await ok(vat(range()))).toMatchObject({ purchases: { netAmount: 0, vatAmount: 0 }, summary: { netVatDue: 3000 } });
+  });
+
+  it('keeps the original base in December and subtracts it in January', async () => {
+    const { id } = await funded();
+    day(next);
+    await reverse(id);
+    const a = await ok(vat(range())), b = await ok(vat(range(next)));
+    expect([a.purchases.netAmount, a.summary.inputVat, b.purchases.netAmount, b.summary.inputVat])
+      .toEqual([2000, 300, -2000, -300]);
+  });
+
+  it('excludes a non-cash equipment acquisition financed directly by long-term debt', async () => {
+    await account('1600', 'asset');
+    await account('2600', 'liability');
+    await ok(manual(post({ date: today, lines: [
+      { accountCode: '1600', accountNameAr: 'معدات', debitHalalas: 9000, creditHalalas: 0 },
+      { accountCode: '2600', accountNameAr: 'قرض', debitHalalas: 0, creditHalalas: 9000 },
+    ] })));
+    expect(await ok(sheet(get('asOf=' + today)))).toMatchObject({ totalAssets: 9000, totalLiabilities: 9000 });
+    expect(await ok(flow(range()))).toMatchObject({ investing: { total: 0 }, financing: { total: 0 },
+      cashAndBankChange: 0, isReconciled: true });
+  });
+
+  it('identifies a blended cash and debt journal needing source documents',async () =>{
+    await account('1600', 'asset');
+    await account('2600', 'liability');
+    await account('1110', 'asset');
+    await entry('1110', '3100', 3000, '2024-12-30');
+    await ok(manual(post({ date: today, lines: [
+      { accountCode: '1600', accountNameAr: 'معدات', debitHalalas: 9000, creditHalalas: 0 },
+      { accountCode: '2600', accountNameAr: 'تمويل مباشر', debitHalalas: 0, creditHalalas: 6000 },
+      { accountCode: '1110', accountNameAr: 'بنك', debitHalalas: 0, creditHalalas: 3000 },
+    ] })));
+    expect(await ok(flow(range()))).toMatchObject({ cashAndBankChange: -3000, difference: 0,
+      mixedFinancingCount: 1, isReconciled: false });
+    expect(await ok(flow(range(next)))).toMatchObject({ mixedFinancingCount: 0, isReconciled: true });
+  });
+
+  it('keeps real cash transactions even if separate cash movements net to zero', async () => {
+    await entry('1110', '2600', 9000);
+    await entry('1600', '1110', 9000);
+    expect(await ok(flow(range()))).toMatchObject({ investing: { total: -9000 }, financing: { total: 9000 },
+      cashAndBankChange: 0, isReconciled: true });
+  });
+
+  it('separates financed assets from real cash in the same accounts and period', async () => {
+    await entry('1600', '2600', 9000);
+    await entry('1110', '2600', 4000);
+    await entry('1600', '1110', 2000);
+    await entry('1110', '4100', 100, today, 'draft', false);
+    await entry('1110', '4100', 900, next);
+    expect(await ok(flow(range()))).toMatchObject({ investing: { total: -2000 }, financing: { total: 4000 },
+      cashAndBankChange: 2000, isReconciled: true });
+  });
+
+  it('keeps accounts with different chart types in operating income', async () => {
+    await account('1600', 'expense');
+    await account('2600', 'revenue');
+    await entry('1600', '2600', 9000);
+    await entry('1600', '2000', 500);
+    expect(await ok(profit(range()))).toMatchObject({ totalExpenses: 9500, totalRevenue: 9000 });
+    expect((await ok(flow(range()))).operating.netIncome).toBe(-500);
+  });
+
+  it('rejects an unsafe sum even when each income account is safe', async () => {
+    await entry('1120', '4100', 2 ** 52);
+    await entry('1120', '4200', 2 ** 52 + 1);
+    expect((await profit(range())).status).toBe(422);
+  });
+
+  it('rejects an unsafe VAT difference between two individually safe controls', async () => {
+    await entry('1120', '2200', 2 ** 52);
+    await entry('1120', '1230', 2 ** 52 + 1);
+    expect((await vat(range())).status).toBe(422);
+  });
+
+  for (const [name, handler, code] of [['P&L', profit, '4100'], ['VAT', vat, '2200']] as const) {
+    it('rejects totals outside safe halala precision for ' + name, async () => {
+      for (const amount of [2 ** 52, 2 ** 52, 1]) await entry('1120', code, amount);
+      expect((await handler(range())).status).toBe(422);
+    });
+  }
+});

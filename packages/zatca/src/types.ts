@@ -95,6 +95,8 @@ export interface ZatcaInvoice {
   /** نوع الفاتورة: B2B أو B2C */
   transactionType: ZatcaTransactionType;
   issueDateTime: Date;
+  supplyDate?: string;
+  paymentMeans?: { code: string; instructionNote?: string };
   currency: 'SAR';
   seller: ZatcaSeller;
   buyer: ZatcaBuyer;

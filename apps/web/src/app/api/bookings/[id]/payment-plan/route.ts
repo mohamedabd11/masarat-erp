@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { eq, and, ne } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bookings, invoices, paymentPlans, paymentPlanInstallments } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP, ROLES_MANAGER_UP } from '@/lib/api-auth';
@@ -51,45 +51,6 @@ export async function POST(req: Request, { params }: RouteCtx) {
     assertRole(role, [...ROLES_MANAGER_UP]);
     const bookingId = params.id;
 
-    const [booking] = await db.select({ id: bookings.id, status: bookings.status })
-      .from(bookings)
-      .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId)));
-    if (!booking) return NextResponse.json({ error: 'الحجز غير موجود' }, { status: 404 });
-    if (booking.status === 'cancelled') {
-      return NextResponse.json({ error: 'لا يمكن إنشاء خطة أقساط لحجز ملغى' }, { status: 400 });
-    }
-
-    // Must have a live invoice
-    const [invoice] = await db.select({ id: invoices.id, totalHalalas: invoices.totalHalalas, paidHalalas: invoices.paidHalalas })
-      .from(invoices)
-      .where(and(
-        eq(invoices.bookingId, bookingId),
-        eq(invoices.agencyId, agencyId),
-        ne(invoices.status, 'cancelled'),
-      ))
-      .limit(1);
-    if (!invoice) {
-      return NextResponse.json({ error: 'يجب إصدار الفاتورة أولاً قبل إنشاء خطة الأقساط' }, { status: 400 });
-    }
-
-    const remainingHalalas = invoice.totalHalalas - invoice.paidHalalas;
-    if (remainingHalalas <= 0) {
-      return NextResponse.json({ error: 'الفاتورة مدفوعة بالكامل — لا حاجة لخطة أقساط' }, { status: 400 });
-    }
-
-    // One active plan per booking
-    const [existingPlan] = await db.select({ id: paymentPlans.id })
-      .from(paymentPlans)
-      .where(and(
-        eq(paymentPlans.bookingId, bookingId),
-        eq(paymentPlans.agencyId, agencyId),
-        eq(paymentPlans.status, 'active'),
-      ))
-      .limit(1);
-    if (existingPlan) {
-      return NextResponse.json({ error: 'يوجد بالفعل خطة أقساط نشطة لهذا الحجز' }, { status: 409 });
-    }
-
     const body = await req.json() as Record<string, unknown>;
     const numInstallments = Number(body['numInstallments']);
     if (!Number.isInteger(numInstallments) || numInstallments < 2 || numInstallments > 24) {
@@ -97,7 +58,7 @@ export async function POST(req: Request, { params }: RouteCtx) {
     }
 
     const firstDueDate = (body['firstDueDate'] as string | undefined)?.trim();
-    if (!firstDueDate || !/^\d{4}-\d{2}-\d{2}$/.test(firstDueDate)) {
+    if (!firstDueDate || !isIsoDateOnly(firstDueDate)) {
       return NextResponse.json({ error: 'تاريخ أول قسط مطلوب بصيغة YYYY-MM-DD' }, { status: 400 });
     }
     const today = new Date().toISOString().split('T')[0]!;
@@ -105,11 +66,57 @@ export async function POST(req: Request, { params }: RouteCtx) {
       return NextResponse.json({ error: 'تاريخ أول قسط يجب أن يكون اليوم أو في المستقبل' }, { status: 400 });
     }
 
-    const schedule = generateInstallmentSchedule(remainingHalalas, numInstallments, firstDueDate);
     const now    = new Date();
     const planId = crypto.randomUUID();
 
     const [plan] = await db.transaction(async (tx) => {
+      const [booking] = await tx.select({ id: bookings.id, status: bookings.status })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId)));
+      if (!booking) throw new BusinessError('الحجز غير موجود', 404);
+      if (booking.status === 'cancelled') {
+        throw new BusinessError('لا يمكن إنشاء خطة أقساط لحجز ملغى', 400);
+      }
+
+      // Must have a live invoice
+      const [invoice] = await tx.select({
+        id: invoices.id,
+        totalHalalas: invoices.totalHalalas,
+        paidHalalas: invoices.paidHalalas,
+        creditedHalalas: invoices.creditedHalalas,
+      })
+        .from(invoices)
+        .where(and(
+          eq(invoices.bookingId, bookingId),
+          eq(invoices.agencyId, agencyId),
+          inArray(invoices.type, ['380', '388']),
+          inArray(invoices.status, ['issued', 'partial', 'overdue']),
+        ))
+        .limit(1).for('update');
+      if (!invoice) {
+        throw new BusinessError('يجب إصدار الفاتورة أولاً قبل إنشاء خطة الأقساط', 400);
+      }
+
+      const remainingHalalas = invoice.totalHalalas - invoice.paidHalalas - invoice.creditedHalalas;
+      if (remainingHalalas <= 0) {
+        throw new BusinessError('الفاتورة مدفوعة بالكامل — لا حاجة لخطة أقساط', 400);
+      }
+
+      // One active plan per booking
+      const [existingPlan] = await tx.select({ id: paymentPlans.id })
+        .from(paymentPlans)
+        .where(and(
+          eq(paymentPlans.bookingId, bookingId),
+          eq(paymentPlans.agencyId, agencyId),
+          eq(paymentPlans.status, 'active'),
+        ))
+        .limit(1);
+      if (existingPlan) {
+        throw new BusinessError('يوجد بالفعل خطة أقساط نشطة لهذا الحجز', 409);
+      }
+
+      if (remainingHalalas < numInstallments) throw new BusinessError('المتبقي لا يكفي لإنشاء أقساط موجبة', 400);
+      const schedule = generateInstallmentSchedule(remainingHalalas, numInstallments, firstDueDate);
       const [created] = await tx.insert(paymentPlans).values({
         id:                 planId,
         agencyId,
@@ -157,6 +164,13 @@ export async function POST(req: Request, { params }: RouteCtx) {
   }
 }
 
+function isIsoDateOnly(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year!, month! - 1, day!));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month! - 1 && date.getUTCDate() === day;
+}
+
 // ── DELETE — cancel the active plan ─────────────────────────────────────────
 export async function DELETE(req: Request, { params }: RouteCtx) {
   try {
@@ -174,9 +188,13 @@ export async function DELETE(req: Request, { params }: RouteCtx) {
       .limit(1);
     if (!plan) return NextResponse.json({ error: 'لا توجد خطة أقساط نشطة لهذا الحجز' }, { status: 404 });
 
-    await db.update(paymentPlans)
-      .set({ status: 'cancelled', updatedAt: new Date() })
-      .where(and(eq(paymentPlans.id, plan.id), eq(paymentPlans.agencyId, agencyId)));
+    await db.transaction(async (tx) => {
+      const [cancelled] = await tx.update(paymentPlans)
+        .set({ status: 'cancelled', updatedAt: new Date() })
+        .where(and(eq(paymentPlans.id, plan.id), eq(paymentPlans.agencyId, agencyId), eq(paymentPlans.status, 'active')))
+        .returning({ id: paymentPlans.id });
+      if (!cancelled) throw new BusinessError('تغيّرت حالة خطة الأقساط', 409);
+    });
 
     return NextResponse.json({ success: true });
   } catch (err) {

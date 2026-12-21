@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { eq, and, ilike, desc, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { groupTrips, groupTripMembers } from '@/lib/schema';
+import { auditLog, groupTrips, groupTripMembers } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP, ROLES_MANAGER_UP } from '@/lib/api-auth';
 
 const VALID_STATUSES = new Set(['planning', 'open', 'closed', 'departed', 'completed', 'cancelled']);
@@ -91,7 +91,8 @@ export async function POST(req: Request) {
     }
 
     const now = new Date();
-    const [trip] = await db.insert(groupTrips).values({
+    const trip = await db.transaction(async tx => {
+      const [created] = await tx.insert(groupTrips).values({
       id:                    crypto.randomUUID(),
       agencyId,
       name,
@@ -105,7 +106,13 @@ export async function POST(req: Request) {
       createdBy:             uid,
       createdAt:             now,
       updatedAt:             now,
-    }).returning();
+      }).returning();
+      await tx.insert(auditLog).values({
+        id: crypto.randomUUID(), agencyId, userId: uid, action: 'create', resource: 'group_trip',
+        resourceId: created!.id, after: { nameAr: name, status: 'planning' },
+      });
+      return created;
+    });
 
     return NextResponse.json({ trip }, { status: 201 });
   } catch (err) {

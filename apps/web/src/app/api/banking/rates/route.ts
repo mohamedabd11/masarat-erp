@@ -3,6 +3,7 @@ import { eq, and, desc } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { exchangeRates } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
+import { isIsoDateOnly, normalizeCurrencyCode, storedExchangeRate } from '@/lib/fx';
 
 // GET /api/banking/rates?currency=USD&toCurrency=SAR
 // Returns all stored rates (latest first), optionally filtered by fromCurrency.
@@ -27,6 +28,12 @@ export async function GET(request: Request) {
       toCurrency:    r.toCurrency,
       rate:          r.rate / 10000,        // e.g. 3.75
       storedRate:    r.rate,                // raw value for debugging
+      buyRate:       (r.buyRate ?? r.rate) / 10000,
+      sellRate:      (r.sellRate ?? r.rate) / 10000,
+      nameAr:        r.nameAr,
+      nameEn:        r.nameEn,
+      symbol:        r.symbol,
+      isActive:      r.isActive,
       effectiveDate: r.effectiveDate,
     }));
 
@@ -41,21 +48,35 @@ export async function POST(request: Request) {
   try {
     const { agencyId, role } = await verifyAuth(request);
     assertRole(role, [...ROLES_ACCOUNTANT_UP]);
-    const body = await request.json() as { fromCurrency: string; toCurrency?: string; rate: number; effectiveDate: string };
-    if (!body.fromCurrency || !body.rate || !body.effectiveDate) {
+    const body = await request.json() as {
+      fromCurrency: string; toCurrency?: string; rate: number; effectiveDate: string;
+      buyRate?: number; sellRate?: number; nameAr?: string; nameEn?: string; symbol?: string;
+    };
+    if (!body.fromCurrency || body.rate == null || !body.effectiveDate) {
       return NextResponse.json({ error: 'بيانات ناقصة' }, { status: 400 });
     }
-    if (!Number.isFinite(body.rate) || body.rate <= 0) {
-      return NextResponse.json({ error: 'سعر الصرف غير صالح' }, { status: 400 });
+    const fromCurrency = normalizeCurrencyCode(body.fromCurrency);
+    const toCurrency = normalizeCurrencyCode(body.toCurrency ?? 'SAR');
+    if (!fromCurrency || !toCurrency || fromCurrency === toCurrency) {
+      return NextResponse.json({ error: 'رموز العملات غير صالحة' }, { status: 400 });
     }
-    if (Number.isNaN(Date.parse(body.effectiveDate))) {
+    const storedRate = storedExchangeRate(body.rate);
+    const buyRate = body.buyRate === undefined ? null : storedExchangeRate(body.buyRate);
+    const sellRate = body.sellRate === undefined ? null : storedExchangeRate(body.sellRate);
+    if (storedRate === null || (body.buyRate !== undefined && buyRate === null) || (body.sellRate !== undefined && sellRate === null)) {
+      return NextResponse.json({ error: 'أحد أسعار الصرف غير صالح' }, { status: 400 });
+    }
+    if (!isIsoDateOnly(body.effectiveDate)) {
       return NextResponse.json({ error: 'تاريخ غير صالح' }, { status: 400 });
     }
     const id = crypto.randomUUID();
     await db.transaction(async (tx) => {
       await tx.insert(exchangeRates).values({
-        id, agencyId, fromCurrency: body.fromCurrency, toCurrency: body.toCurrency ?? 'SAR',
-        rate: Math.round(body.rate * 10000), effectiveDate: body.effectiveDate,
+        id, agencyId, fromCurrency, toCurrency,
+        rate: storedRate, buyRate, sellRate, effectiveDate: body.effectiveDate,
+        nameAr: typeof body.nameAr === 'string' ? body.nameAr.trim().slice(0, 100) || null : null,
+        nameEn: typeof body.nameEn === 'string' ? body.nameEn.trim().slice(0, 100) || null : null,
+        symbol: typeof body.symbol === 'string' ? body.symbol.trim().slice(0, 12) || null : null,
       });
     });
     return NextResponse.json({ success: true, id });

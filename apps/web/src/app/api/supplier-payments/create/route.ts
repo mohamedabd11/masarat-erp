@@ -1,17 +1,19 @@
+import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { eq, and, sql } from 'drizzle-orm';
-import { db } from '@/lib/db';
-import { supplierPayments, suppliers, journalEntries, journalLines } from '@/lib/schema';
+import { agencies, bookings, supplierPayments, suppliers, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
 import { getNextPaymentVoucherNumber, getNextJournalNumber } from '@/lib/invoice-counter';
 import { assertPeriodOpen } from '@/lib/period-lock';
-import { withIdempotency, markIdempotencyComplete } from '@/lib/idempotency';
+import { acknowledge, deliveryUser } from '@/lib/posting-delivery';
+import { postOnce } from '@/lib/post-once';
 import { logAudit } from '@/lib/audit';
 import { lookupFxRate, fxToHalalas } from '@/lib/fx';
-import { GL, SUPPLIER_PAYMENT_EXPENSE_ACCOUNT, PAYMENT_METHOD_ACCOUNT } from '@/lib/gl-accounts';
-import type { Tx } from '@/lib/db';
+import { SUPPLIER_PAYMENT_EXPENSE_ACCOUNT, PAYMENT_METHOD_ACCOUNT } from '@/lib/gl-accounts';
+import { buildSupplierPaymentJournalLines, apClearedHalalas } from '@/lib/supplier-payment-journal';
 
 interface SupplierPaymentBody {
+  bankAccountId?: string;
   payeeName:          string;
   expenseCategory:    string;
   // SAR amount in halalas. If 0 or omitted AND foreignCurrency+foreignAmountMinor
@@ -31,19 +33,21 @@ interface SupplierPaymentBody {
   vatAmountHalalas?: number;  // optional: VAT portion of the payment (for Input VAT claim)
 }
 
+const VALID_EXPENSE_CATEGORIES = new Set(Object.keys(SUPPLIER_PAYMENT_EXPENSE_ACCOUNT));
+const VALID_PAYMENT_METHODS = new Set(Object.keys(PAYMENT_METHOD_ACCOUNT));
+
 // Debit (expense) and credit (payment-method) account maps are centralized in
 // gl-accounts.ts (L7) so create + reverse share one source of truth. See
 // SUPPLIER_PAYMENT_EXPENSE_ACCOUNT for the per-category posting rationale.
-
-// FX differences post to dedicated 5900 (loss) / 4900 (gain) accounts —
-// NEVER to 6100 (Salary Expense).
-const AC_FX_LOSS = GL.fxLoss;
-const AC_FX_GAIN = GL.fxGain;
+// The balanced GL lines (Input-VAT split / FX gain·loss·none) are built by
+// buildSupplierPaymentJournalLines (lib/supplier-payment-journal).
 
 export async function POST(request: Request) {
   try {
     const { uid, agencyId, role } = await verifyAuth(request);
     assertRole(role, [...ROLES_ACCOUNTANT_UP]);
+    const ack = await acknowledge(request, agencyId, uid, 'supplierPayment');
+    if (ack) return ack;
 
     const body = await request.json() as SupplierPaymentBody;
     const { payeeName, expenseCategory, amountHalalas, paymentMethod, reference, notes,
@@ -54,47 +58,105 @@ export async function POST(request: Request) {
     if (!payeeName || !expenseCategory || !paymentMethod) {
       return NextResponse.json({ error: 'بيانات مطلوبة ناقصة' }, { status: 400 });
     }
+    if (!VALID_EXPENSE_CATEGORIES.has(expenseCategory)) {
+      return NextResponse.json({ error: 'تصنيف المصروف غير صالح' }, { status: 400 });
+    }
+    if (paymentMethod === 'check' && expenseCategory === 'supplier') {
+      return NextResponse.json({ error: 'سجّل شيك المورد من سجل الشيكات لربطه بالذمة' }, { status: 422 });
+    }
+    if (!VALID_PAYMENT_METHODS.has(paymentMethod)) {
+      return NextResponse.json({ error: 'طريقة الدفع غير صالحة' }, { status: 400 });
+    }
+    if (!Number.isInteger(vatAmount) || vatAmount < 0) {
+      return NextResponse.json({ error: 'مبلغ ضريبة المدخلات غير صالح' }, { status: 400 });
+    }
+    if (fxOriginalHalalas !== undefined &&
+        (!Number.isSafeInteger(fxOriginalHalalas) || fxOriginalHalalas <= 0)) {
+      return NextResponse.json({ error: 'القيمة الأصلية للعملة غير صالحة' }, { status: 400 });
+    }
+
+    const normalizedForeignCurrency = foreignCurrency?.trim().toUpperCase() ?? null;
+    if (normalizedForeignCurrency && !/^[A-Z]{3}$/.test(normalizedForeignCurrency)) {
+      return NextResponse.json({ error: 'رمز العملة الأجنبية غير صالح' }, { status: 400 });
+    }
+    if (foreignAmountMinor !== undefined &&
+        (!Number.isSafeInteger(foreignAmountMinor) || foreignAmountMinor <= 0)) {
+      return NextResponse.json({ error: 'مبلغ العملة الأجنبية غير صالح' }, { status: 400 });
+    }
+    if ((normalizedForeignCurrency == null) !== (foreignAmountMinor == null)) {
+      return NextResponse.json({ error: 'يجب إدخال العملة الأجنبية ومبلغها معاً' }, { status: 400 });
+    }
+    if (fxOriginalHalalas !== undefined && normalizedForeignCurrency == null) {
+      return NextResponse.json({ error: 'القيمة الأصلية تتطلب بيانات العملة الأجنبية' }, { status: 400 });
+    }
+    if (vatAmount > 0 && normalizedForeignCurrency != null) {
+      return NextResponse.json({ error: 'لا يمكن الجمع بين ضريبة المدخلات وتسوية عملة أجنبية في سند واحد' }, { status: 400 });
+    }
 
     const today0 = new Date().toISOString().split('T')[0]!;
 
-    // ── FX auto-resolution ────────────────────────────────────────────────────
-    // If amountHalalas is 0/absent but foreignCurrency + foreignAmountMinor are
-    // supplied, look up the stored rate and compute the SAR amount automatically.
-    let resolvedAmountHalalas = amountHalalas;
-    let appliedFxRate:    number | null = null;  // decimal (e.g. 3.75), for the response
-    let appliedFxRateDate: string | null = null;
-
-    if (foreignCurrency && foreignAmountMinor && foreignAmountMinor > 0 && !amountHalalas) {
-      const fxRow = await lookupFxRate(agencyId, foreignCurrency, 'SAR', today0, db);
-      if (!fxRow) {
-        return NextResponse.json(
-          { error: `لا يوجد سعر صرف محدّث لـ ${foreignCurrency.toUpperCase()}/SAR. أضف سعر الصرف أولاً من إدارة الأسعار.` },
-          { status: 422 },
-        );
-      }
-      resolvedAmountHalalas = fxToHalalas(foreignAmountMinor, fxRow.storedRate);
-      appliedFxRate     = fxRow.storedRate / 10000;
-      appliedFxRateDate = fxRow.effectiveDate;
-    }
-
-    if (!Number.isInteger(resolvedAmountHalalas) || resolvedAmountHalalas <= 0) {
+    const autoFx = normalizedForeignCurrency && foreignAmountMinor && !amountHalalas;
+    if (!autoFx && (!Number.isSafeInteger(amountHalalas) || amountHalalas <= 0)) {
       return NextResponse.json({ error: 'مبلغ الدفعة غير صالح' }, { status: 400 });
     }
+    if (!autoFx && vatAmount >= amountHalalas) {
+      return NextResponse.json({ error: 'مبلغ ضريبة المدخلات يجب أن يكون أقل من إجمالي الدفعة' }, { status: 400 });
+    }
 
-    // Idempotency: a retry/double-click with the same key replays the first
-    // result instead of disbursing cash twice. The completion marker is written
-    // INSIDE the transaction (below) so commit and idempotency-finalize are atomic.
-    const idempKey = body.idempotencyKey ?? crypto.randomUUID();
-    const result = await withIdempotency(idempKey, agencyId, 'supplierPayment', () => db.transaction(async (tx: Tx) => {
+    // Preserve keyless clients. Only a caller-supplied key can link separate requests.
+    const intent = { ...body, idempotencyKey: body.idempotencyKey ?? crypto.randomUUID() };
+    const { result, replayed, delivery } = await postOnce(agencyId, 'supplierPayment', intent, async tx => {
+      // A committed retry must not depend on today's rate still being available.
+      let resolvedAmountHalalas = amountHalalas;
+      let appliedFxRate: number | null = null;
+      let appliedFxRateDate: string | null = null;
+      if (autoFx && normalizedForeignCurrency && foreignAmountMinor) {
+        const fxRow = await lookupFxRate(agencyId, normalizedForeignCurrency, 'SAR', today0, tx);
+        if (!fxRow) {
+          throw new BusinessError(`لا يوجد سعر صرف محدّث لـ ${normalizedForeignCurrency}/SAR. أضف سعر الصرف أولاً من إدارة الأسعار.`, 422);
+        }
+        resolvedAmountHalalas = fxToHalalas(foreignAmountMinor, fxRow.storedRate);
+        if (!Number.isSafeInteger(resolvedAmountHalalas) || resolvedAmountHalalas <= 0) {
+          throw new BusinessError('مبلغ الدفعة غير صالح', 400);
+        }
+        appliedFxRate = fxRow.storedRate / 10000;
+        appliedFxRateDate = fxRow.effectiveDate;
+      }
       await assertPeriodOpen(agencyId, today0, tx);
+
+      const [agency] = await tx.select({ isVatRegistered: agencies.isVatRegistered })
+        .from(agencies)
+        .where(eq(agencies.id, agencyId));
+      if (!agency) throw new BusinessError('الوكالة غير موجودة', 404);
+      if (vatAmount > 0 && !agency.isVatRegistered) {
+        throw new BusinessError('لا يمكن المطالبة بضريبة مدخلات لمنشأة غير مسجلة ضريبياً', 422);
+      }
+
+      if (supplierId) {
+        const [supplier] = await tx.select({ id: suppliers.id }).from(suppliers).where(and(
+          eq(suppliers.id, supplierId), eq(suppliers.agencyId, agencyId),
+        ));
+        if (!supplier) throw new BusinessError('المورد غير موجود في هذه الوكالة', 404);
+      }
+
+      let trustedBookingNumber = bookingNumber ?? null;
+      if (bookingId) {
+        const [booking] = await tx.select({ id: bookings.id, bookingNumber: bookings.bookingNumber })
+          .from(bookings)
+          .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId)));
+        if (!booking) throw new BusinessError('الحجز غير موجود في هذه الوكالة', 404);
+        trustedBookingNumber = booking.bookingNumber;
+      }
 
       const now   = new Date();
       const year  = now.getFullYear();
       const today = now.toISOString().split('T')[0]!;
 
+      const treasury = await treasuryAccount(tx, agencyId, paymentMethod, body.bankAccountId);
+      const spId          = crypto.randomUUID();
+      await moveFunds(tx, treasury, -resolvedAmountHalalas, today, 'supplier_payment', spId, 'سند صرف');
       const voucherNumber = await getNextPaymentVoucherNumber(agencyId, year, tx);
       const jeNumber      = await getNextJournalNumber(agencyId, year, tx);
-      const spId          = crypto.randomUUID();
       const jeId          = crypto.randomUUID();
 
       const expenseAc = SUPPLIER_PAYMENT_EXPENSE_ACCOUNT[expenseCategory] ?? SUPPLIER_PAYMENT_EXPENSE_ACCOUNT['other']!;
@@ -112,29 +174,42 @@ export async function POST(request: Request) {
         reference:       reference    ?? null,
         voucherNumber,
         expenseCategory,
-        bookingNumber:   bookingNumber ?? null,
+        bookingNumber:   trustedBookingNumber,
         date:            today,
         status:          'completed',
         journalEntryId:  jeId,
         createdBy:       uid,
       });
 
-      // Decrease supplier balance if a supplierId was provided (positive = we owe them)
-      if (supplierId) {
-        await tx.update(suppliers)
-          .set({ balanceHalalas: sql`${suppliers.balanceHalalas} - ${resolvedAmountHalalas}`, updatedAt: now })
-          .where(and(eq(suppliers.id, supplierId), eq(suppliers.agencyId, agencyId)));
-      }
+      // Supplier subledger is updated AFTER the journal is built, by the exact
+      // amount posted to AP 2000 — see below (keeps subledger ≡ GL control).
 
-      // FX gain/loss (IFRS 9): if fxOriginalHalalas supplied, post difference to 6100
+      // FX gain/loss (IAS 21): a foreign-currency payable is a monetary item.
+      // The expense/payable is debited at the ORIGINAL booked SAR; the settlement
+      // exchange difference is recognised in P&L (5900 loss / 4900 gain) and does
+      // NOT change the obligation — so it must stay OUT of the supplier subledger.
       const expenseDebit = (fxOriginalHalalas != null && fxOriginalHalalas > 0)
         ? fxOriginalHalalas
         : resolvedAmountHalalas;
-      const fxDiff = resolvedAmountHalalas - expenseDebit; // >0 = loss, <0 = gain
 
-      const fxNote = foreignCurrency
-        ? ` (${foreignCurrency}${foreignAmountMinor != null ? ' ' + (foreignAmountMinor / 100).toFixed(2) : ''}${appliedFxRate ? ' @ ' + appliedFxRate.toFixed(4) : ''})`
+      const fxNote = normalizedForeignCurrency
+        ? ` (${normalizedForeignCurrency}${foreignAmountMinor != null ? ' ' + (foreignAmountMinor / 100).toFixed(2) : ''}${appliedFxRate ? ' @ ' + appliedFxRate.toFixed(4) : ''})`
         : '';
+
+      // Balanced GL lines (Input-VAT split / FX gain·loss·none) — see
+      // buildSupplierPaymentJournalLines.
+      const built = buildSupplierPaymentJournalLines({
+        expenseAccount:       expenseAc,
+        paymentAccount:       paymentAc,
+        resolvedAmountHalalas,
+        vatAmountHalalas:     vatAmount,
+        expenseDebitHalalas:  expenseDebit,
+      });
+      const jLines = built.map((l, i) => ({
+        id: crypto.randomUUID(), entryId: jeId, agencyId,
+        accountCode: l.code, accountNameAr: l.ar, accountNameEn: l.en,
+        debitHalalas: l.dr, creditHalalas: l.cr, sortOrder: i + 1,
+      }));
 
       await tx.insert(journalEntries).values({
         id:                 jeId,
@@ -145,57 +220,31 @@ export async function POST(request: Request) {
         source:             'payment',
         sourceId:           spId,
         isPosted:           true,
-        totalDebitHalalas:  resolvedAmountHalalas,
-        totalCreditHalalas: resolvedAmountHalalas,
+        totalDebitHalalas:  built.reduce((sum, line) => sum + line.dr, 0),
+        totalCreditHalalas: built.reduce((sum, line) => sum + line.cr, 0),
         createdBy:          uid,
       });
 
-      type JLine = { id: string; entryId: string; agencyId: string; accountCode: string; accountNameAr: string; accountNameEn: string; debitHalalas: number; creditHalalas: number; sortOrder: number };
-      let lines: JLine[];
+      await tx.insert(journalLines).values(jLines);
 
-      // Input VAT split (GL 1230): whenever a VAT portion is supplied — for ANY
-      // expense category (supplier cost, rent, marketing, utilities…) — the debit
-      // is split into net expense + recoverable input VAT, with the full amount
-      // credited to cash/bank. This lets VAT-registered agencies reclaim input tax
-      // from ZATCA on overheads instead of burying it in the expense. Mutually
-      // exclusive with the FX-difference legs (VAT is only supplied on SAR purchases).
-      if (vatAmount > 0 && vatAmount < resolvedAmountHalalas) {
-        const netAmount = resolvedAmountHalalas - vatAmount;
-        lines = [
-          { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: expenseAc.code, accountNameAr: expenseAc.ar, accountNameEn: expenseAc.en, debitHalalas: netAmount, creditHalalas: 0, sortOrder: 1 },
-          { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: GL.inputVat.code, accountNameAr: GL.inputVat.ar, accountNameEn: GL.inputVat.en, debitHalalas: vatAmount, creditHalalas: 0, sortOrder: 2 },
-          { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: paymentAc.code, accountNameAr: paymentAc.ar, accountNameEn: paymentAc.en, debitHalalas: 0, creditHalalas: resolvedAmountHalalas, sortOrder: 3 },
-        ];
-        await tx.insert(journalLines).values(lines);
-        await markIdempotencyComplete(tx, agencyId, 'supplierPayment', idempKey, { id: spId, voucherNumber });
-        return { id: spId, voucherNumber, resolvedAmountHalalas, appliedFxRate, appliedFxRateDate };
+      // Decrease the supplier subledger by EXACTLY what was posted to AP 2000 —
+      // the booked SAR that clears the payable, never the FX-adjusted cash
+      // (IAS 21) nor the recoverable input-VAT portion. Keeps
+      // suppliers.balanceHalalas reconciled with GL control account 2000.
+      if (supplierId) {
+        const apCleared = apClearedHalalas(built);
+        if (apCleared > 0) {
+          await tx.update(suppliers)
+            .set({ balanceHalalas: sql`${suppliers.balanceHalalas} - ${apCleared}`, updatedAt: now })
+            .where(and(eq(suppliers.id, supplierId), eq(suppliers.agencyId, agencyId)));
+        }
       }
-
-      // Build journal lines with optional FX leg
-      lines = [
-        { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: expenseAc.code, accountNameAr: expenseAc.ar, accountNameEn: expenseAc.en, debitHalalas: expenseDebit, creditHalalas: 0, sortOrder: 1 },
-      ];
-
-      if (fxDiff > 0) {
-        // FX Loss: paid more SAR than originally booked — Dr FX Loss (5900)
-        lines.push({ id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: AC_FX_LOSS.code, accountNameAr: AC_FX_LOSS.ar, accountNameEn: AC_FX_LOSS.en, debitHalalas: fxDiff, creditHalalas: 0, sortOrder: 2 });
-        lines.push({ id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: paymentAc.code, accountNameAr: paymentAc.ar, accountNameEn: paymentAc.en, debitHalalas: 0, creditHalalas: resolvedAmountHalalas, sortOrder: 3 });
-      } else if (fxDiff < 0) {
-        // FX Gain: paid less SAR than originally booked — Cr FX Gain (4900)
-        lines.push({ id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: paymentAc.code, accountNameAr: paymentAc.ar, accountNameEn: paymentAc.en, debitHalalas: 0, creditHalalas: resolvedAmountHalalas, sortOrder: 2 });
-        lines.push({ id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: AC_FX_GAIN.code, accountNameAr: AC_FX_GAIN.ar, accountNameEn: AC_FX_GAIN.en, debitHalalas: 0, creditHalalas: -fxDiff, sortOrder: 3 });
-      } else {
-        lines.push({ id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: paymentAc.code, accountNameAr: paymentAc.ar, accountNameEn: paymentAc.en, debitHalalas: 0, creditHalalas: resolvedAmountHalalas, sortOrder: 2 });
-      }
-
-      await tx.insert(journalLines).values(lines);
-      await markIdempotencyComplete(tx, agencyId, 'supplierPayment', idempKey, { id: spId, voucherNumber });
 
       return { id: spId, voucherNumber, resolvedAmountHalalas, appliedFxRate, appliedFxRateDate };
-    }));
+    }, deliveryUser(request, uid));
 
     // Audit trail (HIGH-6): supplier disbursements were previously untraceable.
-    await logAudit({
+    if (!replayed) await logAudit({
       agencyId, userId: uid, action: 'create', resource: 'supplier_payment',
       resourceId: result.id,
       after: { voucherNumber: result.voucherNumber, amountHalalas: result.resolvedAmountHalalas, payeeName, expenseCategory, paymentMethod },
@@ -204,6 +253,7 @@ export async function POST(request: Request) {
     const { resolvedAmountHalalas: computedAmount, appliedFxRate: fxRate, appliedFxRateDate: fxRateDate, ...rest } = result;
     return NextResponse.json({
       success: true,
+      ...delivery,
       ...rest,
       amountHalalas: computedAmount,
       ...(fxRate !== null ? { appliedFxRate: fxRate, appliedFxRateDate: fxRateDate } : {}),

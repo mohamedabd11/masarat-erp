@@ -35,7 +35,7 @@ export function CreateInvoiceButton({
     async function loadAgency() {
       try {
         const { apiFetch } = await import('@/lib/api-client');
-        const data = await apiFetch<{ agency: { isVatRegistered: boolean } }>('/api/settings');
+        const data = await apiFetch<{ agency: { isVatRegistered: boolean } }>('/api/settings?view=vat');
         if (!cancelled) setIsVatRegistered(data.agency.isVatRegistered ?? false);
       } catch {
         if (!cancelled) setIsVatRegistered(false);

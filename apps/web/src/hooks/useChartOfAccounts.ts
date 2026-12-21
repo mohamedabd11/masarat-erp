@@ -17,9 +17,16 @@ export type ChartAccountWithBalance = ChartAccount & {
 };
 
 export type NewAccountPayload = {
-  code: string; nameAr: string; nameEn?: string; type: AccountType;
+  code: string;
+  nameAr: string;
+  nameEn?: string;
+  type: AccountType;
+  subType?: string | null;
+  parentId?: string | null;
+  allowDirectEntry?: boolean;
+  openingBalanceHalalas?: number;
 };
-export type UpdateAccountPayload = Partial<NewAccountPayload>;
+export type UpdateAccountPayload = Partial<NewAccountPayload> & { isActive?: boolean };
 
 export interface UseChartOfAccountsReturn {
   accounts: ChartAccountWithBalance[];
@@ -31,7 +38,7 @@ export interface UseChartOfAccountsReturn {
   refresh: () => void;
 }
 
-export function useChartOfAccounts(): UseChartOfAccountsReturn {
+export function useChartOfAccounts(enabled = true): UseChartOfAccountsReturn {
   const { user } = useAuth();
   const [accounts, setAccounts] = useState<ChartAccountWithBalance[]>([]);
   const [loading, setLoading]   = useState(true);
@@ -41,7 +48,7 @@ export function useChartOfAccounts(): UseChartOfAccountsReturn {
   const refresh = useCallback(() => setTick(t => t + 1), []);
 
   useEffect(() => {
-    if (!user?.agencyId) { setLoading(false); return; }
+    if (!enabled || !user?.agencyId) { setAccounts([]); setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
     apiFetch<{ accounts: ChartAccountWithBalance[] }>('/api/accounting/coa')
@@ -49,7 +56,7 @@ export function useChartOfAccounts(): UseChartOfAccountsReturn {
       .catch(e => { if (!cancelled) setError(e.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [user?.agencyId, tick]);
+  }, [enabled, user?.agencyId, tick]);
 
   const addAccount = useCallback(async (payload: NewAccountPayload) => {
     await apiFetch('/api/accounting/coa', { method: 'POST', body: JSON.stringify(payload) });

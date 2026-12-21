@@ -2,7 +2,9 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@masarat/firebase';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { apiFetch } from '@/lib/api-client';
+import Link from 'next/link';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -43,11 +45,12 @@ const TYPE_META: Record<string, { ar: string; en: string; bg: string; text: stri
 
 const FILTER_TYPES: SupplierType[] = ['all', 'airline', 'hotel', 'transport', 'insurance', 'visa', 'umrah', 'other'];
 
-interface SuppliersClientProps { locale: string }
+interface SuppliersClientProps { locale: string; recordId?: string }
 interface FormState { nameAr: string; nameEn: string; type: string; phone: string; email: string; vatNumber: string; contactPerson: string; website: string }
 const EMPTY: FormState = { nameAr: '', nameEn: '', type: 'airline', phone: '', email: '', vatNumber: '', contactPerson: '', website: '' };
 
-export function SuppliersClient({ locale }: SuppliersClientProps) {
+export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
+  const { canAccess, isLoading } = useSubscription();
   const isAr      = locale === 'ar';
   const { user }  = useAuth();
 
@@ -67,12 +70,13 @@ export function SuppliersClient({ locale }: SuppliersClientProps) {
   useEffect(() => {
     if (!agencyId) { setLoading(false); return; }
     let cancelled = false;
-    apiFetch<{ suppliers: Supplier[] }>('/api/suppliers')
+    const path = recordId ? `/api/suppliers?id=${encodeURIComponent(recordId)}` : '/api/suppliers';
+    apiFetch<{ suppliers: Supplier[] }>(path)
       .then(d => { if (!cancelled) setSuppliers(d.suppliers); })
       .catch(() => {})
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [agencyId, tick]);
+  }, [agencyId, tick, recordId]);
 
   async function handleSave() {
     if (!form.nameAr || !agencyId) return;
@@ -121,6 +125,7 @@ export function SuppliersClient({ locale }: SuppliersClientProps) {
         <div className="flex-1">
           <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'الموردين' : 'Suppliers'}</h1>
           <p className="text-slate-500 text-sm mt-0.5">{isAr ? 'إدارة شركاء الأعمال وموردي الخدمات' : 'Manage business partners and service providers'}</p>
+          {recordId && <a href={`/${locale}/suppliers`} className="text-sm font-semibold text-brand-700">{isAr ? 'عرض جميع الموردين' : 'Show all suppliers'}</a>}
         </div>
         <Button size="sm" onClick={() => { setShowForm(true); setEditId(null); setForm(EMPTY); }}>
           <Plus size={15} />
@@ -288,6 +293,9 @@ export function SuppliersClient({ locale }: SuppliersClientProps) {
                     s.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
                     {s.isActive ? (isAr ? '● نشط' : '● Active') : (isAr ? '○ معطل' : '○ Inactive')}
                   </span>
+                  {!isLoading && canAccess('accounting') && (<Link href={`/${locale}/suppliers/${encodeURIComponent(s.id)}`} className="text-xs font-semibold text-brand-700">
+                    {isAr ? 'كشف الحساب' : 'Statement'}
+                  </Link>)}
                   <button onClick={() => startEdit(s)}
                     className="inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700 font-medium transition-colors">
                     <Edit2 size={12} />

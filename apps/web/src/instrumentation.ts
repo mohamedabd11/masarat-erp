@@ -12,9 +12,29 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
 
   const { validateEnv } = await import('@/lib/env-validate');
+  const { getAdminDatabaseUrl } = await import('@/lib/admin-database-url');
   validateEnv();
 
-  if (!process.env.DATABASE_URL) return;
+  const sentryDsn = process.env.SENTRY_DSN ?? process.env.NEXT_PUBLIC_SENTRY_DSN;
+  if (sentryDsn) {
+    const { init } = await import('@sentry/nextjs');
+    init({ dsn: sentryDsn, tracesSampleRate: 0.1, sendDefaultPii: false });
+  }
+
+  const adminDatabaseUrl = getAdminDatabaseUrl();
+  if (!adminDatabaseUrl) {
+    console.error(JSON.stringify({
+      event: 'db_migrations_skipped',
+      reason: 'ADMIN_DATABASE_URL is required outside local development',
+    }));
+    return;
+  }
+
+  // Canonical chart of accounts — single source of truth shared with
+  // api/auth/register and api/auth/sync. Used below to backfill any missing
+  // default account for EVERY agency on boot.
+  const { DEFAULT_COA } = await import('@/lib/default-coa');
+  const sqlStr = (s: string) => s.replace(/'/g, "''"); // escape single quotes for SQL literals
 
   const migrations: string[] = [
     // ── 2025-05 ────────────────────────────────────────────────────────────
@@ -88,6 +108,38 @@ export async function register() {
     `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS original_invoice_id TEXT`,
     `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS deferred_until TEXT`,
     `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS revenue_recognized_at TEXT`,
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS credited_halalas BIGINT NOT NULL DEFAULT 0`,
+    `ALTER TABLE invoices ADD COLUMN IF NOT EXISTS cancelled_halalas BIGINT NOT NULL DEFAULT 0`,
+    `UPDATE invoices original
+       SET credited_halalas = GREATEST(original.credited_halalas, LEAST(original.total_halalas, credits.total_credit)),
+           cancelled_halalas = CASE
+             WHEN original.status = 'refunded' THEN original.total_halalas
+             ELSE GREATEST(original.cancelled_halalas, LEAST(original.total_halalas, credits.total_credit))
+           END
+       FROM (
+         SELECT original_invoice_id, COALESCE(SUM(total_halalas), 0)::bigint AS total_credit
+         FROM invoices
+         WHERE type = '381' AND status <> 'cancelled' AND original_invoice_id IS NOT NULL
+         GROUP BY original_invoice_id
+       ) credits
+       WHERE original.id = credits.original_invoice_id`,
+    `UPDATE invoices
+       SET cancelled_halalas = total_halalas
+       WHERE status = 'refunded' AND cancelled_halalas < total_halalas`,
+    `UPDATE invoices
+       SET status = CASE
+             WHEN credited_halalas >= total_halalas THEN 'credit_noted'
+             ELSE 'paid'
+           END,
+           updated_at = NOW()
+       WHERE type IN ('380', '388')
+         AND status IN ('issued', 'partial', 'overdue', 'paid')
+         AND credited_halalas > 0
+         AND paid_halalas + credited_halalas >= total_halalas
+         AND status IS DISTINCT FROM CASE
+               WHEN credited_halalas >= total_halalas THEN 'credit_noted'
+               ELSE 'paid'
+             END`,
 
     // quotes: conversion tracking
     `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS converted_to_booking_id TEXT`,
@@ -659,11 +711,71 @@ export async function register() {
     `CREATE TRIGGER enforce_payment_immutability
        BEFORE DELETE ON payments
        FOR EACH ROW EXECUTE FUNCTION prevent_payment_deletion()`,
+
+    // ── B2B VAT number capture (drizzle/0019_b2b_vat_numbers) — mirrored here
+    // because instrumentation.ts is the only schema-sync that runs against the
+    // live DATABASE_URL (drizzle-kit migrate/push are not run against it).
+    // Missing customers.vat_number breaks the credit-limit read, and missing
+    // invoices.buyer_vat_number breaks the INSERT in every invoice-issuing route
+    // (create, create-direct, credit-note, debit-note, refunds/process) —
+    // surfacing as a generic 500 "خطأ في الخادم" on "إصدار فاتورة". Idempotent:
+    // ADD COLUMN IF NOT EXISTS is a no-op where the column already exists (e.g.
+    // DBs migrated through drizzle 0019).
+    `ALTER TABLE customers ADD COLUMN IF NOT EXISTS vat_number TEXT`,
+    `ALTER TABLE invoices  ADD COLUMN IF NOT EXISTS buyer_vat_number TEXT`,
+
+    // ── 2026-06-21 — Per-user section permissions + agency module toggles ──────
+    // users.permissions     : JSON array of feature keys a non-admin user may
+    //   reach. NULL = full access (backward-compatible for every existing user).
+    //   Read in verifyAuth (lib/api-auth.ts) to gate each API route by section;
+    //   owner/admin ignore it. drizzle/0020_user_permissions.sql mirrors this.
+    // agencies.enabled_modules: JSON array of business-line module ids the agency
+    //   has switched on (NULL = all enabled). Drives the service-line items shown
+    //   in the sidebar and the modules tab in settings.
+    `ALTER TABLE users    ADD COLUMN IF NOT EXISTS permissions     TEXT`,
+    `ALTER TABLE agencies ADD COLUMN IF NOT EXISTS enabled_modules TEXT`,
+
+    // ── 2026-06-25 — Backfill the COMPLETE default chart of accounts ──────────
+    // Root cause of an unbalanced trial balance: agencies created before a code
+    // existed (3201 deferred revenue, 5900 FX loss, 8399 rounding, GOSI/EOSB, …)
+    // never received it. A journal posted to a code absent from chart_of_accounts
+    // is silently dropped by the trial-balance report (it iterates the COA), so
+    // the books appeared off by exactly the missing accounts' net. The previous
+    // per-account backfills (1230, 8399) only patched two codes. This generates an
+    // idempotent INSERT…ON CONFLICT DO NOTHING for every canonical account, so all
+    // present AND future agencies converge on the full set on every boot. The
+    // deterministic id (agency_id || '-coa-CODE') mirrors the existing 8399 row.
+    ...DEFAULT_COA.map((ac) =>
+      `INSERT INTO chart_of_accounts (id, agency_id, code, name_ar, name_en, type, is_system, allow_direct_entry, level, created_at, updated_at)
+         SELECT a.id || '-coa-${ac.code}', a.id, '${ac.code}', '${sqlStr(ac.nameAr)}', '${sqlStr(ac.nameEn)}', '${ac.type}', true, true, 1, NOW(), NOW()
+         FROM agencies a
+         ON CONFLICT (agency_id, code) DO NOTHING`,
+    ),
+
+    // ── 2026-09-01 — Preserve the complete quote form payload ────────────────
+    `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS customer_name_en  TEXT`,
+    `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS customer_email    TEXT`,
+    `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS subtotal_halalas  BIGINT NOT NULL DEFAULT 0`,
+    `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS vat_halalas       BIGINT NOT NULL DEFAULT 0`,
+    `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS issue_date        TEXT`,
+    `ALTER TABLE quotes ADD COLUMN IF NOT EXISTS terms             TEXT`,
+    // Phase 13.22. All four fields are nullable. Do not rewrite historical rows.
+    `DO $phase1322$
+BEGIN
+  ALTER TABLE invoices
+    ADD COLUMN IF NOT EXISTS supplier_reversal_base_halalas bigint,
+    ADD COLUMN IF NOT EXISTS refund_key_digest text,
+    ADD COLUMN IF NOT EXISTS refund_body_digest text,
+    ADD COLUMN IF NOT EXISTS recognition_retry_at timestamp;
+  CREATE UNIQUE INDEX IF NOT EXISTS invoices_agency_refund_key_uq
+    ON invoices (agency_id, refund_key_digest) WHERE refund_key_digest IS NOT NULL;
+END
+$phase1322$;`,
   ];
 
   try {
     const { neon } = await import('@neondatabase/serverless');
-    const sql = neon(process.env.DATABASE_URL);
+    const sql = neon(adminDatabaseUrl);
     let failed = 0;
     for (const stmt of migrations) {
       try {
@@ -680,8 +792,4 @@ export async function register() {
     console.error(JSON.stringify({ event: 'db_migrations_failed', error: String(err) }));
   }
 
-  if (process.env.SENTRY_DSN) {
-    const { init } = await import('@sentry/nextjs');
-    init({ dsn: process.env.SENTRY_DSN, tracesSampleRate: 0.1 });
-  }
 }

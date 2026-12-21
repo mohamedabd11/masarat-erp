@@ -83,6 +83,30 @@ describe('buildRefundJournalLines — full-paid agent (no COGS line)', () => {
   });
 });
 
+describe('buildRefundJournalLines — agent cancellation fee VAT', () => {
+  it('retains fee VAT at 15% instead of using the invoice-wide effective ratio', () => {
+    const shape = { agentFee: 100_00, vat: 15_00, agentCost: 1_000_00 };
+    const lines = buildRefundJournalLines({
+      originalLines: originalInvoice(shape),
+      originalTotalHalalas: totalOf(shape),
+      originalVatHalalas: 15_00,
+      paidHalalas: totalOf(shape),
+      refundAmountHalalas: 1_015_00,
+      cancellationFeeHalalas: 100_00,
+      cancelledTotalHalalas: totalOf(shape),
+      isEInvoice: true,
+      vatRateBps: 1_500,
+    });
+
+    expect(drOf(lines, '4000')).toBe(100_00);
+    expect(drOf(lines, '2000')).toBe(1_000_00);
+    expect(drOf(lines, '2200')).toBe(1_96);
+    expect(crOf(lines, '1110')).toBe(1_015_00);
+    expect(crOf(lines, '4200')).toBe(86_96);
+    expect(sum(lines, 'dr')).toBe(sum(lines, 'cr'));
+  });
+});
+
 describe('buildRefundJournalLines — mixed agent+principal (defect #1)', () => {
   const shape = { agentFee: 2_000_00, principalRev: 8_000_00, vat: 1_500_00, principalCost: 6_000_00 };
   const lines = buildRefundJournalLines({
@@ -160,6 +184,39 @@ describe('buildRefundJournalLines — legacy fallback (no original journal)', ()
     expect(crOf(lines, '5000')).toBe(3_000_00);
     expect(sum(lines, 'dr')).toBe(sum(lines, 'cr'));
   });
+
+  it('writes off open AR and fully reverses aggregate cost on a full cancellation', () => {
+    const fullCancellation = buildRefundJournalLines({
+      originalLines: [],
+      originalTotalHalalas: 11_500_00, originalVatHalalas: 1_500_00, paidHalalas: 5_750_00,
+      refundAmountHalalas: 5_250_00, cancellationFeeHalalas: 500_00,
+      cancelledTotalHalalas: 11_500_00, isEInvoice: true,
+      fallback: { revenueModel: 'principal', costPriceHalalas: 6_000_00 },
+    });
+
+    expect(crOf(fullCancellation, '1120')).toBe(5_750_00);
+    expect(drOf(fullCancellation, '2000')).toBe(6_000_00);
+    expect(crOf(fullCancellation, '5000')).toBe(6_000_00);
+    expect(crOf(fullCancellation, '4200')).toBeGreaterThan(0);
+    expect(sum(fullCancellation, 'dr')).toBe(sum(fullCancellation, 'cr'));
+  });
+});
+
+describe('buildRefundJournalLines — partially paid full cancel with retained fee', () => {
+  const shape = { principalRev: 10_000_00, vat: 1_500_00, principalCost: 6_000_00 };
+  const lines = buildRefundJournalLines({
+    originalLines: originalInvoice(shape), originalTotalHalalas: totalOf(shape), originalVatHalalas: 1_500_00,
+    paidHalalas: 5_750_00, refundAmountHalalas: 5_250_00, cancellationFeeHalalas: 500_00,
+    cancelledTotalHalalas: totalOf(shape), isEInvoice: true, vatRateBps: 1_500,
+  });
+
+  it('returns only collected cash, writes off open AR, and retains the net fee', () => {
+    expect(crOf(lines, '1110')).toBe(5_250_00);
+    expect(crOf(lines, '1120')).toBe(5_750_00);
+    expect(crOf(lines, '4200')).toBe(434_78);
+    expect(drOf(lines, '2200')).toBe(1_434_78);
+    expect(sum(lines, 'dr')).toBe(sum(lines, 'cr'));
+  });
 });
 
 describe('buildRefundJournalLines — guards', () => {
@@ -169,5 +226,14 @@ describe('buildRefundJournalLines — guards', () => {
       originalTotalHalalas: 11_500_00, originalVatHalalas: 1_500_00, paidHalalas: 11_500_00,
       refundAmountHalalas: 2_000_00, cancellationFeeHalalas: 0, cancelledTotalHalalas: 1_000_00, isEInvoice: true,
     })).toThrow();
+  });
+
+  it('throws when the cancelled portion exceeds the original invoice', () => {
+    expect(() => buildRefundJournalLines({
+      originalLines: originalInvoice({ principalRev: 10_000_00, vat: 1_500_00 }),
+      originalTotalHalalas: 11_500_00, originalVatHalalas: 1_500_00, paidHalalas: 11_500_00,
+      refundAmountHalalas: 1_000_00, cancellationFeeHalalas: 0,
+      cancelledTotalHalalas: 11_500_01, isEInvoice: true,
+    })).toThrow(/تتجاوز إجمالي الفاتورة/);
   });
 });

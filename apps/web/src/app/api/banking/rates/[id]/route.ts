@@ -3,29 +3,34 @@ import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { exchangeRates } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
+import { isIsoDateOnly, storedExchangeRate } from '@/lib/fx';
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
     const { agencyId, role } = await verifyAuth(request);
     assertRole(role, [...ROLES_ACCOUNTANT_UP]);
-    const body = await request.json() as { rate?: number; effectiveDate?: string };
-    const updates: Record<string, unknown> = {};
-    if (body.rate !== undefined) {
-      if (!Number.isFinite(body.rate) || body.rate <= 0) {
+    const body = await request.json() as { rate?: number; buyRate?: number; sellRate?: number; effectiveDate?: string; isActive?: boolean };
+    const updates: Partial<typeof exchangeRates.$inferInsert> = {};
+    for (const key of ['rate', 'buyRate', 'sellRate'] as const) {
+      if (body[key] === undefined) continue;
+      const rate = storedExchangeRate(body[key]);
+      if (rate === null) {
         return NextResponse.json({ error: 'سعر الصرف غير صالح' }, { status: 400 });
       }
-      updates.rate = Math.round(body.rate * 10000);
+      updates[key] = rate;
     }
-    if (body.effectiveDate) {
-      if (Number.isNaN(Date.parse(body.effectiveDate))) {
+    if (body.effectiveDate !== undefined) {
+      if (!isIsoDateOnly(body.effectiveDate)) {
         return NextResponse.json({ error: 'تاريخ غير صالح' }, { status: 400 });
       }
       updates.effectiveDate = body.effectiveDate;
     }
-    await db.transaction(async (tx) => {
-      await tx.update(exchangeRates).set(updates as Partial<typeof exchangeRates.$inferInsert>)
-        .where(and(eq(exchangeRates.id, params.id), eq(exchangeRates.agencyId, agencyId)));
-    });
+    if (typeof body.isActive === 'boolean') updates.isActive = body.isActive;
+    if (!Object.keys(updates).length) return NextResponse.json({ error: 'لا توجد حقول للتحديث' }, { status: 400 });
+    const [updated] = await db.transaction(tx => tx.update(exchangeRates).set(updates)
+      .where(and(eq(exchangeRates.id, params.id), eq(exchangeRates.agencyId, agencyId)))
+      .returning({ id: exchangeRates.id }));
+    if (!updated) return NextResponse.json({ error: 'سعر الصرف غير موجود' }, { status: 404 });
     return NextResponse.json({ success: true });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });

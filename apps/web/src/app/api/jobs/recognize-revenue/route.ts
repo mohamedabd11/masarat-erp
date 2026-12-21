@@ -11,13 +11,15 @@ import { requireCronAuth } from '@/lib/cron-auth';
 // from within the reconcile-pending-tickets cron, so it runs automatically
 // without consuming a third cron slot. It remains directly callable for manual
 // triggering or for a dedicated cron once the plan is upgraded.
+export const maxDuration = 60;
+
 export async function GET(request: Request) {
   const unauthorized = await requireCronAuth(request, 'recognize-revenue');
   if (unauthorized) return unauthorized;
 
   try {
     const result = await recognizeDueRevenue(new Date());
-    return NextResponse.json(result);
+    return NextResponse.json(result, { status: result.retrySaveErrors ? 503 : 200 });
   } catch (err) {
     console.error(JSON.stringify({ event: 'recognize_revenue_cron_failed', error: String(err) }));
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });

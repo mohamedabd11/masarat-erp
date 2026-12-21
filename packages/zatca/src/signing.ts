@@ -7,16 +7,13 @@
  * and XAdES signed properties are embedded back into the XML via the
  * {{...}} placeholders emitted by buildInvoiceXml().
  *
- * NOTE: the ZATCA SDK canonicalizes with C14N11 before hashing; this
- * implementation hashes the literal stripped bytes. The structure follows the
- * published spec, but final acceptance MUST be validated against the ZATCA
- * simulation gateway during onboarding before any production reliance.
- *
  * This module runs server-side (Node.js) only — the private key
  * must never be sent to the browser.
  */
 
 import { createHash, createSign, X509Certificate } from 'crypto';
+import { DOMParser } from '@xmldom/xmldom';
+import { C14nCanonicalization } from 'xml-crypto';
 import * as forge from 'node-forge';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -186,13 +183,27 @@ export function buildQrCodeData(params: {
  * Strips the UBLExtensions and cac:Signature blocks from the invoice XML for
  * hashing purposes. Per ZATCA spec, the invoice hash is computed over the XML
  * with the signature envelope (UBLExtensions), the cac:Signature reference and
- * the QR AdditionalDocumentReference removed. Our XML never embeds the QR
- * reference (the QR lives in the DB), so only the first two apply.
+ * the QR AdditionalDocumentReference removed. For the complete UBL root in
+ * this builder, neither xml:base nor inherited xml:id participates, so its
+ * inclusive canonical form is the same under C14N 1.0 and C14N 1.1.
  */
 export function removeSignatureBlock(xml: string): string {
-  return xml
-    .replace(/<ext:UBLExtensions>[\s\S]*?<\/ext:UBLExtensions>\s*/m, '')
-    .replace(/<cac:Signature>[\s\S]*?<\/cac:Signature>\s*/m, '');
+  if (/<!DOCTYPE/i.test(xml)) throw new Error('Unexpected invoice XML declaration');
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const root = doc.documentElement;
+  const cac = 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2';
+  const cbc = 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2';
+  const ext = 'urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2';
+  for (const node of Array.from(root.childNodes)) {
+    if (node.nodeType !== 1) continue;
+    const element = node as Element;
+    const signature = (element.namespaceURI === ext && element.localName === 'UBLExtensions') ||
+      (element.namespaceURI === cac && element.localName === 'Signature');
+    const qr = element.namespaceURI === cac && element.localName === 'AdditionalDocumentReference' &&
+      element.getElementsByTagNameNS(cbc, 'ID').item(0)?.textContent === 'QR';
+    if (signature || qr) root.removeChild(node);
+  }
+  return new C14nCanonicalization().process(root, {});
 }
 
 // ─── Main signing function ────────────────────────────────────────────────────
@@ -206,8 +217,8 @@ export function removeSignatureBlock(xml: string): string {
  *  3. Fill every {{...}} placeholder emitted by buildInvoiceXml(): invoice
  *     hash, signature, certificate, signing time, certificate digest,
  *     issuer/serial — then hash the filled XAdES SignedProperties block and
- *     fill {{SIGNED_PROPERTIES_HASH}} last (so the hash matches the bytes
- *     actually embedded in the document).
+ *     fill {{SIGNED_PROPERTIES_HASH}} last, using the SDK representation
+ *     of the completed fragment with explicit namespace declarations.
  */
 export function signInvoiceXml(input: SigningInput): SignedInvoiceResult {
   // 1. Invoice hash over canonical XML
@@ -222,10 +233,7 @@ export function signInvoiceXml(input: SigningInput): SignedInvoiceResult {
   // 3. Embed into XML via placeholders
   const certBase64 = certPemToBase64(input.certificatePem);
   const cert       = parseCertificate(input.certificatePem);
-  // SigningTime must use the same +03:00 (Asia/Riyadh, no DST) offset as IssueTime;
-  // a UTC 'Z' timestamp here is inconsistent with the invoice's local times (L3).
-  const ksaNow      = new Date(Date.now() + 3 * 60 * 60 * 1000);
-  const signingTime = `${ksaNow.toISOString().split('.')[0]}+03:00`;
+  const signingTime = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 
   let signedXml = input.invoiceXml
     .replaceAll('{{INVOICE_HASH}}',      invoiceHash)
@@ -236,10 +244,12 @@ export function signInvoiceXml(input: SigningInput): SignedInvoiceResult {
     .replaceAll('{{CERT_ISSUER}}',       cert.issuerName)
     .replaceAll('{{CERT_SERIAL}}',       cert.serialDecimal);
 
-  // SignedProperties hash is computed over the block exactly as embedded
-  // (every other placeholder inside it is already filled at this point).
+  // The ZATCA SDK hashes this fragment with the namespaces made explicit.
   const spMatch = signedXml.match(/<xades:SignedProperties[\s\S]*?<\/xades:SignedProperties>/);
-  signedXml = signedXml.replaceAll('{{SIGNED_PROPERTIES_HASH}}', spMatch ? sha256HexBase64(spMatch[0]) : '');
+  const properties = spMatch?.[0]
+    .replace('<xades:SignedProperties ', '<xades:SignedProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" ')
+    .replace(/<ds:(\w+)(?=[\s/>])/g, '<ds:$1 xmlns:ds="http://www.w3.org/2000/09/xmldsig#"');
+  signedXml = signedXml.replaceAll('{{SIGNED_PROPERTIES_HASH}}', properties ? sha256HexBase64(properties) : '');
 
   // 4. Minimal QR fallback (hash only) — signInvoiceXmlWithQr builds the full TLV.
   const qrCodeData = invoiceHash;
@@ -263,7 +273,7 @@ export function signInvoiceXmlWithQr(
 ): SignedInvoiceResult {
   const base = signInvoiceXml(input);
 
-  const timestamp    = input.issueDateTime.toISOString().replace('Z', '+03:00');
+  const timestamp    = input.issueDateTime.toISOString().replace(/\.\d+Z$/, 'Z');
   const totalStr     = (input.totalWithVat / 100).toFixed(2);
   const vatStr       = (input.totalVat / 100).toFixed(2);
 
@@ -278,5 +288,5 @@ export function signInvoiceXmlWithQr(
     certificatePem:   input.certificatePem,
   });
 
-  return { ...base, qrCodeData };
+  return { ...base, signedXml: base.signedXml.replace('{{QR_DATA}}', qrCodeData), qrCodeData };
 }

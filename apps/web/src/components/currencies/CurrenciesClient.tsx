@@ -55,6 +55,12 @@ interface ApiExchangeRate {
   fromCurrency: string;
   toCurrency: string;
   rate: number; // integer = rate × 10000
+  buyRate: number | null;
+  sellRate: number | null;
+  nameAr: string | null;
+  nameEn: string | null;
+  symbol: string | null;
+  isActive: boolean;
   effectiveDate: string;
   createdAt: string;
 }
@@ -94,13 +100,13 @@ function mapApiRate(r: ApiExchangeRate): ExchangeRate {
     id: r.id,
     agencyId: '',
     code: r.fromCurrency,
-    nameAr: meta.nameAr,
-    nameEn: meta.nameEn,
-    symbol: meta.symbol,
+    nameAr: r.nameAr ?? meta.nameAr,
+    nameEn: r.nameEn ?? meta.nameEn,
+    symbol: r.symbol ?? meta.symbol,
     rateToSAR: rateFloat,
-    buyRate: rateFloat,
-    sellRate: rateFloat,
-    isActive: true,
+    buyRate: (r.buyRate ?? r.rate) / 10000,
+    sellRate: (r.sellRate ?? r.rate) / 10000,
+    isActive: r.isActive ?? true,
     updatedAt: new Date(r.createdAt).getTime(),
   };
 }
@@ -738,7 +744,7 @@ function ConverterTab({ rates, isAr }: ConverterTabProps) {
   }
 
   function formatNum(n: number, decimals = 4): string {
-    return new Intl.NumberFormat(isAr ? 'ar-SA' : 'en-US', {
+    return new Intl.NumberFormat(isAr ? 'ar-SA-u-nu-latn' : 'en-US', {
       minimumFractionDigits: 2,
       maximumFractionDigits: decimals,
     }).format(n);
@@ -959,7 +965,13 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
     if (!user?.agencyId) return;
     try {
       const data = await apiFetch<{ accounts: unknown[]; transactions: unknown[]; rates: ApiExchangeRate[] }>('/api/banking');
-      let mapped = data.rates.map(mapApiRate);
+      const latest = new Map<string, ApiExchangeRate>();
+      for (const row of data.rates) {
+        if (row.toCurrency !== 'SAR') continue;
+        const existing = latest.get(row.fromCurrency);
+        if (!existing || row.effectiveDate > existing.effectiveDate) latest.set(row.fromCurrency, row);
+      }
+      const mapped = Array.from(latest.values(), mapApiRate);
       mapped.sort((a, b) => a.code.localeCompare(b.code));
 
       // Seed defaults if empty
@@ -973,6 +985,8 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
                 fromCurrency: cur.code,
                 toCurrency: 'SAR',
                 rate: cur.rateToSAR,
+                buyRate: cur.buyRate,
+                sellRate: cur.sellRate,
                 effectiveDate: today,
               }),
             })
@@ -1007,19 +1021,18 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
     if (!user?.agencyId) return;
     await apiFetch(`/api/banking/rates/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ rate: data.rateToSAR }),
+      body: JSON.stringify({ rate: data.rateToSAR, buyRate: data.buyRate, sellRate: data.sellRate }),
     });
     setTick(t => t + 1);
   }
 
   async function handleToggle(id: string, current: boolean) {
     if (!user?.agencyId) return;
-    // Optimistic update
-    setRates(prev => prev.map(r => r.id === id ? { ...r, isActive: !current } : r));
     await apiFetch(`/api/banking/rates/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ isActive: !current }),
     });
+    setTick(t => t + 1);
   }
 
   async function handleAddCurrency(
@@ -1033,6 +1046,11 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
         fromCurrency: data.code,
         toCurrency: 'SAR',
         rate: data.rateToSAR,
+        buyRate: data.buyRate,
+        sellRate: data.sellRate,
+        nameAr: data.nameAr,
+        nameEn: data.nameEn,
+        symbol: data.symbol,
         effectiveDate: today,
       }),
     });

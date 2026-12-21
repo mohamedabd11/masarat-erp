@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { eq, and, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { groupTrips, groupTripMembers } from '@/lib/schema';
+import { auditLog, groupTrips, groupTripMembers } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP } from '@/lib/api-auth';
 
 type RouteCtx = { params: { id: string } };
@@ -55,7 +55,7 @@ export async function GET(_req: Request, { params }: RouteCtx) {
 // ── PATCH — update trip details or status ────────────────────────────────────
 export async function PATCH(req: Request, { params }: RouteCtx) {
   try {
-    const { agencyId, role } = await verifyAuth(req);
+    const { agencyId, role, uid } = await verifyAuth(req);
     assertRole(role, [...ROLES_MANAGER_UP]);
     const { id } = params;
 
@@ -87,9 +87,16 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
       if (!STRIP.has(k)) patch[k] = v;
     }
 
-    await db.update(groupTrips)
-      .set(patch as Partial<typeof groupTrips.$inferInsert>)
-      .where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId)));
+    await db.transaction(async (tx) => {
+      const [saved] = await tx.update(groupTrips)
+        .set(patch as Partial<typeof groupTrips.$inferInsert>)
+        .where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId))).returning();
+      if (!saved) return;
+      await tx.insert(auditLog).values({
+        id: crypto.randomUUID(), agencyId, userId: uid, action: 'update', resource: 'group_trip',
+        resourceId: saved.id, after: { nameAr: saved.name, status: saved.status },
+      });
+    });
 
     return NextResponse.json({ success: true });
   } catch (err) {
@@ -102,7 +109,7 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
 // ── DELETE — cancel trip ──────────────────────────────────────────────────────
 export async function DELETE(req: Request, { params }: RouteCtx) {
   try {
-    const { agencyId, role } = await verifyAuth(req);
+    const { agencyId, role, uid } = await verifyAuth(req);
     assertRole(role, [...ROLES_MANAGER_UP]);
     const { id } = params;
 
@@ -117,13 +124,20 @@ export async function DELETE(req: Request, { params }: RouteCtx) {
       return NextResponse.json({ error: 'لا يمكن إلغاء رحلة مكتملة' }, { status: 422 });
     }
 
-    await db.update(groupTrips)
-      .set({ status: 'cancelled', updatedAt: new Date() })
-      .where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId)));
+    await db.transaction(async (tx) => {
+      const [cancelled] = await tx.update(groupTrips)
+        .set({ status: 'cancelled', updatedAt: new Date() })
+        .where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId), eq(groupTrips.status, existing.status))).returning();
+      if (!cancelled) throw new BusinessError('تغيّرت حالة الرحلة. أعد تحميلها.', 409);
+      await tx.insert(auditLog).values({
+        id: crypto.randomUUID(), agencyId, userId: uid, action: 'cancel', resource: 'group_trip',
+        resourceId: id, before: { status: existing.status }, after: { nameAr: cancelled.name, status: cancelled.status },
+      });
+    });
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     if (err instanceof BusinessError)  return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }

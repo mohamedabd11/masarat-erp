@@ -58,12 +58,15 @@ export function useAuth(): UseAuthReturn {
 
     const auth = getAuth(app);
 
+    let generation = 0;
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) {
-        setUser(null);
-        setLoading(false);
-        return;
-      }
+      const ticket = ++generation;
+      const current = () => ticket === generation && auth.currentUser === firebaseUser;
+      // Never display the previous account while resolving the next identity.
+      setUser(null);
+      setError(null);
+      setLoading(!!firebaseUser);
+      if (!firebaseUser) return;
 
       try {
         // جلب الـ Custom Claims من الـ token
@@ -72,11 +75,13 @@ export function useAuth(): UseAuthReturn {
 
         // If agencyId is missing (e.g. freshly-set custom claims not yet in cached token),
         // force-refresh once so the latest claims are included.
+        if (!current()) return;
         if (!claims.agencyId) {
           token  = await firebaseUser.getIdTokenResult(true);
           claims = token.claims as unknown as MasaratClaims;
         }
 
+        if (!current()) return;
         setUser({
           uid: firebaseUser.uid,
           email: firebaseUser.email,
@@ -85,13 +90,13 @@ export function useAuth(): UseAuthReturn {
           claims,
         });
       } catch {
-        setError('فشل تحميل صلاحيات المستخدم');
+        if (current()) setError('فشل تحميل صلاحيات المستخدم');
       } finally {
-        setLoading(false);
+        if (current()) setLoading(false);
       }
     });
 
-    return () => unsub();
+    return () => { generation++; unsub(); };
   }, []);
 
   async function signIn(email: string, password: string): Promise<void> {

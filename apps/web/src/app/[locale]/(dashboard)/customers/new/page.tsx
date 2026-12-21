@@ -1,11 +1,12 @@
 'use client';
 
+import { SectionAccess } from '@/components/ui/SectionAccess';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useState } from 'react';
 import { useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -14,35 +15,23 @@ import { ArrowRight, ArrowLeft, UserPlus, Building2, User } from 'lucide-react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
 import { COUNTRIES } from '@/lib/countries';
-
-// ─── Schema ───────────────────────────────────────────────────────────────────
-
-const schema = z.object({
-  type:                z.enum(['individual', 'company']).default('individual'),
-  nameAr:              z.string().min(2, 'الاسم يجب أن يكون حرفين على الأقل'),
-  nameEn:              z.string().optional(),
-  phone:               z.string().min(9, 'رقم الهاتف يجب أن يكون 9 أرقام على الأقل'),
-  email:               z.string().email('البريد الإلكتروني غير صالح').optional().or(z.literal('')),
-  gender:              z.enum(['male', 'female']).optional(),
-  nationality:         z.string().default('SA'),
-  nationalId:          z.string().regex(/^\d{10}$/, 'رقم الهوية يجب أن يكون 10 أرقام').optional().or(z.literal('')),
-  passportNumber:      z.string().optional(),
-  passportExpiry:      z.string().optional(),
-  dateOfBirth:         z.string().optional(),
-  vatNumber:           z.string().regex(/^3\d{14}$/, 'الرقم الضريبي يجب أن يكون 15 خانة ويبدأ بـ 3').optional().or(z.literal('')),
-  notes:               z.string().optional(),
-  openingBalanceSar:   z.coerce.number().min(0).optional(),
-});
-
-type FormData = z.infer<typeof schema>;
+import { customerFormSchema, type CustomerFormData } from './customer-form-schema';
+import { NationalAddressInputs } from '@/components/customers/NationalAddressInputs';
+import { BUYER_ADDRESS_ERROR_AR, BUYER_ADDRESS_ERROR_EN, buyerAddressFromForm, readBuyerAddress } from '@/lib/buyer-address';
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function NewCustomerPage() {
+  return <SectionAccess feature="customers"><NewCustomerForm /></SectionAccess>;
+}
+
+function NewCustomerForm() {
   const locale      = useLocale();
   const router      = useRouter();
   const isAr        = locale === 'ar';
   const { user }    = useAuth();
+  const { canAccess, isLoading } = useSubscription();
+  const canManageBalance = !isLoading && canAccess('accounting');
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState('');
 
@@ -54,38 +43,52 @@ export default function NewCustomerPage() {
     watch,
     setValue,
     formState: { errors },
-  } = useForm<FormData>({
-    resolver: zodResolver(schema),
+  } = useForm<CustomerFormData>({
+    resolver: zodResolver(customerFormSchema),
     defaultValues: { type: 'individual', nationality: isAr ? 'السعودية' : 'Saudi Arabia', gender: 'male' },
   });
 
   const customerType = watch('type');
   const isCompany    = customerType === 'company';
 
-  async function onSubmit(data: FormData) {
+  async function onSubmit(data: CustomerFormData, fields: FormData) {
     if (!user) return;
+    const addressFields = data.type === 'company' ? buyerAddressFromForm(fields) : null;
+    const nationalAddress = readBuyerAddress(addressFields);
+    if (addressFields && !nationalAddress) {
+      setServerError(isAr ? BUYER_ADDRESS_ERROR_AR : BUYER_ADDRESS_ERROR_EN);
+      return;
+    }
     setSubmitting(true);
     setServerError('');
     try {
-      const result = await apiFetch<{ id: string }>('/api/customers', {
+      const result = await apiFetch<{ id: string; warning?: string; warningMessage?: string }>('/api/customers', {
         method: 'POST',
         body: JSON.stringify({
           nameAr:         data.nameAr,
           nameEn:         data.nameEn || data.nameAr,
-          phone:          data.phone,
+          phone:          data.phone || null,
           email:          data.email || null,
           nationality:    data.nationality,
           nationalId:     data.nationalId || null,
           passportNumber: data.passportNumber || null,
           dateOfBirth:    data.dateOfBirth || null,
-          vatNumber:           data.vatNumber || null,
+          vatNumber:           data.type === 'company' ? data.vatNumber || null : null,
+          nationalAddress,
           notes:               data.notes || null,
-          openingBalanceHalalas: Math.round((data.openingBalanceSar ?? 0) * 100),
+          openingBalanceHalalas: canManageBalance ? Math.round((data.openingBalanceSar ?? 0) * 100) : undefined,
         }),
       });
+      // OPS-1: non-blocking notice — the customer is created either way; we only
+      // flag that another customer already carries the same VAT number.
+      if (result.warningMessage) window.alert(result.warningMessage);
       router.push(`/${locale}/customers/${result.id}`);
-    } catch {
-      setServerError(isAr ? 'حدث خطأ أثناء الحفظ، حاول مرة أخرى' : 'Error saving, please try again');
+    } catch (error) {
+      setServerError(
+        error instanceof Error && error.message
+          ? error.message
+          : (isAr ? 'حدث خطأ أثناء الحفظ، حاول مرة أخرى' : 'Error saving, please try again'),
+      );
       setSubmitting(false);
     }
   }
@@ -116,7 +119,10 @@ export default function NewCustomerPage() {
         </div>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+      <form onSubmit={event => {
+        const fields = new FormData(event.currentTarget);
+        void handleSubmit(data => onSubmit(data, fields))(event);
+      }} noValidate className="space-y-5">
 
         {/* ── Customer Type Toggle ──────────────────────────────────────── */}
         <Card>
@@ -209,10 +215,9 @@ export default function NewCustomerPage() {
             {/* Contact */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
-                label={isAr ? 'رقم الهاتف *' : 'Phone *'}
+                label={isAr ? 'رقم الهاتف' : 'Phone'}
                 type="tel"
-                required
-                placeholder="05xxxxxxxx"
+                placeholder={isAr ? 'اختياري' : 'Optional'}
                 dir="ltr"
                 error={errors.phone?.message}
                 {...register('phone')}
@@ -314,6 +319,7 @@ export default function NewCustomerPage() {
                 {...register('vatNumber')}
               />
             )}
+            {isCompany && <NationalAddressInputs isAr={isAr} />}
 
           </div>
         </Card>
@@ -343,7 +349,7 @@ export default function NewCustomerPage() {
         )}
 
         {/* ── Opening Balance ───────────────────────────────────────────── */}
-        <Card>
+        {canManageBalance && (<Card>
           <CardHeader>
             <CardTitle>{isAr ? 'الرصيد الافتتاحي' : 'Opening Balance'}</CardTitle>
           </CardHeader>
@@ -359,7 +365,7 @@ export default function NewCustomerPage() {
               {...register('openingBalanceSar')}
             />
           </div>
-        </Card>
+        </Card>)}
 
         {/* ── Notes ────────────────────────────────────────────────────── */}
         <Card>

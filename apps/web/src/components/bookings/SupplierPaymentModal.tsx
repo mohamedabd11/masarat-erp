@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
+
+import { useRef, useState, useEffect } from 'react';
 import { useLocale } from 'next-intl';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -12,6 +14,7 @@ import { Select } from '@/components/ui/Select';
 import { Card } from '@/components/ui/Card';
 import { formatCurrency } from '@/lib/utils';
 import { apiFetch } from '@/lib/api-client';
+import { SUPPLIER_PAYMENT_EXPENSE_ACCOUNT } from '@/lib/gl-accounts';
 import { X, CheckCircle2, AlertCircle, Printer, Banknote } from 'lucide-react';
 
 const schema = z.object({
@@ -80,7 +83,7 @@ export function SupplierPaymentModal({
     resolver: zodResolver(schema),
     defaultValues: {
       payeeName:       '',
-      expenseCategory: 'supplier',
+      expenseCategory: bookingId ? 'supplier' : undefined,
       paymentMethod:   'bank_transfer',
       amountSAR:       undefined,
     },
@@ -96,8 +99,15 @@ export function SupplierPaymentModal({
     }
   }, [defaultPayeeName, defaultAmountSAR, reset]);
 
+  const category = watch('expenseCategory');
+  const supplier = category === 'supplier';
+  const expenseAccount = SUPPLIER_PAYMENT_EXPENSE_ACCOUNT[category];
+  const method = watch('paymentMethod');
   const amountSAR     = watch('amountSAR') || 0;
   const amountHalalas = Math.round(amountSAR * 100);
+
+  const attempt = useRef(crypto.randomUUID());
+  const treasury = useTreasuryAccount(watch('paymentMethod'), isAr);
 
   async function onSubmit(data: FormData) {
     setSaving(true);
@@ -109,6 +119,8 @@ export function SupplierPaymentModal({
           payeeName:       data.payeeName,
           expenseCategory: data.expenseCategory,
           amountHalalas:   Math.round(data.amountSAR * 100),
+          idempotencyKey: attempt.current,
+          bankAccountId: treasury.bankAccountId,
           paymentMethod:   data.paymentMethod,
           reference:       data.reference,
           notes:           data.notes,
@@ -143,9 +155,9 @@ export function SupplierPaymentModal({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-      <Card className="relative z-10 w-full max-w-md shadow-2xl">
+      <Card className="relative z-10 w-full sm:max-w-md shadow-2xl animate-slide-up sm:animate-none rounded-t-2xl rounded-b-none sm:rounded-xl max-h-[92vh] overflow-y-auto">
 
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
@@ -221,7 +233,9 @@ export function SupplierPaymentModal({
             <Select
               label={isAr ? 'نوع المصروف' : 'Expense Category'}
               required
+              placeholder={isAr ? 'اختر التصنيف المحاسبي' : 'Select an accounting category'}
               options={categoryOptions}
+              hint={expenseAccount ? `${isAr ? 'الحساب المدين' : 'Debit account'} ${expenseAccount.code} — ${isAr ? expenseAccount.ar : expenseAccount.en}` : undefined}
               error={errors.expenseCategory?.message}
               {...register('expenseCategory')}
             />
@@ -244,6 +258,8 @@ export function SupplierPaymentModal({
               error={errors.paymentMethod?.message}
               {...register('paymentMethod')}
             />
+            {supplier && <p className="text-xs text-slate-600">{isAr ? 'لسداد مورد بشيك استخدم سجل الشيكات.' : 'Use the cheque register to pay a supplier by cheque.'}</p>}
+            {treasury.field}
 
             <Input
               label={isAr ? 'رقم المرجع / الإيصال' : 'Reference / Receipt #'}
@@ -268,7 +284,7 @@ export function SupplierPaymentModal({
               <Button type="button" variant="outline" fullWidth onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" fullWidth loading={saving}>
+              <Button type="submit" disabled={supplier && method === 'check'} fullWidth loading={saving}>
                 {saving
                   ? (isAr ? 'جارٍ التسجيل...' : 'Processing...')
                   : (isAr ? 'تسجيل السند' : 'Record Voucher')}
