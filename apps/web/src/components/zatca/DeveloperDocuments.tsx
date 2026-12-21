@@ -66,12 +66,13 @@ export function DeveloperDocuments({ locale }: { locale: string }) {
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const generation = useRef(0);
+  const generation = useRef<symbol | null>(null);
 
   // Discover access independently of the general settings snapshot. A denied
   // or failed request must explain the missing panel, not silently hide it.
   const load = useCallback(async () => {
-    const current = ++generation.current;
+    const current = Symbol('developer-data');
+    generation.current = current;
     setLoading(true);
     setLoadError('');
     setProfile(undefined);
@@ -102,7 +103,7 @@ export function DeveloperDocuments({ locale }: { locale: string }) {
 
   useEffect(() => {
     void load();
-    return () => { generation.current++; };
+    return () => { generation.current = null; };
   }, [load]);
 
   async function onboard() {
