@@ -228,7 +228,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
   const canInvoice = !accessLoading && canAccess('invoices');
   const canReceive = !accessLoading && canAccess('payments');
   const canManagePrice = ['owner','admin','manager'].includes(user?.claims.role ?? '');
-  const scope = user ? `${user.uid}:${user.agencyId}:${user.claims.role}` : '';
+  const scope = user ? `${user.uid}:${user.agencyId}:${user.claims.role}:${tripId}` : '';
   const [dataScope, setDataScope] = useState('');
   const serial = useRef(0), loadedScope = useRef('');
   const [billingMember, setBillingMember] = useState<(Member & { billing: MemberBilling }) | null>(null);
