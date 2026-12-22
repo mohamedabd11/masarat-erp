@@ -1,4 +1,4 @@
-type Topic = 'finance' | 'service-types' | 'receipts' | 'settings';
+type Topic = 'finance' | 'service-types' | 'receipts' | 'settings' | 'hr';
 
 const CHANGE = 'masarat:data-changed';
 
@@ -20,6 +20,7 @@ export function notifyDataChange(path: string, method?: string) {
   const topics: Topic[] = [];
   if (/^\/api\/service-types(?:\/|$)/.test(pathname)) topics.push('service-types');
   if (pathname === '/api/settings') topics.push('settings');
-  if (/^\/api\/(invoices|payments|receipts|refunds|cheques)(?:\/|$)/.test(pathname)) topics.push('finance', 'receipts');
+  if (/^\/api\/(invoices|payments|receipts|refunds|cheques|supplier-payments|banking|accounting)(?:\/|$)/.test(pathname)) topics.push('finance', 'receipts');
+  if (/^\/api\/(employees|salary-payments|departments|leave-requests)(?:\/|$)/.test(pathname)) topics.push('hr', 'finance');
   if (topics.length) window.dispatchEvent(new CustomEvent(CHANGE, { detail: topics }));
 }

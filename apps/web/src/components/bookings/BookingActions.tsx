@@ -9,6 +9,7 @@ import { ProcessPaymentModal } from './ProcessPaymentModal';
 import { SupplierPaymentModal } from './SupplierPaymentModal';
 import { Button } from '@/components/ui/Button';
 import { Banknote } from 'lucide-react';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 
 interface BookingActionsProps {
   bookingId: string;
@@ -34,7 +35,8 @@ export function BookingActions({
   const locale = useLocale();
   const isAr = locale === 'ar';
   const { user } = useAuth();
-  const canWriteInvoices = !!user;
+  const { canAccess } = useSubscription();
+  const canWriteInvoices = !!user && canAccess('invoices');
   const [invoiceId, setInvoiceId] = useState(existingInvoiceId);
   const [paid, setPaid] = useState(paidHalalas);
   const [showPayment, setShowPayment]           = useState(false);
@@ -92,7 +94,7 @@ export function BookingActions({
             )}
 
             {/* Payment voucher - general */}
-            {!isCancelled && (
+            {!isCancelled && canAccess('supplier_payments') && (
               <Button
                 fullWidth
                 size="sm"
@@ -110,7 +112,7 @@ export function BookingActions({
         )}
 
         {/* Quick link to invoice page when exists */}
-        {invoiceId && (
+        {invoiceId && canAccess('invoices') && (
           <Link
             href={`/${locale}/invoices/${invoiceId}`}
             className="block text-center text-xs text-brand-600 hover:underline"

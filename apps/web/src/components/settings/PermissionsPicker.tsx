@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import { PERMISSION_GROUPS, type FeatureKey } from '@/lib/user-permissions';
+import { PERMISSION_GROUPS, userHasFeature, ASSIGNABLE_FEATURES, type FeatureKey } from '@/lib/user-permissions';
 import { FEATURE_LABEL } from '@/lib/plan-features';
 import { Square, CheckSquare, MinusSquare } from 'lucide-react';
 
@@ -10,14 +10,18 @@ interface PermissionsPickerProps {
   selected: FeatureKey[];
   onChange: (next: FeatureKey[]) => void;
   disabled?: boolean;
+  role?: string;
 }
 
 /**
  * Grouped section-permission selector. Each group (Operations / Finance / HR)
  * has a master tri-state toggle plus individual section checkboxes.
  */
-export function PermissionsPicker({ isAr, selected, onChange, disabled }: PermissionsPickerProps) {
+export function PermissionsPicker({ isAr, selected, onChange, disabled, role }: PermissionsPickerProps) {
   const set = new Set(selected);
+  const groups = PERMISSION_GROUPS.map(group => ({ ...group,
+    features: group.features.filter(feature => !role || userHasFeature(role, ASSIGNABLE_FEATURES, feature)),
+  })).filter(group => group.features.length);
 
   function toggle(feature: FeatureKey) {
     if (disabled) return;
@@ -37,7 +41,7 @@ export function PermissionsPicker({ isAr, selected, onChange, disabled }: Permis
 
   return (
     <div className={cn('space-y-3', disabled && 'opacity-50 pointer-events-none')}>
-      {PERMISSION_GROUPS.map(group => {
+      {groups.map(group => {
         const onCount = group.features.filter(f => set.has(f)).length;
         const allOn   = onCount === group.features.length;
         const someOn  = onCount > 0 && !allOn;

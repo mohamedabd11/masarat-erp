@@ -1,7 +1,7 @@
 import { postJournalFunds } from '@/lib/treasury';
 import { isStrictIsoDate } from '@/lib/report-dates';
 import { NextResponse } from 'next/server';
-import { eq, and, desc, gte, lte, inArray } from 'drizzle-orm';
+import { eq, and, desc, gte, lte, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { journalEntries, journalLines, chartOfAccounts } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
@@ -211,21 +211,31 @@ export async function GET(request: Request) {
     if (fromDate) conditions.push(gte(journalEntries.date, fromDate));
     if (toDate)   conditions.push(lte(journalEntries.date, toDate));
 
+    const [summary] = await db.select({
+      total: sql<number>`count(*)::int`,
+      totalDebit: sql<number>`coalesce(sum(${journalEntries.totalDebitHalalas}),0)::double precision`,
+      totalCredit: sql<number>`coalesce(sum(${journalEntries.totalCreditHalalas}),0)::double precision`,
+      balanced: sql<number>`count(*) filter (where ${journalEntries.isPosted} and ${journalEntries.totalDebitHalalas}=${journalEntries.totalCreditHalalas})::int`,
+      drafts: sql<number>`count(*) filter (where not ${journalEntries.isPosted})::int`,
+    }).from(journalEntries).where(and(...conditions));
+    const pagination = { page, pageSize, total: summary?.total ?? 0,
+      totalPages: Math.ceil((summary?.total ?? 0) / pageSize) };
+
     const entries = await db
       .select()
       .from(journalEntries)
       .where(and(...conditions))
-      .orderBy(desc(journalEntries.date), desc(journalEntries.createdAt))
+      .orderBy(desc(journalEntries.date), desc(journalEntries.createdAt), desc(journalEntries.id))
       .limit(pageSize)
       .offset(offset);
 
     if (!withLines) {
-      return NextResponse.json({ entries, page, pageSize });
+      return NextResponse.json({ entries, page, pageSize, summary, pagination });
     }
 
     // Fetch lines for all entries in one query
     const entryIds = entries.map(e => e.id);
-    if (entryIds.length === 0) return NextResponse.json({ entries: [] });
+    if (entryIds.length === 0) return NextResponse.json({ entries: [], summary, pagination });
 
     const lines = await db
       .select()
@@ -251,7 +261,7 @@ export async function GET(request: Request) {
       lines: (linesMap.get(e.id) ?? []).sort((a, b) => a.sortOrder - b.sortOrder),
     }));
 
-    return NextResponse.json({ entries: result, page, pageSize });
+    return NextResponse.json({ entries: result, page, pageSize, summary, pagination });
   } catch (err) {
     if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });

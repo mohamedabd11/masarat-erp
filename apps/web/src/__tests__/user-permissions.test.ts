@@ -41,6 +41,18 @@ describe('userHasFeature', () => {
     expect(userHasFeature('agent', [], 'bookings')).toBe(false);
     expect(userHasFeature('agent', [], 'invoices')).toBe(false);
   });
+
+  it.each(['agent', 'staff', 'viewer'])('%s cannot inherit stored finance or HR grants', role => {
+    for (const feature of ['invoices','payments','accounting','banking','payroll','employees','reports','vat'] as const) {
+      expect(userHasFeature(role, [feature], feature), feature).toBe(false);
+    }
+    expect(userHasFeature(role, ['bookings'], 'bookings')).toBe(true);
+  });
+
+  it('preserves finance grants for accountants and custom managerial grants', () => {
+    expect(userHasFeature('accountant', ['invoices'], 'invoices')).toBe(true);
+    expect(userHasFeature('manager', ['employees'], 'employees')).toBe(true);
+  });
 });
 
 describe('presetFeatures', () => {

@@ -1,3 +1,7 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
+import { reservePaymentReference } from '@/lib/payment-reference';
+import { planSettlement, planSettlementGap } from '@/lib/plan-settlement';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { eq, and, inArray } from 'drizzle-orm';
@@ -32,7 +36,8 @@ export async function POST(req: Request, { params }: RouteCtx) {
       idempotencyKey: idempKey,
     };
     const { result } = await postOnce(agencyId, 'installmentPay', operation, async tx => {
-      const today = new Date().toISOString().split('T')[0]!;
+      const reference = await reservePaymentReference(tx, agencyId, paymentMethod, operation.reference);
+      const today = todayIsoDate();
       await assertPeriodOpen(agencyId, today, tx);
 
       const [installment] = await tx.select()
@@ -49,7 +54,7 @@ export async function POST(req: Request, { params }: RouteCtx) {
 
       const invoice = await lockReceivable(tx, agencyId, installment.invoiceId);
       if (invoice.bookingId !== bookingId) throw new BusinessError('الفاتورة لا تنتمي لهذا الحجز', 422);
-      const [plan] = await tx.select({ status: paymentPlans.status }).from(paymentPlans)
+      const [plan] = await tx.select({ status: paymentPlans.status, total: paymentPlans.totalAmountHalalas }).from(paymentPlans)
         .where(and(
           eq(paymentPlans.id, installment.planId), eq(paymentPlans.agencyId, agencyId),
           eq(paymentPlans.bookingId, bookingId), eq(paymentPlans.invoiceId, invoice.id),
@@ -57,10 +62,17 @@ export async function POST(req: Request, { params }: RouteCtx) {
       if (!plan) throw new BusinessError('خطة الأقساط غير موجودة', 404);
       if (plan.status !== 'active') throw new BusinessError('خطة الأقساط غير نشطة', 422);
 
-      const amountHalalas = installment.amountHalalas;
+      const obligations = await tx.select().from(paymentPlanInstallments).where(and(
+        eq(paymentPlanInstallments.planId,installment.planId), eq(paymentPlanInstallments.agencyId,agencyId),
+        eq(paymentPlanInstallments.bookingId,bookingId),
+      ));
+      const due = invoice.totalHalalas - invoice.paidHalalas - invoice.creditedHalalas;
+      if (planSettlementGap(plan.total,due,obligations)) throw new BusinessError('عُكست تسوية سابقة بعد دفع قسط. راجع رصيد الفاتورة وسدده من الفاتورة مباشرة', 422);
+      const amountHalalas = planSettlement(plan.total,due,obligations).find(item => item.id === installmentId)?.collectibleHalalas ?? 0;
+      if (amountHalalas <= 0) throw new BusinessError('سُوّي هذا القسط من دفعات أو إشعارات الفاتورة. حدّث الخطة', 422);
       const now = new Date();
       const updatedInv = await collect(tx, invoice, amountHalalas, now);
-      const year         = now.getFullYear();
+      const year         = Number(todayIsoDate(now).slice(0, 4));
       const treasury = await treasuryAccount(tx, agencyId, paymentMethod, operation.bankAccountId);
       const paymentId     = crypto.randomUUID();
       await moveFunds(tx, treasury, amountHalalas, today, 'payment', paymentId, 'تحصيل قسط');
@@ -77,7 +89,7 @@ export async function POST(req: Request, { params }: RouteCtx) {
         customerName:  invoice.buyerNameAr ?? '',
         amountHalalas,
         method:        paymentMethod as 'cash' | 'bank_transfer' | 'card' | 'online',
-        reference:     (body['reference'] as string | undefined)?.trim() || null,
+        reference,
         voucherNumber: receiptNumber,
         date:          today,
         notes:         (body['notes'] as string | undefined)?.trim() || null,
@@ -93,6 +105,7 @@ export async function POST(req: Request, { params }: RouteCtx) {
         descriptionAr:      `دفعة قسط #${installment.installmentNumber} — ${invoice.invoiceNumber} — ${receiptNumber}`,
         source:             'payment',
         sourceId:           paymentId,
+        reference,
         isPosted:           true,
         totalDebitHalalas:  amountHalalas,
         totalCreditHalalas: amountHalalas,

@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic';
 
 import { useState, useEffect, useMemo } from 'react';
+import { onDataChange } from '@/lib/data-refresh';
 import { useLocale } from 'next-intl';
 import { useAuth } from '@masarat/firebase';
 import { Card } from '@/components/ui/Card';
@@ -212,6 +213,7 @@ export default function SupplierPaymentsPage() {
 
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
+  useEffect(() => onDataChange('finance', () => setReload(value => value + 1)), []);
   const [payments,    setPayments]    = useState<SupplierPayment[]>([]);
   const [loading,     setLoading]     = useState(true);
   const [search,      setSearch]      = useState('');

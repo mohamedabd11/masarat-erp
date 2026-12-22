@@ -1,5 +1,7 @@
 'use client';
 
+import { todayIsoDate } from '@/lib/report-dates';
+
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 
 import { useState, useEffect, useCallback } from 'react';
@@ -10,6 +12,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Spinner } from '@/components/ui/Spinner';
 import { apiFetch } from '@/lib/api-client';
+import { onDataChange } from '@/lib/data-refresh';
 import { formatCurrency, formatDate } from '@/lib/utils';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -21,6 +24,9 @@ interface PaymentPlan {
   status:             string;
   notes:              string | null;
   createdAt:          string;
+  remainingHalalas?: number;
+  settlementGapHalalas?: number;
+  invoiceId: string;
 }
 
 interface Installment {
@@ -31,6 +37,8 @@ interface Installment {
   status:            string;   // 'pending' | 'paid' | 'overdue'
   paidAt:            string | null;
   paymentId:         string | null;
+  externallySettledHalalas?: number;
+  originalAmountHalalas?: number;
 }
 
 interface Props {
@@ -68,6 +76,7 @@ function methodIcon(method: string) {
 // ── Status badge ───────────────────────────────────────────────────────────────
 
 function InstallmentStatusBadge({ status, isAr }: { status: string; isAr: boolean }) {
+  if (status === 'settled') return <span className="text-xs text-emerald-700">{isAr ? 'مسوّى من الفاتورة' : 'Settled on invoice'}</span>;
   if (status === 'paid') return (
     <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
       <CheckCircle2 size={11} />
@@ -98,7 +107,7 @@ interface CreatePlanModalProps {
 }
 
 function CreatePlanModal({ bookingId, isAr, onClose, onCreated }: CreatePlanModalProps) {
-  const today = new Date().toISOString().split('T')[0]!;
+  const today = todayIsoDate();
   const [numInstallments, setNumInstallments] = useState('3');
   const [firstDueDate, setFirstDueDate]       = useState(today);
   const [notes, setNotes]                     = useState('');
@@ -344,7 +353,8 @@ export function BookingPaymentPlanSection({
     }
   }, [bookingId, isAr]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, paidHalalas]);
+  useEffect(() => onDataChange('finance', () => { void load(); }), [load]);
 
   async function handleCancelPlan() {
     if (!plan) return;
@@ -365,10 +375,10 @@ export function BookingPaymentPlanSection({
   if (!loading && !plan && !hasInvoice) return null;
 
   // ── Compute paid / remaining from installments ─────────────────────────────
-  const paidInstallmentsCount = installments.filter((i) => i.status === 'paid').length;
+  const paidInstallmentsCount = installments.filter((i) => ['paid','settled'].includes(i.status)).length;
   const totalInstallments     = installments.length;
-  const paidAmountHalalas     = installments.filter((i) => i.status === 'paid').reduce((s, i) => s + i.amountHalalas, 0);
-  const remainingHalalas      = plan ? plan.totalAmountHalalas - paidAmountHalalas : 0;
+  const remainingHalalas      = plan?.remainingHalalas ?? (plan ? plan.totalAmountHalalas - installments.filter(i => i.status === 'paid').reduce((s, i) => s + i.amountHalalas, 0) : 0);
+  const paidAmountHalalas     = plan ? Math.max(0, plan.totalAmountHalalas - remainingHalalas) : 0;
   const progressPct           = plan && plan.totalAmountHalalas > 0
     ? Math.round((paidAmountHalalas / plan.totalAmountHalalas) * 100)
     : 0;
@@ -397,6 +407,11 @@ export function BookingPaymentPlanSection({
             </div>
           </CardTitle>
         </CardHeader>
+
+        {!!plan?.settlementGapHalalas && <p role="alert" className="mb-3 text-sm text-amber-800">
+          {isAr ? 'عُكست تسوية سابقة بعد دفع قسط. المتبقي الصحيح ظاهر أدناه؛ راجع الفاتورة وسدده منها مباشرة.' : 'A previous settlement was reversed after an installment was paid. The current balance is shown below; review and settle it on the invoice.'}
+          {' '}<a className="underline" href={`/${locale}/invoices/${plan.invoiceId}`}>{isAr ? 'فتح الفاتورة' : 'Open invoice'}</a>
+        </p>}
 
         {loading ? (
           <div className="flex justify-center py-6">
@@ -455,6 +470,7 @@ export function BookingPaymentPlanSection({
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-slate-900">
                         {formatCurrency(inst.amountHalalas, isAr ? 'ar-SA' : 'en-SA')}
+                      {!!inst.externallySettledHalalas && inst.status !== 'settled' && <p className="text-xs text-emerald-700">{isAr ? 'مسوّى من الفاتورة: ' : 'Settled on invoice: '}{formatCurrency(inst.externallySettledHalalas,isAr?'ar-SA':'en-SA')}</p>}
                       </p>
                       <p className="text-xs text-slate-400">
                         {isAr ? 'استحقاق: ' : 'Due: '}
@@ -470,7 +486,7 @@ export function BookingPaymentPlanSection({
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
                     <InstallmentStatusBadge status={inst.status} isAr={isAr} />
-                    {inst.status !== 'paid' && !isCancelled && (
+                    {!['paid','settled'].includes(inst.status) && !isCancelled && plan.status === 'active' && remainingHalalas > 0 && !plan.settlementGapHalalas && (
                       <Button
                         variant="outline"
                         size="sm"

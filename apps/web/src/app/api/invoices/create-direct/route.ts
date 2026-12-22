@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { readBuyerAddress } from '@/lib/buyer-address';
 import { directInvoiceVat } from '@/lib/direct-invoice-vat';
 import { checkCustomerCredit } from '@/lib/customer-credit';
@@ -115,7 +117,7 @@ export async function POST(request: Request) {
       const vatRate         = agency.vatRate ?? 15;
       if (body.expectedVat && (body.expectedVat.isVatRegistered !== isVatRegistered
           || body.expectedVat.vatRate !== vatRate)) throw new VatSettingsChanged();
-      const today           = new Date().toISOString().split('T')[0]!;
+      const today           = todayIsoDate();
 
       const lines = body.lines.map(l => {
         const unitNet = l.unitPriceHalalas - (l.unitDiscountHalalas ?? 0);
@@ -134,7 +136,7 @@ export async function POST(request: Request) {
       }
 
       const now  = new Date();
-      const year = now.getFullYear();
+      const year = Number(todayIsoDate(now).slice(0, 4));
       await assertPeriodOpen(agencyId, today, tx);
 
       const customer = body.customerId != null

@@ -1,3 +1,6 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
+import { reservePaymentReference } from '@/lib/payment-reference';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { receiptVouchers, journalEntries, journalLines } from '@/lib/schema';
@@ -65,9 +68,10 @@ export async function POST(request: Request) {
     }
 
     const { result, replayed } = await postOnce(agencyId, 'createReceipt', body, async tx => {
+      const reference = await reservePaymentReference(tx, agencyId, paymentMethod, body.reference);
       const now   = new Date();
-      const year  = now.getFullYear();
-      const today = now.toISOString().split('T')[0]!;
+      const year  = Number(todayIsoDate(now).slice(0, 4));
+      const today = todayIsoDate(now);
 
       await assertPeriodOpen(agencyId, today, tx);
 
@@ -107,6 +111,7 @@ export async function POST(request: Request) {
         descriptionAr:      `سند قبض ${voucherNumber} — ${receiptCustomerName}`,
         source:             'receipt',
         sourceId:           voucherId,
+        reference,
         isPosted:           true,
         totalDebitHalalas:  amountHalalas,
         totalCreditHalalas: amountHalalas,

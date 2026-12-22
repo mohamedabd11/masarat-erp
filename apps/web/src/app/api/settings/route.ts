@@ -9,6 +9,7 @@ import { sanitizeEnabledModules, userHasFeature, type FeatureKey } from '@/lib/u
 import { validateVatSettings, vatSettingsIssueMessage } from '@/lib/vat-settings';
 import { logAudit } from '@/lib/audit';
 import { validAgencyLogo } from '@/lib/agency-logo';
+import { validateProfileFields } from '@/lib/profile-validation';
 import { developerZatcaEnabled, readZatcaProfile } from '@/lib/zatca-profile';
 
 export async function GET(request: Request) {
@@ -101,6 +102,9 @@ export async function PATCH(request: Request) {
       smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string;
       smtpFromName: string; smtpFromEmail: string; smtpEncryption: string;
     }>;
+
+    const profileIssue = validateProfileFields(body);
+    if (profileIssue) return NextResponse.json({ error: profileIssue }, { status: 422 });
 
     // SMTP changes require admin
     const smtpFields = ['smtpHost','smtpPort','smtpUser','smtpPassword','smtpFromName','smtpFromEmail','smtpEncryption'] as const;

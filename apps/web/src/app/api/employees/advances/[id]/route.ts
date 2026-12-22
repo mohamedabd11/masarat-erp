@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { and, desc, eq, gte, isNull, lte, ne, or, sql } from 'drizzle-orm';
@@ -98,7 +100,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
     const paymentMethod = body.paymentMethod ?? 'cash';
     if (typeof paymentMethod !== 'string' || !Object.prototype.hasOwnProperty.call(PAYMENT_ACCOUNTS, paymentMethod)) return NextResponse.json({ error: 'طريقة السداد غير صالحة' }, { status: 400 });
-    const paymentDate = body.paymentDate ?? new Date().toISOString().slice(0, 10);
+    const paymentDate = body.paymentDate ?? todayIsoDate();
     if (!isIsoDate(paymentDate)) return NextResponse.json({ error: 'تاريخ السداد غير صالح' }, { status: 400 });
     const result = await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);

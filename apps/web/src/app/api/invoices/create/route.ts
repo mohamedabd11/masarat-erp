@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { bookingVat, bookingRates } from '@/lib/booking-vat';
 import { GL } from '@/lib/gl-accounts';
 import { checkCustomerCredit } from '@/lib/customer-credit';
@@ -106,10 +108,10 @@ export async function POST(request: Request) {
 
       // ── 3. Period lock check ────────────────────────────────────────────
       const now = new Date();
-      await assertPeriodOpen(agencyId, now.toISOString().split('T')[0]!, tx);
+      await assertPeriodOpen(agencyId, todayIsoDate(now), tx);
 
       // ── 3b. Calculate amounts ────────────────────────────────────────────
-      const year = now.getFullYear();
+      const year = Number(todayIsoDate(now).slice(0, 4));
       const isVatRegistered = agency.isVatRegistered === true;
       const vatRateDecimal  = (agency.vatRate ?? 15) / 100;
 
@@ -193,8 +195,8 @@ export async function POST(request: Request) {
       const invoiceId     = crypto.randomUUID();
       const jeId          = crypto.randomUUID();
 
-      const today  = now.toISOString().split('T')[0]!;
-      const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const today  = todayIsoDate(now);
+      const period = today.slice(0, 7);
 
       // ── 5b. IFRS 15 deferred-revenue check ──────────────────────────────
       // For future-dated Umrah/Hajj/package bookings the performance obligation

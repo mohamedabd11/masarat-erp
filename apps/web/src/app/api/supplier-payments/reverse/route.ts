@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { reverseFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { eq, and, ne, sql } from 'drizzle-orm';
@@ -42,7 +44,7 @@ export async function POST(request: Request) {
       }
 
       const now  = new Date();
-      const year = now.getFullYear();
+      const year = Number(todayIsoDate(now).slice(0, 4));
 
       const amountHalalas       = orig.amountHalalas;
       const paymentMethod       = orig.method;
@@ -52,7 +54,7 @@ export async function POST(request: Request) {
 
       const jeId                = crypto.randomUUID();
       const reversalVoucherNumber = `${originalVoucherNumber}-REV`;
-      const today               = now.toISOString().split('T')[0]!;
+      const today               = todayIsoDate(now);
 
       await assertPeriodOpen(agencyId, today, tx);
       const reversalId          = crypto.randomUUID();

@@ -1,3 +1,6 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
+import { reservePaymentReference } from '@/lib/payment-reference';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
@@ -48,9 +51,10 @@ export async function POST(request: Request) {
     }
 
     const { result, delivery } = await postOnce(agencyId, 'processPayment', body, async tx => {
+      const reservedReference = await reservePaymentReference(tx, agencyId, paymentMethod, reference);
       const now = new Date();
-      const year = now.getFullYear();
-      const today = now.toISOString().split('T')[0]!;
+      const year = Number(todayIsoDate(now).slice(0, 4));
+      const today = todayIsoDate(now);
       await assertPeriodOpen(agencyId, today, tx);
       const invoice = await lockReceivable(tx, agencyId, invoiceId);
       if (bookingId && invoice.bookingId !== bookingId) throw new BusinessError('الفاتورة لا تنتمي لهذا الحجز', 400);
@@ -72,7 +76,7 @@ export async function POST(request: Request) {
         customerName:  invoice.buyerNameAr ?? '',
         amountHalalas,
         method:        paymentMethod,
-        reference:     reference ?? null,
+        reference:     reservedReference,
         voucherNumber: receiptNumber,
         date:          today,
         notes:         notes ?? null,
@@ -88,6 +92,7 @@ export async function POST(request: Request) {
         descriptionAr:      `استلام دفعة — ${invoice.invoiceNumber} — ${receiptNumber}`,
         source:             'payment',
         sourceId:           paymentId,
+        reference:          reservedReference,
         isPosted:           true,
         totalDebitHalalas:  amountHalalas,
         totalCreditHalalas: amountHalalas,

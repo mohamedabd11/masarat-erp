@@ -1,6 +1,7 @@
 'use client';
 
 import { confirmDelivery, deliveryFetch } from '@/lib/confirm-delivery';
+import { notifyDataChange } from '@/lib/data-refresh';
 
 import { useState, useCallback, useRef } from 'react';
 
@@ -86,6 +87,7 @@ async function apiPost<T>(path: string, body: Record<string, unknown>): Promise<
     throw new Error((json['error'] as string) ?? 'حدث خطأ غير متوقع');
   }
   await confirmDelivery(path, token, json);
+  notifyDataChange(path, 'POST');
   return json as T;
 }
 

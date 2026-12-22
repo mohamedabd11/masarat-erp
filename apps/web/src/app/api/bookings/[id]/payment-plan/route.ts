@@ -1,9 +1,13 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { NextResponse } from 'next/server';
-import { eq, and, inArray } from 'drizzle-orm';
+import { eq, and, inArray, desc } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bookings, invoices, paymentPlans, paymentPlanInstallments } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { generateInstallmentSchedule } from '@/lib/payment-plans';
+import { planSettlement, planSettlementGap } from '@/lib/plan-settlement';
+import { readForAgency } from '@/lib/db-context';
 
 type RouteCtx = { params: { id: string } };
 
@@ -11,35 +15,54 @@ type RouteCtx = { params: { id: string } };
 export async function GET(req: Request, { params }: RouteCtx) {
   try {
     const { agencyId } = await verifyAuth(req);
-    const bookingId = params.id;
+    return await readForAgency(agencyId, async db => {
+      const bookingId = params.id;
 
-    const [booking] = await db.select({ id: bookings.id })
-      .from(bookings)
-      .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId)));
-    if (!booking) return NextResponse.json({ error: 'الحجز غير موجود' }, { status: 404 });
+      const [booking] = await db.select({ id: bookings.id })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId)));
+      if (!booking) return NextResponse.json({ error: 'الحجز غير موجود' }, { status: 404 });
 
-    const [plan] = await db.select()
-      .from(paymentPlans)
-      .where(and(
-        eq(paymentPlans.bookingId, bookingId),
-        eq(paymentPlans.agencyId, agencyId),
-        eq(paymentPlans.status, 'active'),
-      ))
-      .limit(1);
+      const [plan] = await db.select()
+        .from(paymentPlans)
+        .where(and(
+          eq(paymentPlans.bookingId, bookingId),
+          eq(paymentPlans.agencyId, agencyId),
+          inArray(paymentPlans.status, ['active', 'completed']),
+        ))
+        .orderBy(desc(paymentPlans.createdAt))
+        .limit(1);
 
-    if (!plan) return NextResponse.json({ plan: null, installments: [] });
+      if (!plan) return NextResponse.json({ plan: null, installments: [] });
 
-    const installments = await db.select()
-      .from(paymentPlanInstallments)
-      .where(and(
-        eq(paymentPlanInstallments.planId, plan.id),
-        eq(paymentPlanInstallments.agencyId, agencyId),
-      ))
-      .orderBy(paymentPlanInstallments.installmentNumber);
+      const installments = await db.select()
+        .from(paymentPlanInstallments)
+        .where(and(
+          eq(paymentPlanInstallments.planId, plan.id),
+          eq(paymentPlanInstallments.agencyId, agencyId),
+        ))
+        .orderBy(paymentPlanInstallments.installmentNumber);
 
-    return NextResponse.json({ plan, installments });
+      const [invoice] = await db.select({ total: invoices.totalHalalas, paid: invoices.paidHalalas,
+        credited: invoices.creditedHalalas, status: invoices.status }).from(invoices)
+        .where(and(eq(invoices.id, plan.invoiceId), eq(invoices.agencyId, agencyId), eq(invoices.bookingId, bookingId)));
+      if (!invoice) throw new BusinessError('فاتورة خطة الأقساط غير موجودة', 409);
+      const remainingHalalas = Math.max(0, invoice.total - invoice.paid - invoice.credited);
+      const settled = remainingHalalas === 0;
+      // Read the actual settlement from every collection channel. This is a
+      // presentation of the linked invoice, never a second payment or journal.
+      return NextResponse.json({
+        plan: { ...plan, status: settled ? 'completed' : plan.status, remainingHalalas,
+          settlementGapHalalas: planSettlementGap(plan.totalAmountHalalas,remainingHalalas,installments) },
+        installments: planSettlement(plan.totalAmountHalalas,remainingHalalas,installments).map(item => ({
+          ...item, originalAmountHalalas: item.amountHalalas,
+          amountHalalas: item.status === 'paid' || item.collectibleHalalas === 0 ? item.amountHalalas : item.collectibleHalalas,
+          status: item.status !== 'paid' && item.collectibleHalalas === 0 ? 'settled' : item.status,
+        })),
+      });
+    });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }
 }
@@ -61,7 +84,7 @@ export async function POST(req: Request, { params }: RouteCtx) {
     if (!firstDueDate || !isIsoDateOnly(firstDueDate)) {
       return NextResponse.json({ error: 'تاريخ أول قسط مطلوب بصيغة YYYY-MM-DD' }, { status: 400 });
     }
-    const today = new Date().toISOString().split('T')[0]!;
+    const today = todayIsoDate();
     if (firstDueDate < today) {
       return NextResponse.json({ error: 'تاريخ أول قسط يجب أن يكون اليوم أو في المستقبل' }, { status: 400 });
     }

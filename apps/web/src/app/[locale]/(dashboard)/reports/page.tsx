@@ -12,7 +12,7 @@ import { useReportOutput } from '@/hooks/useReportOutput';
 import { downloadCSV as saveCSV } from '@/lib/csv-download';
 import { useReportsData, type MonthlyRow, type TypeMixRow } from '@/hooks/useReportsData';
 import { dashboardCsvRows, type ReportPeriod } from '@/lib/reports-dashboard-model';
-import { validateReportRange } from '@/lib/report-dates';
+import { todayIsoDate, validateReportRange } from '@/lib/report-dates';
 import { useChartOfAccounts, type ChartAccountWithBalance as ChartAccount } from '@/hooks/useChartOfAccounts';
 import { useIncomeStatement } from '@/hooks/useIncomeStatement';
 import { ArAgingTab } from '@/components/reports/ArAgingTab';
@@ -76,7 +76,7 @@ interface TrialAccount {
 
 
 
-const VAT_REPORT_YEAR = new Date().getUTCFullYear();
+const VAT_REPORT_YEAR = Number(todayIsoDate().slice(0, 4));
 const VAT_QUICK_PERIODS: { id: string; labelAr: string; labelEn: string; from: string; to: string }[] = [
   { id: 'q1', labelAr: `ر١ ${VAT_REPORT_YEAR}`, labelEn: `Q1 ${VAT_REPORT_YEAR}`, from: `${VAT_REPORT_YEAR}-01-01`, to: `${VAT_REPORT_YEAR}-03-31` },
   { id: 'q2', labelAr: `ر٢ ${VAT_REPORT_YEAR}`, labelEn: `Q2 ${VAT_REPORT_YEAR}`, from: `${VAT_REPORT_YEAR}-04-01`, to: `${VAT_REPORT_YEAR}-06-30` },
@@ -149,7 +149,7 @@ function LoadingPane() {
 }
 
 function YearNav({ year, setYear, isAr }: { year: number; setYear: (y: number) => void; isAr: boolean }) {
-  const currentYear = new Date().getFullYear();
+  const currentYear = Number(todayIsoDate().slice(0, 4));
   return (
     <div className="flex items-center gap-1">
       <button onClick={() => setYear(year - 1)} aria-label={isAr ? 'السنة السابقة' : 'Previous year'}
@@ -191,7 +191,7 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
   return (
     <div className="space-y-6">
       {period && <p className="text-xs text-slate-500">
-        {isAr ? `الفترة حتى ${period.to} · الحجوزات بتاريخ إنشائها، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
+        {isAr ? `الفترة حتى ${period.to} · عدد الحجوزات يشمل الملغى وبتوقيت الرياض، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
           : `Through ${period.to} · booking creation, invoice issue, and journal dates`}
       </p>}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
@@ -877,7 +877,7 @@ interface SheetData {
 function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
   const { downloadCSV } = useReportOutput('standard', isAr);
   const [reportDepth, setReportDepth] = useState<CoaReportDepth>(3);
-  const [asOf, setAsOf] = useState(() => new Date().toISOString().slice(0, 10));
+  const [asOf, setAsOf] = useState(() => todayIsoDate());
   const [result, setResult] = useState<{ date: string; data: SheetData | null } | null>(null);
   useEffect(() => {
     if (!asOf) return;
@@ -1413,7 +1413,7 @@ interface CashFlowData {
 
 function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
   const { downloadCSV } = useReportOutput('standard', isAr);
-  const currentYear = new Date().getFullYear();
+  const currentYear = Number(todayIsoDate().slice(0, 4));
   const [from, setFrom] = useState(`${currentYear}-01-01`);
   const [to,   setTo]   = useState(`${currentYear}-12-31`);
   const [data,    setData]    = useState<CashFlowData | null>(null);
@@ -1630,7 +1630,7 @@ interface SupplierAgingReconciliation {
 }
 
 function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
-  const today   = new Date().toISOString().slice(0, 10);
+  const today   = todayIsoDate();
   const [asOf,    setAsOf]    = useState(today);
   const [rows,    setRows]    = useState<SupplierAgingRow[]>([]);
   const [totals,  setTotals]  = useState<AgingTotals | null>(null);
@@ -1811,7 +1811,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
   const { accounts } = useChartOfAccounts(canUseAccounting);
 
   const [activeTab, setActiveTab]   = useState<TabId>('overview');
-  const [vatRange, setVatRange]     = useState<VatDateRange>(() => ({ from: `${VAT_REPORT_YEAR}-01-01`, to: new Date().toISOString().slice(0, 10) }));
+  const [vatRange, setVatRange]     = useState<VatDateRange>(() => ({ from: `${VAT_REPORT_YEAR}-01-01`, to: todayIsoDate() }));
   const [showExport, setShowExport] = useState(false);
 
   const scope = activeTab === 'trial' ? 'trial'
@@ -1821,7 +1821,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
 
   function handleExportCSV() {
     setShowExport(false);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIsoDate();
     if (['trial', 'pl', 'ar', 'bs', 'cashflow'].includes(activeTab)) {
       alert(isAr
         ? 'استخدم زر "تصدير CSV" داخل التقرير ليطابق مستوى العرض والفترة المختارين'

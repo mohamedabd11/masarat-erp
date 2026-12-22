@@ -1,5 +1,7 @@
 'use client';
 
+import { todayIsoDate } from '@/lib/report-dates';
+
 import { Fragment, useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import { Card } from '@/components/ui/Card';
@@ -64,7 +66,7 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIsoDate();
   const [asOf,    setAsOf]    = useState(today);
   const [from,    setFrom]    = useState('');
   const { downloadCSV } = useReportOutput(standalone ? 'ledger' : 'trial', isAr, asOf + '/' + from);

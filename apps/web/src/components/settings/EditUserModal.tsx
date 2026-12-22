@@ -156,7 +156,7 @@ export function EditUserModal({ isAr, user, effectiveRole, isSelf, onClose, onSa
                 {isAr ? 'المدير لديه صلاحية كاملة على كل الأقسام.' : 'An admin has full access to every section.'}
               </div>
             ) : (
-              <PermissionsPicker isAr={isAr} selected={permissions} onChange={value => { setPermissions(value); setPermissionsChanged(true); }} />
+              <PermissionsPicker isAr={isAr} role={role} selected={permissions} onChange={value => { setPermissions(value); setPermissionsChanged(true); }} />
             )}
           </div>
 

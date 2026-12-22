@@ -296,6 +296,7 @@ export function BookingPassengersSection({
   // ── Delete ───────────────────────────────────────────────────────────────────
 
   async function handleDelete(passengerId: string) {
+    if (deletingId || !window.confirm(isAr ? 'تأكيد حذف المسافر من هذا الحجز؟' : 'Remove this passenger from the booking?')) return;
     setDeletingId(passengerId);
     try {
       await apiFetch(`/api/bookings/${bookingId}/passengers/${passengerId}`, {

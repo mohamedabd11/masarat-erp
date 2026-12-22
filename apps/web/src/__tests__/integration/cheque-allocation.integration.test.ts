@@ -13,6 +13,11 @@ import { POST as transact } from '@/app/api/banking/transactions/route';
 import { GET as ar } from '@/app/api/reports/aging/route';
 import { GET as ap } from '@/app/api/reports/supplier-aging/route';
 import { POST as receipt } from '@/app/api/receipts/create/route';
+import { POST as recordPayment } from '@/app/api/payments/record/route';
+import { GET as receiptRegister } from '@/app/api/receipts/route';
+import { GET as readPlan } from '@/app/api/bookings/[id]/payment-plan/route';
+import { POST as payInstallment } from '@/app/api/bookings/[id]/payment-plan/installments/[installmentId]/pay/route';
+import { paymentPlans, paymentPlanInstallments } from '@/lib/schema';
 import { POST as undoReceipt } from '@/app/api/receipts/[id]/reverse/route';
 import { POST as undoPayment } from '@/app/api/supplier-payments/reverse/route';
 import * as counters from '@/lib/invoice-counter';
@@ -58,8 +63,9 @@ describe.skipIf(SKIP_IF_NO_DB)('allocated cheques and available funds',()=>{
     await db.insert(bankAccounts).values({agencyId,id:bank,nameAr:'Bank',type:'bank',openingBalanceHalalas:10000,currentBalanceHalalas:10000});
   });
   afterEach(async()=>{
+    vi.useRealTimers();
     vi.restoreAllMocks();
-    for(const t of ['cheques','bank_transactions','bank_accounts','receipt_vouchers','supplier_payments','payments',
+    for(const t of ['payment_plan_installments','payment_plans','cheques','bank_transactions','bank_accounts','receipt_vouchers','supplier_payments','payments',
       'invoices','bookings','customers','suppliers','journal_lines','journal_entries','chart_of_accounts',
       'agency_counters','audit_log','idempotency_keys','accounting_periods']) {
       await sql("DELETE FROM "+t+" WHERE agency_id='"+agencyId+"'");
@@ -77,6 +83,82 @@ describe.skipIf(SKIP_IF_NO_DB)('allocated cheques and available funds',()=>{
     expect((await invoice()).status).toBe('paid');
     await match();
   });
+
+  it('reserves a collection reference across receipt and invoice payment, preserving replay',async()=>{
+    const body={customerNameAr:'عميل',invoiceId,amountHalalas:1000,paymentMethod:'bank_transfer',bankAccountId:bank,reference:'UAT22-REF',idempotencyKey:crypto.randomUUID()};
+    const first=await ok(receipt(req(body)));
+    expect((await ok(receipt(req(body)))).id).toBe(first.id);
+    const duplicate=await recordPayment(req({invoiceId,amountHalalas:1000,paymentMethod:'bank_transfer',bankAccountId:bank,reference:' uat22-ref ',idempotencyKey:crypto.randomUUID()}));
+    expect(duplicate.status).toBe(409);
+    expect((await invoice()).paidHalalas).toBe(1000);
+    expect(await balance()).toBe(11000);
+    await match();
+  });
+
+  it('serializes concurrent collection references with separate retry keys',async()=>{
+    const sendPayment=()=>recordPayment(req({invoiceId,amountHalalas:1000,paymentMethod:'bank_transfer',bankAccountId:bank,reference:'CONCURRENT',idempotencyKey:crypto.randomUUID()}));
+    const results=await Promise.all([sendPayment(),sendPayment()]);
+    expect(results.map(r=>r.status).sort()).toEqual([200,409]);
+    expect((await invoice()).paidHalalas).toBe(1000);
+    expect(await balance()).toBe(11000);
+    await match();
+  });
+
+  it('marks reversed receipts in the register and rejects a second reversal',async()=>{
+    const {id}=await ok(receipt(req({customerNameAr:'عميل',invoiceId,amountHalalas:1000,paymentMethod:'bank_transfer',bankAccountId:bank,idempotencyKey:crypto.randomUUID()})));
+    await ok(undoReceipt(req({}),{params:{id}}));
+    const rows=await ok(receiptRegister(new Request('http://localhost/api/receipts?view=register')));
+    expect(rows.vouchers.find((r:{id:string})=>r.id===id)).toMatchObject({reversed:true,isRefund:false});
+    expect((await undoReceipt(req({}),{params:{id}})).status).toBe(409);
+    expect((await invoice()).paidHalalas).toBe(0);
+    await match();
+  });
+
+  it('shows a plan settled by another collection channel without adding payments on read',async()=>{
+    const planId=agencyId+'plan';
+    await getTestDb().insert(paymentPlans).values({id:planId,agencyId,bookingId:agencyId,invoiceId,totalAmountHalalas:10000,numInstallments:2});
+    await getTestDb().insert(paymentPlanInstallments).values([1,2].map(n=>({id:planId+n,agencyId,planId,bookingId:agencyId,invoiceId,installmentNumber:n,dueDate:today,amountHalalas:5000})));
+    const read=()=>ok(readPlan(new Request('http://localhost/api'),{params:{id:agencyId}}));
+    expect((await read()).plan).toMatchObject({status:'active',remainingHalalas:10000});
+    await ok(recordPayment(req({invoiceId,amountHalalas:10000,paymentMethod:'bank_transfer',bankAccountId:bank,idempotencyKey:crypto.randomUUID()})));
+    const result=await read();
+    expect(result.plan).toMatchObject({status:'completed',remainingHalalas:0});
+    expect(result.installments.map((i:{status:string})=>i.status)).toEqual(['settled','settled']);
+    await read();
+    expect(await balance()).toBe(20000);
+    expect((await invoice()).paidHalalas).toBe(10000);
+    await match();
+  });
+
+  it('collects only the remainder of an installment partly settled outside the plan',async()=>{
+    const planId=agencyId+'plan';
+    await getTestDb().insert(paymentPlans).values({id:planId,agencyId,bookingId:agencyId,invoiceId,totalAmountHalalas:10000,numInstallments:2});
+    await getTestDb().insert(paymentPlanInstallments).values([1,2].map(n=>({id:planId+n,agencyId,planId,bookingId:agencyId,invoiceId,installmentNumber:n,dueDate:today,amountHalalas:5000})));
+    await ok(recordPayment(req({invoiceId,amountHalalas:2000,paymentMethod:'bank_transfer',bankAccountId:bank,idempotencyKey:crypto.randomUUID()})));
+    const view=await ok(readPlan(new Request('http://localhost/api'),{params:{id:agencyId}}));
+    expect(view.installments[0]).toMatchObject({amountHalalas:3000,originalAmountHalalas:5000,externallySettledHalalas:2000});
+    for(const n of [1,2]) await ok(payInstallment(req({paymentMethod:'bank_transfer',bankAccountId:bank}),{params:{id:agencyId,installmentId:planId+n}}));
+    expect((await invoice()).paidHalalas).toBe(10000);
+    expect(await balance()).toBe(20000);
+    const result=await sql(`SELECT amount_halalas::int AS amount FROM payments WHERE agency_id='${agencyId}' ORDER BY amount_halalas`);
+    expect(result.rows.map(row=>row.amount)).toEqual([2000,3000,5000]);
+    await match();
+  });
+
+  it('flags reversal of external cover after an installment, without collecting a stale schedule',async()=>{
+    const planId=agencyId+'plan';
+    await getTestDb().insert(paymentPlans).values({id:planId,agencyId,bookingId:agencyId,invoiceId,totalAmountHalalas:10000,numInstallments:2});
+    await getTestDb().insert(paymentPlanInstallments).values([1,2].map(n=>({id:planId+n,agencyId,planId,bookingId:agencyId,invoiceId,installmentNumber:n,dueDate:today,amountHalalas:5000})));
+    const receiptResult=await ok(receipt(req({customerNameAr:'عميل',invoiceId,amountHalalas:2000,paymentMethod:'bank_transfer',bankAccountId:bank,idempotencyKey:crypto.randomUUID()})));
+    await ok(payInstallment(req({paymentMethod:'bank_transfer',bankAccountId:bank}),{params:{id:agencyId,installmentId:planId+1}}));
+    await ok(undoReceipt(req({}),{params:{id:receiptResult.id}}));
+    const view=await ok(readPlan(new Request('http://localhost/api'),{params:{id:agencyId}}));
+    expect(view.plan).toMatchObject({remainingHalalas:7000,settlementGapHalalas:2000});
+    expect((await payInstallment(req({paymentMethod:'bank_transfer',bankAccountId:bank}),{params:{id:agencyId,installmentId:planId+2}})).status).toBe(422);
+    expect((await invoice()).paidHalalas).toBe(3000);
+    expect(await balance()).toBe(13000);
+    await match();
+  });
   it('clears a partial collection once without collecting the invoice again',async()=>{
     await match();
     const {id}=await ok(send());
@@ -91,6 +173,33 @@ describe.skipIf(SKIP_IF_NO_DB)('allocated cheques and available funds',()=>{
     expect(await balance()).toBe(13500);
     expect(await paid()).toBe(3500);
     expect((await transition(id,'bounced')).status).toBe(422);
+    await match();
+  });
+  it('accepts today in Riyadh while UTC is still yesterday, with the correct posting year',async()=>{
+    vi.useFakeTimers({toFake:['Date']});
+    vi.setSystemTime(new Date('2026-12-31T22:00:00Z'));
+    const {id}=await ok(send('incoming',{issueDate:'2027-01-01',dueDate:'2027-01-02'}));
+    const rows=await sql(`SELECT date,entry_number FROM journal_entries WHERE agency_id='${agencyId}' AND source_id='${id}'`);
+    expect(rows.rows).toEqual([expect.objectContaining({date:'2027-01-01',entry_number:expect.stringContaining('2027')})]);
+  });
+  it('deposits without changing cash, then clears once and preserves allocation reconciliation',async()=>{
+    const {id}=await ok(send());
+    await ok(transition(id,'deposited'));
+    expect(await balance()).toBe(10000);
+    expect((await invoice()).paidHalalas).toBe(3500);
+    expect((await transition(id,'deposited')).status).toBe(422);
+    await ok(transition(id,'cleared'));
+    expect(await balance()).toBe(13500);
+    expect((await transition(id,'cleared')).status).toBe(422);
+    await match();
+  });
+  it.each(['cancelled','bounced'])('releases a deposited incoming cheque on %s once',async(status)=>{
+    const {id}=await ok(send());
+    await ok(transition(id,'deposited'));
+    await ok(transition(id,status));
+    expect((await invoice()).paidHalalas).toBe(0);
+    expect(await balance()).toBe(10000);
+    expect((await transition(id,status)).status).toBe(422);
     await match();
   });
   for(const status of ['bounced','cancelled']) {

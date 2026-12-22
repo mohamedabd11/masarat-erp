@@ -76,8 +76,8 @@ export const ROLE_PRESETS: Record<string, FeatureKey[] | 'all'> = {
   accountant: PERMISSION_GROUPS.find(g => g.key === 'finance')?.features ?? [],
   // Agent — day-to-day operations.
   agent:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features ?? [],
-  // Viewer — can see everything (read-only is enforced separately by assertRole).
-  viewer:     'all',
+  // Viewer — operational sections only; mutations are separately role-gated.
+  viewer:     PERMISSION_GROUPS.find(g => g.key === 'operations')?.features ?? [],
   staff:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features ?? [],
 };
 
@@ -121,6 +121,10 @@ export function userHasFeature(
   if (roleHasFullAccess(role)) return true;
   if (feature === 'settings') return role === 'manager';
   if (COMMON_FEATURES.has(feature)) return true;
+  // Stored selections from earlier versions may contain finance/HR grants for
+  // booking staff. A selection can narrow this role, never expand its ceiling.
+  if (['agent', 'staff', 'viewer'].includes(role ?? '') &&
+      !presetFeatures('agent').includes(feature)) return false;
   if (permissions === null) return presetFeatures(role ?? '').includes(feature);
   return permissions.includes(feature);
 }

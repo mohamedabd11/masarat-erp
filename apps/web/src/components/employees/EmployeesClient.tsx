@@ -5,6 +5,9 @@ import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
+import { onDataChange } from '@/lib/data-refresh';
+import { downloadCSV } from '@/lib/csv-download';
+import { todayIsoDate } from '@/lib/report-dates';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -148,8 +151,7 @@ const LEAVE_TYPE_LABELS: Record<LeaveType, { ar: string; en: string }> = {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function currentMonth(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return todayIsoDate().slice(0, 7);
 }
 
 function monthLabel(month: string, locale: string): string {
@@ -407,6 +409,7 @@ function EmployeesTab({ isAr, agencyId, locale, recordId }: { isAr: boolean; age
   }
 
   async function toggleActive(emp: Employee) {
+    if (!window.confirm(isAr ? `تأكيد ${emp.isActive ? 'تعطيل' : 'تفعيل'} الموظف «${emp.nameAr}»؟` : `${emp.isActive ? 'Deactivate' : 'Activate'} employee “${emp.nameEn || emp.nameAr}”?`)) return;
     await apiFetch(`/api/employees/${emp.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !emp.isActive }) });
     setTick(t => t + 1);
   }
@@ -813,6 +816,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
   const [paymentError, setPaymentError] = useState('');
   const [paymentSuccess, setPaymentSuccess] = useState('');
   const [reload, setReload] = useState(0);
+  useEffect(() => onDataChange('hr', () => setReload(value => value + 1)), []);
   const [loading, setLoading]       = useState(true);
   const [actionId, setActionId]     = useState<string | null>(null);
   const [showEditId, setShowEditId] = useState<string | null>(null);
@@ -962,7 +966,9 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
   }
 
   async function saveAdjustments(emp: Employee, pay: SalaryPayment) {
+    if (pay.id || saving || isFutureMonth) return;
     setSaving(true);
+    setPaymentError('');
     try {
       const bonus      = salaryToHalalas(editBonus);
       const deductions = salaryToHalalas(editDeduct);
@@ -975,13 +981,17 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
         );
         return;
       }
-      setPayments(prev => upsertEmployeePayment(prev, {
-        ...pay,
-        bonus,
-        deductions,
-        netSalary,
-      }));
+      if (!window.confirm(isAr
+        ? 'اعتماد قسيمة الراتب بهذه المكافأة والخصم؟ ستُحفظ القسيمة ويُرحّل استحقاقها، دون صرف نقدي.'
+        : 'Approve this payslip with these adjustments? It will be saved and accrued, without a cash payment.')) return;
+      await apiFetch('/api/employees/payslips', { method: 'POST', body: JSON.stringify({
+        employeeId: emp.id, month, baseSalaryHalalas: pay.baseSalary,
+        otherAllowancesHalalas: bonus, deductionsHalalas: deductions,
+      }) });
       setShowEditId(null);
+      setReload(value => value + 1);
+    } catch (err) {
+      setPaymentError(err instanceof Error ? err.message : (isAr ? 'تعذر اعتماد القسيمة' : 'Could not approve payslip'));
     } finally {
       setSaving(false);
     }
@@ -1017,7 +1027,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
       </div>}
       {paymentSuccess && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{paymentSuccess}</p>}
       {/* Month selector */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
           <ChevronRight size={18} />
         </button>
@@ -1027,6 +1037,12 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
         <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
           <ChevronLeft size={18} />
         </button>
+        <Button size="sm" variant="outline" disabled={loading || loadError} onClick={() => downloadCSV([
+          [isAr ? 'الشهر' : 'Month', isAr ? 'الموظف' : 'Employee', isAr ? 'الأساسي' : 'Base', isAr ? 'البدلات والمكافآت' : 'Allowances and bonus', isAr ? 'الخصومات' : 'Deductions', isAr ? 'الصافي' : 'Net', isAr ? 'القسيمة' : 'Payslip', isAr ? 'السداد' : 'Payment'],
+          ...rows.map(({emp,pay}) => [month, isAr ? emp.nameAr : emp.nameEn || emp.nameAr, pay.baseSalary / 100,
+            (pay.recurringAllowances + pay.bonus) / 100, (pay.deductions + (pay.id ? 0 : pay.advanceDeduction)) / 100,
+            pay.netSalary / 100, pay.id || (isAr ? 'تقديري قبل الاعتماد' : 'Estimate before approval'), pay.status]),
+        ], `payroll-${month}.csv`)}>{isAr ? 'تصدير الرواتب CSV' : 'Export payroll CSV'}</Button>
       </div>
 
       {isFutureMonth && (
@@ -1136,7 +1152,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
                       {editing ? (
                         <div className="flex items-center gap-2">
                           <Button size="sm" onClick={() => saveAdjustments(emp, pay)} disabled={saving}>
-                            {saving ? <Spinner size="sm" /> : (isAr ? 'حفظ' : 'Save')}
+                            {saving ? <Spinner size="sm" /> : (isAr ? 'اعتماد وحفظ القسيمة' : 'Approve and save payslip')}
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => setShowEditId(null)}>
                             {isAr ? 'إلغاء' : 'Cancel'}
@@ -1817,7 +1833,7 @@ function ShiftsTab({ isAr, agencyId }: { isAr: boolean; agencyId: string; locale
 // ─── Attendance Tab ───────────────────────────────────────────────────────────
 
 function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: string; locale: string }) {
-  const today = new Date().toISOString().split('T')[0]!;
+  const today = todayIsoDate();
   const [records, setRecords]         = useState<AttendanceRecord[]>([]);
   const [empList, setEmpList]         = useState<Employee[]>([]);
   const [loading, setLoading]         = useState(true);
@@ -1832,6 +1848,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
   const [fStatus, setFStatus]         = useState('present');
   const [fIn, setFIn]                 = useState('');
   const [fOut, setFOut]               = useState('');
+  const [fNextDay, setFNextDay] = useState(false);
   const [fNotes, setFNotes]           = useState('');
 
   useEffect(() => {
@@ -1872,6 +1889,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
     setFStatus('present');
     setFIn('');
     setFOut('');
+    setFNextDay(false);
     setFNotes('');
     setError('');
     setShowForm(true);
@@ -1884,6 +1902,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
     setFStatus(record.status);
     setFIn(attendanceTimeInput(record.checkIn));
     setFOut(attendanceTimeInput(record.checkOut));
+    setFNextDay(Boolean(record.checkIn && record.checkOut && attendanceTimeInput(record.checkOut) <= attendanceTimeInput(record.checkIn)));
     setFNotes(record.notes ?? '');
     setError('');
     setShowForm(true);
@@ -1914,6 +1933,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
         status: fStatus,
         checkIn: fIn,
         checkOut: fOut,
+        nextDay: fNextDay,
         notes: fNotes,
       }, mode);
       await apiFetch(editRecord ? `/api/employees/attendance/${editRecord.id}` : '/api/employees/attendance', {
@@ -1984,6 +2004,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
               <input type="time" value={fIn} onChange={e => setFIn(e.target.value)} disabled={timeDisabled} className={`${inputCls} disabled:bg-slate-50`} /></div>
             <div><label className={labelCls}>{isAr ? 'وقت الخروج' : 'Check-out'}</label>
               <input type="time" value={fOut} onChange={e => setFOut(e.target.value)} disabled={timeDisabled} className={`${inputCls} disabled:bg-slate-50`} /></div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={fNextDay} disabled={timeDisabled} onChange={e => setFNextDay(e.target.checked)} />{isAr ? 'الانصراف في اليوم التالي (وردية ليلية)' : 'Check-out next day (overnight shift)'}</label>
             <div><label className={labelCls}>{isAr ? 'ملاحظات' : 'Notes'}</label>
               <input value={fNotes} onChange={e => setFNotes(e.target.value)} className={inputCls} /></div>
           </div>

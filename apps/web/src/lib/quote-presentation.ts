@@ -1,3 +1,4 @@
+import { todayIsoDate } from '@/lib/report-dates';
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'converted';
 
 export interface QuoteItem {
@@ -134,7 +135,7 @@ export function prepareQuote(input: unknown, now = new Date()): PreparedQuote {
   if (!CREATE_STATUSES.has(rawStatus as PreparedQuote['status'])) {
     throw new QuotePayloadError('حالة عرض السعر غير صالحة');
   }
-  const today = now.toISOString().slice(0, 10);
+  const today = todayIsoDate(now);
   return {
     customerId: optionalText(body['customerId']),
     customerName,

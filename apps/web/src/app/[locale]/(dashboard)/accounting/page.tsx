@@ -1463,6 +1463,9 @@ function AccountingContent() {
   const [defaultTab, setActiveTab] = useState<TabId>('chart');
   const activeTab = journalId ? 'journal' : defaultTab;
   const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [journalPage, setJournalPage] = useState(1);
+  const [journalSummary, setJournalSummary] = useState<{ total: number; totalDebit: number; totalCredit: number; balanced: number; drafts: number } | null>(null);
+  const [journalPages, setJournalPages] = useState(0);
   const [loadingEntries, setLoadingEntries] = useState(true);
   const [entryLoadError, setEntryLoadError] = useState(false);
   const [loadedJournalId, setLoadedJournalId] = useState<string | null>(null);
@@ -1505,12 +1508,15 @@ function AccountingContent() {
     async function load() {
       setLoadingEntries(true);
       setEntryLoadError(false);
-      const query = new URLSearchParams({ lines: '1' });
+      const query = new URLSearchParams({ lines: '1', page: String(journalId ? 1 : journalPage) });
       if (journalId) query.set('id', journalId);
       try {
         const { apiFetch } = await import('@/lib/api-client');
-        const data = await apiFetch<{ entries: Record<string, unknown>[] }>(`/api/accounting/journal?${query}`);
+        const data = await apiFetch<{ entries: Record<string, unknown>[]; summary: NonNullable<typeof journalSummary>;
+          pagination: { totalPages: number } }>(`/api/accounting/journal?${query}`);
         if (cancelled) return;
+        setJournalSummary(data.summary ?? null);
+        setJournalPages(data.pagination?.totalPages ?? 0);
         const sorted = data.entries
           .map(d => fsDocToEntry(String(d['entryNumber'] ?? d['id']), d))
           .sort((a, b) => b.date.getTime() - a.date.getTime());
@@ -1529,7 +1535,7 @@ function AccountingContent() {
     }
     void load();
     return () => { cancelled = true; };
-  }, [agencyId, journalId, mayLoadJournal, refreshKey]);
+  }, [agencyId, journalId, journalPage, mayLoadJournal, refreshKey]);
 
   function selectTab(tab: TabId) {
     setActiveTab(tab);
@@ -1602,29 +1608,29 @@ function AccountingContent() {
           iconBg="bg-brand-50"
           iconColor="text-brand-600"
           label={isAr ? 'إجمالي المدين' : 'Total Debit'}
-          value={loadingEntries ? '...' : formatCurrency(entries.reduce((s, e) => s + entryTotalDebit(e), 0), fmtLocale)}
-          sub={loadingEntries ? '' : `${formatCount(entries.length, fmtLocale)} ${isAr ? 'قيد' : 'entries'}`}
+          value={loadingEntries ? '...' : formatCurrency(journalSummary?.totalDebit ?? entries.reduce((s, e) => s + entryTotalDebit(e), 0), fmtLocale)}
+          sub={loadingEntries ? '' : `${formatCount(journalSummary?.total ?? entries.length, fmtLocale)} ${isAr ? 'قيد' : 'entries'}`}
         />
         <StatCard
           icon={<TrendingDown size={20} />}
           iconBg="bg-purple-50"
           iconColor="text-purple-600"
           label={isAr ? 'إجمالي الدائن' : 'Total Credit'}
-          value={loadingEntries ? '...' : formatCurrency(entries.reduce((s, e) => s + entryTotalCredit(e), 0), fmtLocale)}
+          value={loadingEntries ? '...' : formatCurrency(journalSummary?.totalCredit ?? entries.reduce((s, e) => s + entryTotalCredit(e), 0), fmtLocale)}
         />
         <StatCard
           icon={<Layers size={20} />}
           iconBg="bg-emerald-50"
           iconColor="text-emerald-600"
           label={isAr ? 'قيود متوازنة' : 'Balanced Entries'}
-          value={loadingEntries ? '...' : `${formatCount(entries.filter((e) => e.status === 'balanced').length, fmtLocale)} / ${formatCount(entries.length, fmtLocale)}`}
+          value={loadingEntries ? '...' : `${formatCount(journalSummary?.balanced ?? entries.filter((e) => e.status === 'balanced').length, fmtLocale)} / ${formatCount(journalSummary?.total ?? entries.length, fmtLocale)}`}
         />
         <StatCard
           icon={<BarChart3 size={20} />}
           iconBg="bg-amber-50"
           iconColor="text-amber-600"
           label={isAr ? 'مسودات' : 'Draft Entries'}
-          value={loadingEntries ? '...' : formatCount(entries.filter((e) => e.status === 'draft').length, fmtLocale)}
+          value={loadingEntries ? '...' : formatCount(journalSummary?.drafts ?? entries.filter((e) => e.status === 'draft').length, fmtLocale)}
           sub={isAr ? 'بانتظار الترحيل' : 'Pending posting'}
         />
       </div>
@@ -1698,8 +1704,15 @@ function AccountingContent() {
                 {!journalId && <p className="text-xs">{isAr ? 'ستظهر القيود تلقائياً عند إنشاء الفواتير والمدفوعات' : 'Entries appear automatically when invoices and payments are created'}</p>}
               </div>
             ) : (
-              <JournalEntriesTab key={journalId} isAr={isAr} fmtLocale={fmtLocale} entries={entries} showDetails={!!journalId}
-                onReverse={mayReverseJournal ? entry => { setReverseReason(''); setReverseError(''); setReverseEntry(entry); } : undefined} />
+              <>
+                <JournalEntriesTab key={journalId} isAr={isAr} fmtLocale={fmtLocale} entries={entries} showDetails={!!journalId}
+                  onReverse={mayReverseJournal ? entry => { setReverseReason(''); setReverseError(''); setReverseEntry(entry); } : undefined} />
+                {!journalId && journalPages > 1 && <nav aria-label={isAr ? 'صفحات القيود' : 'Journal pages'} className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                  <Button variant="outline" disabled={journalPage <= 1} onClick={() => setJournalPage(p => p - 1)}>{isAr ? 'السابق' : 'Previous'}</Button>
+                  <span className="text-sm">{journalPage} / {journalPages} · {isAr ? 'العدادات لجميع القيود' : 'Totals include all entries'}</span>
+                  <Button variant="outline" disabled={journalPage >= journalPages} onClick={() => setJournalPage(p => p + 1)}>{isAr ? 'التالي' : 'Next'}</Button>
+                </nav>}
+              </>
             )}
           </>
         )}

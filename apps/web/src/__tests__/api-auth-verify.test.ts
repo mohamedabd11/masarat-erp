@@ -88,6 +88,14 @@ describe('verifyAuth — fail-closed account and permission checks', () => {
     await expect(verifyAuth(request())).rejects.toMatchObject({ status: 403 });
   });
 
+  it.each(['/api/invoices', '/api/invoices/create', '/api/payments', '/api/receipts', '/api/banking', '/api/accounting/journal', '/api/employees'])('rejects stale booking-agent grants at %s', async path => {
+    selectOutcomes.push(
+      [{ isActive: true, subscriptionStatus: 'active' }],
+      [{ agencyId: 'agency-1', permissions: '["invoices","payments","receipt_vouchers","banking","accounting","employees"]', isActive: true }],
+    );
+    await expect(verifyAuth(request(path))).rejects.toMatchObject({ status: 403 });
+  });
+
   it('denies finance API access to an owner when the agency disables accounting', async () => {
     mockVerifyIdToken.mockResolvedValue({ uid: 'user-1', agencyId: 'agency-1', role: 'owner' });
     selectOutcomes.push(

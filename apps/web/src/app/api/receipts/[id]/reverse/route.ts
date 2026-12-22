@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { reverseFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { eq, and, sql } from 'drizzle-orm';
@@ -29,8 +31,8 @@ export async function POST(
       const orig = await lockReceipt(tx, agencyId, params.id);
 
       const now   = new Date();
-      const year  = now.getFullYear();
-      const today = now.toISOString().split('T')[0]!;
+      const year  = Number(todayIsoDate(now).slice(0, 4));
+      const today = todayIsoDate(now);
 
       await assertPeriodOpen(agencyId, today, tx);
 

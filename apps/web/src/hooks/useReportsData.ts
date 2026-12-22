@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { todayIsoDate } from '@/lib/report-dates';
 import { apiFetch } from '@/lib/api-client';
 import type { DashboardReport, DashboardMonth, ReportPeriod } from '@/lib/reports-dashboard-model';
 
@@ -47,7 +48,7 @@ const TYPE_META: Record<string, { nameAr: string; nameEn: string; color: string;
 };
 
 export function useReportsData(agencyId: string | null): ReportsData {
-  const [year, setYear] = useState(new Date().getUTCFullYear());
+  const [year, setYear] = useState(Number(todayIsoDate().slice(0, 4)));
   const [result, setResult] = useState<{ agencyId: string; year: number; data: DashboardReport | null; error: boolean } | null>(null);
 
   useEffect(() => {

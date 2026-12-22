@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { readInvoiceNoteRequest } from '@/lib/invoice-note-request';
 import { checkNoteAmounts, debitTreatment } from '@/lib/note-validation';
 import { checkCustomerCredit } from '@/lib/customer-credit';
@@ -54,8 +56,8 @@ export async function POST(request: Request) {
 
     const { result, replayed } = await postInvoiceNote(agencyId, 'debitNote', body, async (tx) => {
       const now   = new Date();
-      const year  = now.getFullYear();
-      const today = now.toISOString().split('T')[0]!;
+      const year  = Number(todayIsoDate(now).slice(0, 4));
+      const today = todayIsoDate(now);
       await assertPeriodOpen(agencyId, today, tx);
 
       const originalInvoice = await lockNoteOriginal(tx, agencyId, body);

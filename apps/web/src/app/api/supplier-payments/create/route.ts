@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { eq, and, sql } from 'drizzle-orm';
@@ -96,7 +98,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'لا يمكن الجمع بين ضريبة المدخلات وتسوية عملة أجنبية في سند واحد' }, { status: 400 });
     }
 
-    const today0 = new Date().toISOString().split('T')[0]!;
+    const today0 = todayIsoDate();
 
     const autoFx = normalizedForeignCurrency && foreignAmountMinor && !amountHalalas;
     if (!autoFx && (!Number.isSafeInteger(amountHalalas) || amountHalalas <= 0)) {
@@ -146,8 +148,8 @@ export async function POST(request: Request) {
       }
 
       const now   = new Date();
-      const year  = now.getFullYear();
-      const today = now.toISOString().split('T')[0]!;
+      const year  = Number(todayIsoDate(now).slice(0, 4));
+      const today = todayIsoDate(now);
 
       const treasury = await treasuryAccount(tx, agencyId, paymentMethod, body.bankAccountId);
       const spId          = crypto.randomUUID();

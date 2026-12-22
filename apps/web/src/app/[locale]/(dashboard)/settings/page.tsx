@@ -6,7 +6,7 @@ import { prepareAgencyLogo } from '@/lib/prepare-agency-logo';
 import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useState, useEffect, useCallback } from 'react';
 import { useLocale } from 'next-intl';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuth } from '@masarat/firebase';
 import type { Agency, User } from '@/lib/schema';
 import { DeveloperDocuments } from '@/components/zatca/DeveloperDocuments';
@@ -296,6 +296,7 @@ function AgencySettings() {
   const locale = useLocale();
   const isAr = locale === 'ar';
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { user } = useAuth();
   const agencyId = user?.agencyId ?? null;
   const { status: subStatus, agencyName: subAgencyName, daysRemaining, maxUsers } = useSubscription();
@@ -306,12 +307,19 @@ function AgencySettings() {
   const initialTab: Tab = tabParam && validTabs.includes(tabParam) ? tabParam : 'agency';
 
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
+  function selectSettingsTab(tab: Tab) {
+    setActiveTab(tab);
+    const query = new URLSearchParams(searchParams.toString());
+    query.set('tab', tab);
+    router.replace(`?${query}`, { scroll: false });
+  }
   const [modules, setModules] = useState<Module[]>(INITIAL_MODULES);
   const [savingModule, setSavingModule] = useState(false);
   const [moduleError, setModuleError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [serviceTypeError, setServiceTypeError] = useState('');
   const [dbSetupRunning, setDbSetupRunning] = useState(false);
   const [dbSetupResult, setDbSetupResult] = useState<{ ok: boolean; message?: string; error?: string } | null>(null);
 
@@ -723,6 +731,7 @@ function AgencySettings() {
 
   // Service type handlers
   async function handleAddServiceType() {
+    setServiceTypeError('');
     if (!user?.agencyId || !addForm.nameAr.trim()) return;
     setAddSaving(true);
     try {
@@ -737,23 +746,27 @@ function AgencySettings() {
       setShowAddForm(false);
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error adding service type:', err);
+      setServiceTypeError(err instanceof Error ? err.message : 'تعذر حفظ الخدمة');
     } finally {
       setAddSaving(false);
     }
   }
 
   async function handleDeleteServiceType(id: string) {
+    if (!window.confirm(isAr ? 'تأكيد حذف نوع الخدمة؟ لا يمكن حذف نوع مستخدم في حجز.' : 'Delete this service type? Types used in bookings cannot be deleted.')) return;
+    setServiceTypeError('');
     try {
       const { apiFetch } = await import('@/lib/api-client');
       await apiFetch(`/api/service-types/${id}`, { method: 'DELETE' });
+      setCustomTypes(previous => previous.filter(type => type.id !== id));
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error deleting service type:', err);
+      setServiceTypeError(err instanceof Error ? err.message : 'تعذر حذف الخدمة');
     }
   }
 
   async function handleEditSave(id: string) {
+    setServiceTypeError('');
     try {
       const { apiFetch } = await import('@/lib/api-client');
       await apiFetch(`/api/service-types/${id}`, { method: 'PATCH', body: JSON.stringify({
@@ -765,11 +778,12 @@ function AgencySettings() {
       setEditingId(null);
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error updating service type:', err);
+      setServiceTypeError(err instanceof Error ? err.message : 'تعذر تعديل الخدمة');
     }
   }
 
   async function handleToggleServiceType(id: string) {
+    setServiceTypeError('');
     try {
       const current = customTypes.find(t => t.id === id);
       if (!current) return;
@@ -779,7 +793,7 @@ function AgencySettings() {
       }) });
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error toggling service type:', err);
+      setServiceTypeError(err instanceof Error ? err.message : 'تعذر تغيير حالة الخدمة');
     }
   }
 
@@ -912,7 +926,7 @@ function AgencySettings() {
         <label className="block min-w-0 lg:hidden text-sm font-medium">
           {isAr ? 'قسم الإعدادات' : 'Settings section'}
           <select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={activeTab}
-            onChange={event => setActiveTab(event.target.value as typeof activeTab)}>
+            onChange={event => selectSettingsTab(event.target.value as typeof activeTab)}>
             {visibleTabs.map(tab => <option key={tab.key} value={tab.key}>{isAr ? tab.ar : tab.en}</option>)}
           </select>
         </label>
@@ -923,7 +937,7 @@ function AgencySettings() {
               {visibleTabs.map(tab => (
                 <li key={tab.key}>
                   <button
-                    onClick={() => setActiveTab(tab.key)}
+                    onClick={() => selectSettingsTab(tab.key)}
                     className={cn(
                       'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-start',
                       activeTab === tab.key
@@ -1566,6 +1580,7 @@ function AgencySettings() {
           {/* ── Service Types ────────────────────────────────────────── */}
           {activeTab === 'service_types' && (
             <div className="space-y-6">
+              {serviceTypeError && <p role="alert" className="text-sm text-red-700">{serviceTypeError}</p>}
               {/* Default service types */}
               <Card>
                 <CardHeader>
@@ -2187,7 +2202,7 @@ function AgencySettings() {
                       <Button
                         onClick={() => void handleZatcaOnboard()}
                         loading={zatcaSubmitting}
-                        disabled={zatcaSubmitting || !zatcaOtp.trim()}
+                        disabled={zatcaSubmitting || !/^\d{6}$/.test(zatcaOtp.trim()) || !/^3\d{13}3$/.test(zatcaVatNumber.trim()) || !/^\d{10}$/.test(zatcaCrNumber.trim())}
                       >
                         <Shield size={15} />
                         {zatcaSubmitting

@@ -5,6 +5,7 @@ import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
+import { todayIsoDate } from '@/lib/report-dates';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -111,7 +112,7 @@ function StatusBadge({
   return (
     <div ref={ref} className="relative inline-block">
       <button
-        disabled={cheque.status !== 'pending' && !allowReturn}
+        disabled={!['pending', 'deposited'].includes(cheque.status) && !allowReturn}
         onClick={() => setOpen(p => !p)}
         className={cn(
           'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border cursor-pointer transition-opacity hover:opacity-80',
@@ -123,7 +124,10 @@ function StatusBadge({
       </button>
       {open && (
         <div className="absolute z-50 top-full mt-1 start-0 bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden min-w-[110px]">
-          {((allowReturn ? ['bounced'] : canReverse ? ['cleared','bounced','cancelled'] : ['cleared']) as ChequeStatus[]).map(s => (
+          {((allowReturn ? ['bounced'] : [
+            ...(cheque.type === 'incoming' && cheque.status === 'pending' ? ['deposited'] : []),
+            'cleared', ...(canReverse ? ['bounced','cancelled'] : []),
+          ]) as ChequeStatus[]).map(s => (
             <button
               key={s}
               onClick={() => { onStatusChange(cheque.id, s); setOpen(false); }}
@@ -171,14 +175,16 @@ function AddChequeForm({
   onSave,
   onCancel,
   saving,
+  error,
 }: {
   isAr: boolean;
   onSave: (form: FormState) => void;
   onCancel: () => void;
   saving: boolean;
+  error: string;
 }) {
   const treasury = useTreasuryAccount('bank_transfer', isAr);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setForm] = useState<FormState>(() => ({ ...EMPTY_FORM, chequeDate: todayIsoDate(), dueDate: todayIsoDate() }));
 
   const [search, setSearch] = useState({ query: '' });
   const [result, setResult] = useState<{ search: typeof search; direction: ChequeDirection; targets: Target[] | null }>();
@@ -321,6 +327,7 @@ function AddChequeForm({
             <input
               required
               type="date"
+              max={todayIsoDate()}
               value={form.chequeDate}
               onChange={e => set('chequeDate', e.target.value)}
               className={inputCls}
@@ -334,6 +341,7 @@ function AddChequeForm({
             <input
               required
               type="date"
+              min={form.chequeDate}
               value={form.dueDate}
               onChange={e => set('dueDate', e.target.value)}
               className={inputCls}
@@ -416,6 +424,7 @@ function AddChequeForm({
         </div>
 
         {/* Actions */}
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex items-center justify-end gap-3 pt-2 border-t border-surface-border">
           <Button type="button" variant="secondary" onClick={onCancel} disabled={saving}>
             {isAr ? 'إلغاء' : 'Cancel'}
@@ -624,13 +633,14 @@ export function ChequesClient({ locale }: { locale: string }) {
       </div>
 
       {/* ── Add Form ───────────────────────────────────────────────────────── */}
-      {writeError && <p role="alert" className="text-sm text-red-600">{writeError}</p>}
+      {writeError && !showForm && !returning && <p role="alert" className="text-sm text-red-600">{writeError}</p>}
       {showForm && (
         <AddChequeForm
           isAr={isAr}
           onSave={handleSave}
           onCancel={() => setShowForm(false)}
           saving={saving}
+          error={writeError}
         />
       )}
 

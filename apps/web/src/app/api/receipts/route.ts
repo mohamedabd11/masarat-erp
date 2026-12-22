@@ -35,12 +35,13 @@ export async function GET(request: Request) {
           with documents as (
             select r.id, 'receipt' as kind, r.voucher_number, r.date,
               r.customer_name, r.method, abs(r.amount_halalas) as amount_halalas,
-              r.is_refund = 'true' as is_refund, r.booking_id, r.invoice_id, r.created_at
+              r.is_refund = 'true' as is_refund, r.booking_id, r.invoice_id, r.created_at,
+              exists (select 1 from receipt_vouchers rev where rev.agency_id=r.agency_id and rev.original_voucher_id=r.id) as reversed
             from receipt_vouchers r where r.agency_id = ${agencyId}
             union all
             select p.id, 'payment', p.voucher_number, p.date,
               p.customer_name, p.method, abs(p.amount_halalas),
-              p.amount_halalas < 0, p.booking_id, p.invoice_id, p.created_at
+              p.amount_halalas < 0, p.booking_id, p.invoice_id, p.created_at, false
             from payments p where p.agency_id = ${agencyId}
               and not exists (
                 select 1 from receipt_vouchers r where r.agency_id = p.agency_id
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
             select d.id, d.kind, coalesce(d.voucher_number, '—') as "voucherNumber", d.date,
               coalesce(d.customer_name, '—') as "customerName", d.method, d.amount_halalas as "amountHalalas",
               coalesce(d.is_refund, false) as "isRefund", d.booking_id as "bookingId",
-              d.invoice_id as "invoiceId", i.invoice_number as "invoiceNumber", d.created_at
+              d.invoice_id as "invoiceId", i.invoice_number as "invoiceNumber", d.created_at, d.reversed
             from documents d
             left join invoices i on i.id = d.invoice_id and i.agency_id = ${agencyId}
             where (${method} = 'all' or d.method = ${method})

@@ -34,6 +34,7 @@ interface VoucherRow {
   invoiceId?:     string;
   bookingId?:     string;
   isRefund:       boolean;
+  reversed?:      boolean;
 }
 
 type MethodFilter = 'all' | 'check' | 'cash' | 'bank_transfer' | 'card' | 'online';
@@ -361,7 +362,7 @@ export function ReceiptVouchersClient() {
                           <RotateCcw size={13} />{isAr ? 'استرداد' : 'Refund'}
                         </button>
                       )}
-                      {!r.isRefund && r.kind === 'receipt' && !r.id.startsWith('cq-') && (
+                      {!r.isRefund && !r.reversed && r.kind === 'receipt' && !r.id.startsWith('cq-') && (
                         <button onClick={() => setShowReverse(r)} className="inline-flex items-center gap-1 text-xs text-red-500 font-medium">
                           <RotateCcw size={13} />{isAr ? 'عكس' : 'Reverse'}
                         </button>
@@ -479,7 +480,7 @@ export function ReceiptVouchersClient() {
                           )}
 
                           {/* Reverse (standalone receipt) */}
-                          {!r.isRefund && r.kind === 'receipt' && !r.id.startsWith('cq-') && (
+                          {!r.isRefund && !r.reversed && r.kind === 'receipt' && !r.id.startsWith('cq-') && (
                             <button
                               onClick={() => setShowReverse(r)}
                               className="inline-flex items-center gap-1 text-xs text-red-500 hover:text-red-700 font-medium transition-colors"
