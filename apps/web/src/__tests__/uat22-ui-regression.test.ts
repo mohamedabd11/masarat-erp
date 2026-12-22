@@ -9,6 +9,11 @@ import { ReceiptVouchersClient } from '@/components/payments/ReceiptVouchersClie
 import { EmployeesClient } from '@/components/employees/EmployeesClient';
 import { todayIsoDate } from '@/lib/report-dates';
 import { downloadCSV } from '@/lib/csv-download';
+import { PaymentsClient } from '@/components/payments/PaymentsClient';
+
+const bookingFixture = vi.hoisted(() => ({ rows: [] as any[], refresh: vi.fn(), canBook:true }));
+vi.mock('@/hooks/useFirestoreBookings', () => ({ useFirestoreBookings: () => ({bookings:bookingFixture.rows,loading:false,error:null,refresh:bookingFixture.refresh}) }));
+vi.mock('@/providers/SubscriptionProvider', () => ({ useSubscription: () => ({isLoading:false,canAccess:(feature:string)=>feature==='bookings'?bookingFixture.canBook:feature!=='receipt_vouchers'}) }));
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }));
 vi.mock('next/link', () => ({ default: ({ children, ...props }: any) => createElement('a', props, children) }));
@@ -23,6 +28,8 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.spyOn(window, 'confirm').mockReturnValue(true);
+  bookingFixture.rows = [];
+  bookingFixture.canBook = true;
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
 });
@@ -128,6 +135,62 @@ it('exports zero due for the credited 265.01 invoice using the same amount as it
   await click('Export CSV');
   const rows = vi.mocked(downloadCSV).mock.calls.at(-1)![0];
   expect(rows[1]).toEqual(['INV-2026-000024','Customer',todayIsoDate(),'265.01','0.00','0.00','credit_noted']);
+});
+
+it.each(['success','failure','mismatch'] as const)('payment-page aging never substitutes unbilled booking prices (%s)', async mode => {
+  bookingFixture.rows = [{id:'huge',bookingNumber:'BK-HUGE',serviceType:'package',status:'confirmed',totalPriceHalalas:99999999,paidHalalas:0,customerNameAr:'Unbilled package',createdAt:new Date().toISOString()}];
+  vi.stubGlobal('fetch',vi.fn(async(path:string)=>{
+    expect(path).toBe('/api/payments?limit=1');
+    if(mode==='failure') return Response.json({error:'Unavailable'},{status:503});
+    return Response.json({summary:{netCollected:0,outstanding:120684,asOf:todayIsoDate(),
+      aging:{current:mode==='mismatch'?99999999:0,days1to30:120684,days31to60:0,days61to90:0,days91plus:0,totalOutstanding:120684}}});
+  }));
+  await act(async()=>root.render(createElement(PaymentsClient,{locale:'en'})));
+  if(mode==='success') {
+    await vi.waitFor(()=>expect(container.textContent).toContain('Outstanding invoices only'));
+    const heading=[...container.querySelectorAll('h2')].find(h=>h.textContent?.includes('Aging Report'))!;
+    const aging=heading.parentElement!.parentElement!;
+    expect(aging.textContent).toContain('1,206.84');
+    expect(aging.textContent).not.toContain('999,999.99');
+    const label=[...container.querySelectorAll('p')].find(p=>p.textContent==='Total Outstanding')!;
+    expect(label.parentElement!.textContent).toContain('1,206.84');
+  } else {
+    await vi.waitFor(()=>expect(container.querySelector('[role="alert"]')?.textContent).toContain('Could not load invoice balances'));
+    expect([...container.querySelectorAll('p')].some(p=>p.textContent==='Total Outstanding')).toBe(false);
+    expect(container.textContent).not.toContain('Aging Report —');
+  }
+});
+
+it('keeps financial balances available without the operational bookings section', async () => {
+  bookingFixture.canBook=false;
+  vi.stubGlobal('fetch',vi.fn(async(path:string)=>{
+    expect(path).toBe('/api/payments?limit=1');
+    return Response.json({summary:{netCollected:1000,outstanding:120684,asOf:todayIsoDate(),
+      aging:{current:0,days1to30:120684,days31to60:0,days61to90:0,days91plus:0,totalOutstanding:120684}}});
+  }));
+  await act(async()=>root.render(createElement(PaymentsClient,{locale:'en'})));
+  await vi.waitFor(()=>expect(container.textContent).toContain('1,206.84'));
+  expect(container.querySelector('a[href="/en/invoices"]')).toBeTruthy();
+  expect(container.querySelector('table')).toBeNull();
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('the real bookings hook makes no request when access is disabled and clears previously loaded rows', async () => {
+  const {useFirestoreBookings}=await vi.importActual<typeof import('@/hooks/useFirestoreBookings')>('@/hooks/useFirestoreBookings');
+  function View({enabled}:{enabled:boolean}) {
+    const state=useFirestoreBookings({enabled});
+    return createElement('p',null,state.loading?'loading':`${state.bookings.length} bookings`);
+  }
+  const fetchMock=vi.fn(async()=>Response.json({bookings:[{id:'booking'}]}));
+  vi.stubGlobal('fetch',fetchMock);
+  await act(async()=>root.render(createElement(View,{enabled:false})));
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(container.textContent).toBe('0 bookings');
+  await act(async()=>root.render(createElement(View,{enabled:true})));
+  await vi.waitFor(()=>expect(container.textContent).toBe('1 bookings'));
+  await act(async()=>root.render(createElement(View,{enabled:false})));
+  expect(container.textContent).toBe('0 bookings');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 it('saves an adjusted payslip to the API and reads the same amounts after remount', async () => {

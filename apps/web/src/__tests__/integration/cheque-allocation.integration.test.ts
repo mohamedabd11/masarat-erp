@@ -14,6 +14,7 @@ import { GET as ar } from '@/app/api/reports/aging/route';
 import { GET as ap } from '@/app/api/reports/supplier-aging/route';
 import { POST as receipt } from '@/app/api/receipts/create/route';
 import { POST as recordPayment } from '@/app/api/payments/record/route';
+import { GET as collectionSummary } from '@/app/api/payments/route';
 import { GET as receiptRegister } from '@/app/api/receipts/route';
 import { GET as readPlan } from '@/app/api/bookings/[id]/payment-plan/route';
 import { POST as payInstallment } from '@/app/api/bookings/[id]/payment-plan/installments/[installmentId]/pay/route';
@@ -82,6 +83,27 @@ describe.skipIf(SKIP_IF_NO_DB)('allocated cheques and available funds',()=>{
     expect((await read('incoming')).targets).toEqual([]);
     expect((await invoice()).status).toBe('paid');
     await match();
+  });
+
+  it('ties payment-page aging and outstanding to the report, excluding the unbilled 999999.99 package',async()=>{
+    const db=getTestDb();
+    await db.insert(bookings).values({id:agencyId+'huge',agencyId,bookingNumber:'UAT-HUGE',serviceType:'package',
+      status:'confirmed',totalPriceHalalas:99999999});
+    await db.insert(invoices).values([
+      {id:agencyId+'direct',agencyId,customerId,invoiceNumber:'DIRECT',type:'388',issueDate:today,totalHalalas:117185,subtotalHalalas:117185,creditedHalalas:6501},
+      {id:agencyId+'credit',agencyId,customerId,invoiceNumber:'CN',type:'381',issueDate:today,totalHalalas:6501,subtotalHalalas:6501,originalInvoiceId:agencyId+'direct'},
+      {id:agencyId+'draft',agencyId,customerId,invoiceNumber:'DRAFT',type:'388',issueDate:today,totalHalalas:99999999,status:'draft'},
+    ]);
+    const result=await ok(collectionSummary(new Request('http://localhost/api/payments?limit=1')));
+    const report=await ok(ar(new Request('http://localhost/api/reports/aging')));
+    expect(result.summary.outstanding).toBe(120684);
+    expect(result.summary.aging).toEqual(report.summary);
+    expect(result.summary.aging.totalOutstanding).toBe(result.summary.outstanding);
+    const buckets=result.summary.aging;
+    expect(buckets.current+buckets.days1to30+buckets.days31to60+buckets.days61to90+buckets.days91plus).toBe(120684);
+    const absent=await ok(collectionSummary(new Request('http://localhost/api/payments?customerId=other-agency-customer')));
+    expect(absent.summary.outstanding).toBe(0);
+    expect(absent.summary.aging.totalOutstanding).toBe(0);
   });
 
   it('reserves a collection reference across receipt and invoice payment, preserving replay',async()=>{

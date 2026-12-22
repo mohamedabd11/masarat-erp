@@ -16,6 +16,7 @@ export type BookingListItem = Booking & {
 };
 
 interface UseFirestoreBookingsOptions {
+  enabled?: boolean;
   status?: string;
   type?: string;
   customTypeId?: string;
@@ -42,6 +43,7 @@ export function useFirestoreBookings(options: UseFirestoreBookingsOptions = {}):
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    if (options.enabled === false) { setBookings([]); setError(null); setLoading(false); return; }
     if (!user?.agencyId) { setLoading(false); return; }
     let cancelled = false;
     setLoading(true);
@@ -62,12 +64,14 @@ export function useFirestoreBookings(options: UseFirestoreBookingsOptions = {}):
 
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.agencyId, options.status, options.type, options.customTypeId, options.pageSize, tick]);
+  }, [user?.agencyId, options.enabled, options.status, options.type, options.customTypeId, options.pageSize, tick]);
 
   const refresh = useCallback(() => setTick(t => t + 1), []);
 
   return {
-    bookings, loading, error,
+    bookings: options.enabled === false ? [] : bookings,
+    loading: options.enabled === false ? false : loading,
+    error: options.enabled === false ? null : error,
     lastDoc: null, hasMore: false,
     loadNextPage: async () => {},
     loadingMore: false,

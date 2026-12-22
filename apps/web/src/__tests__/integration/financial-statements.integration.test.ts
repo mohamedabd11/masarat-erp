@@ -72,6 +72,37 @@ describe.skipIf(SKIP_IF_NO_DB)('five financial statements on PostgreSQL', () => 
     await getTestDb().insert(customers).values({ id: customerId, agencyId, nameAr: 'عميل' });
     await getTestDb().insert(suppliers).values({ id: supplierId, agencyId, nameAr: 'مورد' });
   });
+
+  it('uses the declared current-asset subtype for 1990 instead of leaving an artificial -8 cash difference',async()=>{
+    await account('1990','asset');await account('4990','revenue');
+    await getTestDb().update(chartOfAccounts).set({subType:'current_asset'}).where(eq(chartOfAccounts.id,agencyId+'1990'));
+    await entry('1990','4990',800);
+    const report=await ok(flow(range()));
+    expect(report).toMatchObject({operating:{netIncome:800,total:0},netCashChange:0,cashAndBankChange:0,difference:0,isReconciled:true,unclassified:[]});
+    expect(report.operating.adjustments).toEqual(expect.arrayContaining([expect.objectContaining({amount:-800})]));
+    expect(find((await ok(sheet(get('asOf='+today)))).assets,'1990')?.balance).toBe(800);
+  });
+
+  it('keeps an unknown custom asset without a subtype visible for review',async()=>{
+    await account('1990','asset');await account('4990','revenue');
+    await entry('1990','4990',800);
+    expect(await ok(flow(range()))).toMatchObject({difference:-800,isReconciled:false,unclassified:[{code:'1990',amount:-800}]});
+  });
+
+  it('preserves established code classification for legacy free-text subtypes',async()=>{
+    await account('1600','asset');
+    await getTestDb().update(chartOfAccounts).set({subType:'legacy_fixed_asset'}).where(eq(chartOfAccounts.id,agencyId+'1600'));
+    await entry('1600','1110',1000);
+    expect(await ok(flow(range()))).toMatchObject({investing:{total:-1000},cashAndBankChange:-1000,difference:0,isReconciled:true});
+  });
+
+  it('respects custom non-current subtypes when excluding a directly financed non-cash acquisition',async()=>{
+    await account('1991','asset');await account('2291','liability');
+    await getTestDb().update(chartOfAccounts).set({subType:'non_current_asset'}).where(eq(chartOfAccounts.id,agencyId+'1991'));
+    await getTestDb().update(chartOfAccounts).set({subType:'non_current_liability'}).where(eq(chartOfAccounts.id,agencyId+'2291'));
+    await entry('1991','2291',9000);
+    expect(await ok(flow(range()))).toMatchObject({operating:{total:0},investing:{total:0},financing:{total:0},cashAndBankChange:0,difference:0,isReconciled:true});
+  });
   afterEach(async () => {
     vi.useRealTimers();
     for (const table of ['bank_transactions', 'bank_accounts', 'accounting_periods', 'idempotency_keys', 'audit_log', 'supplier_payments',
