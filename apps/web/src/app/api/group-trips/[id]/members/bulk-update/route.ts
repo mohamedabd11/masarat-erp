@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, and, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { groupTrips, groupTripMembers } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP } from '@/lib/api-auth';
 
 type RouteCtx = { params: { id: string } };
 
@@ -48,18 +48,16 @@ export async function POST(req: Request, { params }: RouteCtx) {
     if (visaStatus) updates['visaStatus'] = visaStatus;
     if (status)     updates['status']     = status;
 
-    const updated = await db.transaction(async (tx) => tx.update(groupTripMembers)
-      .set(updates)
-      .where(and(
-        inArray(groupTripMembers.id, memberIds),
-        eq(groupTripMembers.groupTripId, groupTripId),
-        eq(groupTripMembers.agencyId, agencyId),
-      ))
-      .returning({ id: groupTripMembers.id }));
+    const updated = await db.transaction(async tx => {
+      const scope = and(inArray(groupTripMembers.id, memberIds), eq(groupTripMembers.groupTripId, groupTripId), eq(groupTripMembers.agencyId, agencyId));
+      const locked = await tx.select({ bookingId: groupTripMembers.bookingId }).from(groupTripMembers).where(scope).orderBy(groupTripMembers.id).for('update');
+      if (status === 'cancelled' && locked.some(row => row.bookingId)) throw new BusinessError('يوجد عضو مرتبط بمستند مالي. راجع الفاتورة قبل الإلغاء الجماعي', 422);
+      return tx.update(groupTripMembers).set(updates).where(scope).returning({ id: groupTripMembers.id });
+    });
 
     return NextResponse.json({ updatedCount: updated.length });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(JSON.stringify({ event: 'bulk_update_members_failed', error: String(err) }));
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }

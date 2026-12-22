@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { groupTrips, groupTripMembers } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP } from '@/lib/api-auth';
 
 type RouteCtx = { params: { id: string; memberId: string } };
 
@@ -48,13 +48,17 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
       return NextResponse.json({ error: 'نوع الغرفة غير صالح' }, { status: 400 });
     }
 
-    const STRIP = new Set(['id', 'agencyId', 'groupTripId', 'createdBy', 'createdAt']);
+    const allowedFields = new Set(['nameAr','nameEn','phone','passportNumber','passportExpiry','nationality','visaStatus','visaNumber','visaExpiry','roomType','notes','status']);
+    if (Object.keys(body).some(key => !allowedFields.has(key))) throw new BusinessError('حقول عضو غير مدعومة', 400);
     const patch: Record<string, unknown> = { updatedAt: now };
     for (const [k, v] of Object.entries(body)) {
-      if (!STRIP.has(k)) patch[k] = v;
+      if (allowedFields.has(k)) patch[k] = v;
     }
 
     await db.transaction(async (tx) => {
+      const [locked] = await tx.select().from(groupTripMembers).where(and(eq(groupTripMembers.id, memberId), eq(groupTripMembers.groupTripId, groupTripId), eq(groupTripMembers.agencyId, agencyId))).for('update');
+      if (!locked) throw new BusinessError('العضو غير موجود', 404);
+      if (body.status === 'cancelled' && locked.bookingId) throw new BusinessError('للعضو مستند مالي. راجع الفاتورة والاسترداد قبل إلغاء العضوية', 422);
       await tx.update(groupTripMembers)
         .set(patch as Partial<typeof groupTripMembers.$inferInsert>)
         .where(and(
@@ -65,7 +69,7 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }
 }
@@ -95,6 +99,9 @@ export async function DELETE(req: Request, { params }: RouteCtx) {
     if (!member) return NextResponse.json({ error: 'العضو غير موجود' }, { status: 404 });
 
     await db.transaction(async (tx) => {
+      const [locked] = await tx.select().from(groupTripMembers).where(and(eq(groupTripMembers.id, memberId), eq(groupTripMembers.groupTripId, groupTripId), eq(groupTripMembers.agencyId, agencyId))).for('update');
+      if (!locked) throw new BusinessError('العضو غير موجود', 404);
+      if (locked.bookingId) throw new BusinessError('لا يمكن حذف عضو مرتبط بمستند مالي. يبقى السجل للمراجعة', 422);
       await tx.delete(groupTripMembers)
         .where(and(
           eq(groupTripMembers.id, memberId),
@@ -104,7 +111,7 @@ export async function DELETE(req: Request, { params }: RouteCtx) {
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }
 }

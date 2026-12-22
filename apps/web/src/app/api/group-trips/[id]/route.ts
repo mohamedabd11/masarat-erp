@@ -3,6 +3,7 @@ import { eq, and, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { auditLog, groupTrips, groupTripMembers } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP } from '@/lib/api-auth';
+import { validateGroupInput, validateGroupPrice } from '@/lib/group-validation';
 
 type RouteCtx = { params: { id: string } };
 
@@ -59,7 +60,7 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
     assertRole(role, [...ROLES_MANAGER_UP]);
     const { id } = params;
 
-    const [existing] = await db.select({ id: groupTrips.id, status: groupTrips.status })
+    const [existing] = await db.select()
       .from(groupTrips)
       .where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId)));
     if (!existing) return NextResponse.json({ error: 'الرحلة غير موجودة' }, { status: 404 });
@@ -68,6 +69,10 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
     }
 
     const body = await req.json() as Record<string, unknown>;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BusinessError('بيانات المجموعة غير صالحة', 400);
+    const issue = validateGroupInput({ ...body, departureDate: body.departureDate === undefined ? existing.departureDate : body.departureDate, returnDate: body.returnDate === undefined ? existing.returnDate : body.returnDate });
+    if (issue) throw new BusinessError(issue, 400);
+    if (!await validateGroupPrice(agencyId, Number(body.pricePerPersonHalalas ?? existing.pricePerPersonHalalas), typeof body.priceIncludesVat === 'boolean' ? body.priceIncludesVat : existing.priceIncludesVat)) throw new BusinessError('السعر أو إعداد الضريبة خارج النطاق الصالح', 400);
     const now  = new Date();
 
     if (body['status'] !== undefined) {
@@ -81,20 +86,21 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
       }
     }
 
-    const STRIP = new Set(['id', 'agencyId', 'createdBy', 'createdAt']);
+    const allowedFields = new Set(['name','serviceType','departureDate','returnDate','capacity','pricePerPersonHalalas','priceIncludesVat','status','notes']);
+    if (Object.keys(body).some(key => !allowedFields.has(key))) throw new BusinessError('حقول مجموعة غير مدعومة', 400);
     const patch: Record<string, unknown> = { updatedAt: now };
     for (const [k, v] of Object.entries(body)) {
-      if (!STRIP.has(k)) patch[k] = v;
+      if (allowedFields.has(k)) patch[k] = v;
     }
 
     await db.transaction(async (tx) => {
       const [saved] = await tx.update(groupTrips)
         .set(patch as Partial<typeof groupTrips.$inferInsert>)
-        .where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId))).returning();
-      if (!saved) return;
+        .where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId), eq(groupTrips.status, existing.status))).returning();
+      if (!saved) throw new BusinessError('تغيّرت حالة المجموعة. أعد تحميلها.', 409);
       await tx.insert(auditLog).values({
         id: crypto.randomUUID(), agencyId, userId: uid, action: 'update', resource: 'group_trip',
-        resourceId: saved.id, after: { nameAr: saved.name, status: saved.status },
+        resourceId: saved.id, after: { nameAr: saved.name, status: saved.status, pricePerPersonHalalas: saved.pricePerPersonHalalas, priceIncludesVat: saved.priceIncludesVat },
       });
     });
 
@@ -113,7 +119,7 @@ export async function DELETE(req: Request, { params }: RouteCtx) {
     assertRole(role, [...ROLES_MANAGER_UP]);
     const { id } = params;
 
-    const [existing] = await db.select({ id: groupTrips.id, status: groupTrips.status })
+    const [existing] = await db.select()
       .from(groupTrips)
       .where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId)));
     if (!existing) return NextResponse.json({ error: 'الرحلة غير موجودة' }, { status: 404 });

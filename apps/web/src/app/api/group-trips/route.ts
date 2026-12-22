@@ -3,6 +3,7 @@ import { eq, and, ilike, desc, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { auditLog, groupTrips, groupTripMembers } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP, ROLES_MANAGER_UP } from '@/lib/api-auth';
+import { validateGroupInput, validateGroupPrice } from '@/lib/group-validation';
 
 const VALID_STATUSES = new Set(['planning', 'open', 'closed', 'departed', 'completed', 'cancelled']);
 const VALID_SERVICE_TYPES = new Set(['umrah', 'hajj', 'package', 'flight_hotel', 'other']);
@@ -77,6 +78,9 @@ export async function POST(req: Request) {
     assertRole(role, [...ROLES_MANAGER_UP]);
 
     const body = await req.json() as Record<string, unknown>;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BusinessError('بيانات المجموعة غير صالحة', 400);
+    const issue = validateGroupInput(body, true);
+    if (issue) throw new BusinessError(issue, 400);
     const name = (body['name'] as string | undefined)?.trim();
     if (!name) return NextResponse.json({ error: 'اسم الرحلة مطلوب' }, { status: 400 });
 
@@ -90,6 +94,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'الطاقة الاستيعابية يجب أن تكون عدداً صحيحاً موجباً' }, { status: 400 });
     }
 
+    if (!await validateGroupPrice(agencyId, Number(body.pricePerPersonHalalas ?? 0), body.priceIncludesVat as boolean)) throw new BusinessError('السعر أو إعداد الضريبة خارج النطاق الصالح', 400);
     const now = new Date();
     const trip = await db.transaction(async tx => {
       const [created] = await tx.insert(groupTrips).values({
@@ -101,6 +106,7 @@ export async function POST(req: Request) {
       returnDate:            (body['returnDate']    as string | undefined)?.trim() || null,
       capacity,
       pricePerPersonHalalas: body['pricePerPersonHalalas'] !== undefined ? Number(body['pricePerPersonHalalas']) : 0,
+      priceIncludesVat:      body['priceIncludesVat'] as boolean,
       status:                'planning',
       notes:                 (body['notes'] as string | undefined)?.trim() || null,
       createdBy:             uid,

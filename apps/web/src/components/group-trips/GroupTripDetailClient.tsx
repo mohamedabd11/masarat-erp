@@ -1,7 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { useAuth } from '@masarat/firebase';
+import { useSubscription } from '@/providers/SubscriptionProvider';
+import { onDataChange } from '@/lib/data-refresh';
+import { GroupPriceEditor, MemberBillingModal, type MemberBilling } from './GroupBilling';
+import { ProcessPaymentModal } from '@/components/bookings/ProcessPaymentModal';
 import {
   Users, Moon, Package, Plus, ArrowRight, ArrowLeft, Pencil, Trash2,
   CheckCircle2, Clock, XCircle, CalendarDays, Phone,
@@ -21,7 +26,7 @@ import { formatDate, formatCurrency } from '@/lib/utils';
 interface GroupTrip {
   id: string; name: string; serviceType: string;
   departureDate: string | null; returnDate: string | null;
-  capacity: number | null; pricePerPersonHalalas: number;
+  capacity: number | null; pricePerPersonHalalas: number; priceIncludesVat: boolean | null;
   status: string; notes: string | null; createdAt: string;
 }
 
@@ -35,7 +40,7 @@ interface Member {
   passportNumber: string | null; passportExpiry: string | null;
   nationality: string | null; visaStatus: string; visaNumber: string | null;
   visaExpiry: string | null; roomType: string | null; notes: string | null;
-  status: string; createdAt: string;
+  status: string; createdAt: string; billing?: MemberBilling; hasBillingDocument?: boolean;
 }
 
 // ── Status helpers ─────────────────────────────────────────────────────────────
@@ -218,6 +223,16 @@ function VisaBadge({ status, isAr }: { status: string; isAr: boolean }) {
 
 export function GroupTripDetailClient({ locale, tripId }: { locale: string; tripId: string }) {
   const isAr    = locale === 'ar';
+  const { user } = useAuth();
+  const { canAccess, isLoading: accessLoading } = useSubscription();
+  const canInvoice = !accessLoading && canAccess('invoices');
+  const canReceive = !accessLoading && canAccess('payments');
+  const canManagePrice = ['owner','admin','manager'].includes(user?.claims.role ?? '');
+  const scope = user ? `${user.uid}:${user.agencyId}:${user.claims.role}` : '';
+  const [dataScope, setDataScope] = useState('');
+  const serial = useRef(0), loadedScope = useRef('');
+  const [billingMember, setBillingMember] = useState<(Member & { billing: MemberBilling }) | null>(null);
+  const [payingMember, setPayingMember] = useState<(Member & { billing: MemberBilling }) | null>(null);
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
   const [trip, setTrip]         = useState<GroupTrip | null>(null);
@@ -243,23 +258,29 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
   const [bulkError,       setBulkError]       = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const requestId = ++serial.current;
+    if (loadedScope.current !== scope) setLoading(true);
+    setNotFound(false);
     try {
       const [tripData, membersData] = await Promise.all([
         apiFetch<{ trip: GroupTrip; stats: TripStats }>(`/api/group-trips/${tripId}`),
         apiFetch<{ members: Member[] }>(`/api/group-trips/${tripId}/members`),
       ]);
+      if (requestId !== serial.current) return;
+      setDataScope(scope); loadedScope.current = scope;
       setTrip(tripData.trip);
       setStats(tripData.stats);
       setMembers(membersData.members);
     } catch {
-      setNotFound(true);
+      if (requestId === serial.current) { setDataScope(scope); setTrip(null); setNotFound(true); }
     } finally {
-      setLoading(false);
+      if (requestId === serial.current) setLoading(false);
     }
-  }, [tripId]);
+  }, [tripId, scope]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); return () => { serial.current++; }; }, [load]);
+  useEffect(() => { setBillingMember(null); setPayingMember(null); setShowAdd(false); setShowBulkModal(false); setSelectedIds(new Set()); }, [scope]);
+  useEffect(() => onDataChange('finance', () => { void load(); }), [load]);
 
   async function updateTripStatus(newStatus: string) {
     setUpdatingStatus(true); setStatusError(null);
@@ -337,7 +358,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
     }
   }
 
-  if (loading) return <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
+  if (loading || dataScope !== scope) return <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
   if (notFound || !trip) return (
     <div className="py-16 text-center space-y-4">
       <p className="text-slate-500">{isAr ? 'الرحلة غير موجودة' : 'Trip not found'}</p>
@@ -395,7 +416,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
                 </span>
               )}
               {trip.pricePerPersonHalalas > 0 && (
-                <span>{formatCurrency(trip.pricePerPersonHalalas, isAr ? 'ar-SA' : 'en-SA')} / {isAr ? 'فرد' : 'person'}</span>
+                <span>{formatCurrency(trip.pricePerPersonHalalas, isAr ? 'ar-SA' : 'en-SA')} / {isAr ? 'فرد' : 'person'} · {trip.priceIncludesVat == null ? (isAr ? 'طريقة الضريبة لم تُحدد' : 'VAT basis not set') : trip.priceIncludesVat ? (isAr ? 'شامل الضريبة' : 'VAT inclusive') : (isAr ? 'قبل الضريبة' : 'Before VAT')}</span>
               )}
             </div>
 
@@ -455,6 +476,19 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
           </div>
         </Card>
       )}
+
+      {canManagePrice && !['completed','cancelled'].includes(trip.status) && <GroupPriceEditor trip={trip} isAr={isAr} onSaved={() => void load()} />}
+      {canInvoice && <Card>
+        <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          {[
+            [isAr ? 'صافي المحصل' : 'Net collected', members.reduce((sum,m) => sum + (m.billing?.paidHalalas ?? 0),0)],
+            [isAr ? 'مستحق الفواتير' : 'Invoice outstanding', members.reduce((sum,m) => sum + (m.billing?.dueHalalas ?? 0),0)],
+            [isAr ? 'غير مفوتر (متوقع)' : 'Unbilled (projected)', members.reduce((sum,m) => sum + (!m.billing?.invoiceId ? m.billing?.totalHalalas ?? 0 : 0),0)],
+            [isAr ? 'رصيد دائن للرد' : 'Refundable credit', members.reduce((sum,m) => sum + (m.billing?.refundableCreditHalalas ?? 0),0)],
+          ].map(([label,amount]) => <div key={String(label)}><p className="text-xs text-slate-500">{label}</p><p className="font-bold">{formatCurrency(Number(amount),isAr?'ar-SA':'en-SA')}</p></div>)}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">{isAr ? 'المدفوع والمتبقي من الفواتير والاستردادات الفعلية. القيم غير المفوترة تقديرية ولا تدخل ذمم العملاء حتى إصدار الفاتورة.' : 'Paid and due values follow actual invoices and refunds. Unbilled projections enter receivables only after invoice issuance.'}</p>
+      </Card>}
 
       {/* Members */}
       <Card>
@@ -524,6 +558,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
                     <th className="py-2 px-2 text-start font-medium hidden sm:table-cell">{isAr ? 'الجواز' : 'Passport'}</th>
                     <th className="py-2 px-2 text-start font-medium">{isAr ? 'التأشيرة' : 'Visa'}</th>
                     <th className="py-2 px-2 text-start font-medium hidden md:table-cell">{isAr ? 'الغرفة' : 'Room'}</th>
+                    {canInvoice && <><th className="py-2 px-2 text-start">{isAr ? 'مدفوع' : 'Paid'}</th><th className="py-2 px-2 text-start">{isAr ? 'متبقٍ' : 'Remaining'}</th></>}
                     <th className="py-2 px-2 text-start font-medium">{isAr ? 'الحالة' : 'Status'}</th>
                     <th className="py-2 px-2 text-start font-medium"></th>
                   </tr>
@@ -580,6 +615,10 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
                             ? <span className="text-xs text-slate-600">{ROOM_TYPE[m.roomType] ? (isAr ? ROOM_TYPE[m.roomType]!.ar : ROOM_TYPE[m.roomType]!.en) : m.roomType}</span>
                             : <span className="text-slate-300 text-xs">—</span>}
                         </td>
+                        {canInvoice && <>
+                          <td className="py-2.5 px-2 whitespace-nowrap">{formatCurrency(m.billing?.paidHalalas ?? 0,isAr?'ar-SA':'en-SA')}</td>
+                          <td className="py-2.5 px-2 whitespace-nowrap">{m.billing?.invoiceId ? formatCurrency(m.billing.dueHalalas,isAr?'ar-SA':'en-SA') : m.billing?.totalHalalas == null ? '—' : <>{formatCurrency(m.billing.totalHalalas,isAr?'ar-SA':'en-SA')}<span className="block text-xs text-slate-500">{isAr ? 'غير مفوتر' : 'Unbilled'}</span></>}</td>
+                        </>}
                         <td className="py-2.5 px-2">
                           {isEditing ? (
                             <Select
@@ -597,14 +636,24 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
                         </td>
                         <td className="py-2.5 px-2">
                           {isEditing ? (
-                            <div className="flex items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {canInvoice && m.billing && (m.billing.invoiceId ? <>
+                                <Link className="text-xs text-brand-700 underline" href={`/${locale}/invoices/${m.billing.invoiceId}`}>{m.billing.invoiceNumber}</Link>
+                                {canReceive && m.billing.dueHalalas > 0 && <Button size="sm" onClick={() => setPayingMember(m as Member & {billing:MemberBilling})}>{isAr ? 'تسجيل دفعة' : 'Record payment'}</Button>}
+                              </> : m.status !== 'cancelled' && <Button size="sm" disabled={!m.billing.totalHalalas || ['cancelled','completed'].includes(trip.status)} onClick={() => setBillingMember(m as Member & {billing:MemberBilling})}>{isAr ? 'فوترة العضو' : 'Invoice member'}</Button>)}
+
                               <Button size="sm" onClick={() => saveEditMember(m.id)} disabled={editSaving}>
                                 {editSaving ? <Spinner size="sm" /> : '✓'}
                               </Button>
                               <Button size="sm" variant="outline" onClick={() => setEditingMemberId(null)}>✕</Button>
                             </div>
                           ) : (
-                            <div className="flex items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {canInvoice && m.billing && (m.billing.invoiceId ? <>
+                                <Link className="text-xs text-brand-700 underline" href={`/${locale}/invoices/${m.billing.invoiceId}`}>{m.billing.invoiceNumber}</Link>
+                                {canReceive && m.billing.dueHalalas > 0 && <Button size="sm" onClick={() => setPayingMember(m as Member & {billing:MemberBilling})}>{isAr ? 'تسجيل دفعة' : 'Record payment'}</Button>}
+                              </> : m.status !== 'cancelled' && <Button size="sm" disabled={!m.billing.totalHalalas || ['cancelled','completed'].includes(trip.status)} onClick={() => setBillingMember(m as Member & {billing:MemberBilling})}>{isAr ? 'فوترة العضو' : 'Invoice member'}</Button>)}
+
                               {m.status !== 'cancelled' && (
                                 <>
                                   <button
@@ -613,13 +662,13 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
                                   >
                                     <Pencil size={13} />
                                   </button>
-                                  <button
+                                  {!m.hasBillingDocument && <button
                                     className="p-1 text-slate-400 hover:text-red-600 transition-colors"
                                     onClick={() => deleteMember(m.id)}
                                     disabled={deletingMemberId === m.id}
                                   >
                                     {deletingMemberId === m.id ? <Spinner size="sm" /> : <Trash2 size={13} />}
-                                  </button>
+                                  </button>}
                                 </>
                               )}
                             </div>
@@ -747,6 +796,8 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
           </Card>
         </div>
       )}
+      {canInvoice && billingMember && user?.agencyId && <MemberBillingModal member={billingMember} tripId={tripId} agencyId={user.agencyId} isAr={isAr} onClose={() => setBillingMember(null)} onIssued={() => void load()} />}
+      {canInvoice && canReceive && payingMember?.billing.invoiceId && user?.agencyId && <ProcessPaymentModal bookingId={payingMember.billing.bookingId ?? undefined} invoiceId={payingMember.billing.invoiceId} agencyId={user.agencyId} remainingDueHalalas={payingMember.billing.dueHalalas} onClose={() => setPayingMember(null)} onSuccess={() => void load()} />}
     </div>
   );
 }

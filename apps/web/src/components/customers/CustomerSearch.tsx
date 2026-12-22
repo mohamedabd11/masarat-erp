@@ -24,6 +24,8 @@ interface CustomerSearchProps {
   onSelect: (c: CustomerRecord) => void;
   placeholder?: string;
   className?: string;
+  searchPath?: string;
+  allowCreate?: boolean;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -271,7 +273,7 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function CustomerSearch({ agencyId, onSelect, placeholder, className }: CustomerSearchProps) {
+export function CustomerSearch({ agencyId, onSelect, placeholder, className, searchPath = '/api/customers', allowCreate = true }: CustomerSearchProps) {
   const locale  = useLocale();
   const isAr    = locale === 'ar';
 
@@ -304,14 +306,14 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
     const timer = setTimeout(async () => {
       try {
         const params = new URLSearchParams({ q: term, limit: '8' });
-        const { customers } = await apiFetch<{ customers: CustomerRecord[] }>(`/api/customers?${params}`, { signal: controller.signal });
+        const { customers } = await apiFetch<{ customers: CustomerRecord[] }>(`${searchPath}?${params}`, { signal: controller.signal });
         if (!controller.signal.aborted) setAnswer({ agencyId, term, rows: customers.map(c => ({ ...c, phone: c.phone ?? '' })) });
       } catch {
         if (!controller.signal.aborted) setAnswer({ agencyId, term, rows: null });
       }
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [agencyId, term, retry]);
+  }, [agencyId, term, retry, searchPath]);
 
   function handleSelect(c: CustomerRecord) {
     saveRecent(agencyId, c);
@@ -422,7 +424,7 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
             )}
 
             {/* Create new button */}
-            <div className="border-t border-slate-100 p-2">
+            {allowCreate && <div className="border-t border-slate-100 p-2">
               <button
                 type="button"
                 onMouseDown={e => { e.preventDefault(); setShowModal(true); setOpen(false); }}
@@ -443,13 +445,13 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className }: C
                 </div>
                 <ChevronRight size={14} className={cn('text-brand-400 flex-shrink-0', isAr && 'rotate-180')} />
               </button>
-            </div>
+            </div>}
           </div>
         )}
       </div>
 
       {/* Quick Create Modal */}
-      {showModal && (
+      {allowCreate && showModal && (
         <QuickCreateModal
           agencyId={agencyId}
           initialName={query}

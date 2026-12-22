@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/Select';
 import { Spinner } from '@/components/ui/Spinner';
 import { apiFetch } from '@/lib/api-client';
 import { formatDate, formatCurrency } from '@/lib/utils';
+import { GroupTaxChoice } from './GroupBilling';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -21,6 +22,7 @@ interface GroupTrip {
   returnDate:            string | null;
   capacity:              number | null;
   pricePerPersonHalalas: number;
+  priceIncludesVat: boolean | null;
   status:                string;
   notes:                 string | null;
   createdAt:             string;
@@ -73,6 +75,8 @@ function CreateModal({ isAr, locale, onClose, onCreated }: CreateModalProps) {
   const [returnDate, setReturnDate] = useState('');
   const [capacity, setCapacity]     = useState('');
   const [pricePerPerson, setPricePerPerson] = useState('');
+  const [priceBasis, setPriceBasis] = useState('');
+  const [taxReady, setTaxReady] = useState(false);
   const [notes, setNotes]           = useState('');
   const [saving, setSaving]         = useState(false);
   const [error, setError]           = useState<string | null>(null);
@@ -80,6 +84,7 @@ function CreateModal({ isAr, locale, onClose, onCreated }: CreateModalProps) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) { setError(isAr ? 'اسم الرحلة مطلوب' : 'Trip name is required'); return; }
+    if (!priceBasis || !taxReady) { setError(isAr ? 'اختر طريقة عرض السعر وانتظر تحميل الضريبة' : 'Choose a price basis and load tax settings'); return; }
     setSaving(true);
     setError(null);
     try {
@@ -92,6 +97,7 @@ function CreateModal({ isAr, locale, onClose, onCreated }: CreateModalProps) {
           returnDate:            returnDate    || undefined,
           capacity:              capacity      ? parseInt(capacity, 10)              : undefined,
           pricePerPersonHalalas: pricePerPerson ? Math.round(parseFloat(pricePerPerson) * 100) : 0,
+          priceIncludesVat: priceBasis === 'inclusive',
           notes:                 notes.trim()  || undefined,
         }),
       });
@@ -161,10 +167,11 @@ function CreateModal({ isAr, locale, onClose, onCreated }: CreateModalProps) {
             </label>
             <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={isAr ? 'ملاحظات...' : 'Notes...'} />
           </div>
+          <GroupTaxChoice value={priceBasis} onChange={setPriceBasis} enteredHalalas={Math.round(Number(pricePerPerson) * 100)} isAr={isAr} onReady={setTaxReady} />
           {error && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
           <div className="flex gap-2 justify-end pt-2">
             <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={saving}>{isAr ? 'إلغاء' : 'Cancel'}</Button>
-            <Button type="submit" size="sm" disabled={saving}>
+            <Button type="submit" size="sm" disabled={saving || !priceBasis || !taxReady}>
               {saving ? <Spinner size="sm" /> : (isAr ? 'إنشاء' : 'Create')}
             </Button>
           </div>
@@ -304,7 +311,7 @@ export function GroupTripsClient({ locale }: { locale: string }) {
                             : `${trip.memberCount}${trip.capacity ? ` / ${trip.capacity}` : ''} members`}
                         </span>
                         {trip.pricePerPersonHalalas > 0 && (
-                          <span>{formatCurrency(trip.pricePerPersonHalalas, isAr ? 'ar-SA' : 'en-SA')} / {isAr ? 'فرد' : 'person'}</span>
+                          <span>{formatCurrency(trip.pricePerPersonHalalas, isAr ? 'ar-SA' : 'en-SA')} / {isAr ? 'فرد' : 'person'} · {trip.priceIncludesVat == null ? (isAr ? 'طريقة الضريبة لم تُحدد' : 'VAT basis not set') : trip.priceIncludesVat ? (isAr ? 'شامل الضريبة' : 'VAT inclusive') : (isAr ? 'قبل الضريبة' : 'Before VAT')}</span>
                         )}
                       </div>
                       {occupancyPct !== null && (

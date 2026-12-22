@@ -4,6 +4,11 @@ import { db } from '@/lib/db';
 import { groupTrips, groupTripMembers } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP } from '@/lib/api-auth';
 
+import { readForAgency } from '@/lib/db-context';
+import { agencyModuleAllowsFeature, userHasFeature } from '@/lib/user-permissions';
+import { checkFeature } from '@/lib/feature-access';
+import { presentGroupMembers } from '@/lib/group-billing';
+
 type RouteCtx = { params: { id: string } };
 
 const VALID_VISA_STATUSES  = new Set(['pending', 'applied', 'approved', 'received', 'rejected']);
@@ -12,26 +17,16 @@ const VALID_ROOM_TYPES     = new Set(['single', 'double', 'triple', 'quad']);
 // ── GET — list members ────────────────────────────────────────────────────────
 export async function GET(req: Request, { params }: RouteCtx) {
   try {
-    const { agencyId } = await verifyAuth(req);
-    const { id: groupTripId } = params;
-
-    const [trip] = await db.select({ id: groupTrips.id })
-      .from(groupTrips)
-      .where(and(eq(groupTrips.id, groupTripId), eq(groupTrips.agencyId, agencyId)));
-    if (!trip) return NextResponse.json({ error: 'الرحلة غير موجودة' }, { status: 404 });
-
-    const members = await db.select()
-      .from(groupTripMembers)
-      .where(and(
-        eq(groupTripMembers.groupTripId, groupTripId),
-        eq(groupTripMembers.agencyId, agencyId),
-      ))
-      .orderBy(asc(groupTripMembers.createdAt));
-
-    return NextResponse.json({ members });
+    const { agencyId, role, permissions, enabledModules } = await verifyAuth(req);
+    return await readForAgency(agencyId, async tx => {
+      const [trip] = await tx.select().from(groupTrips).where(and(eq(groupTrips.id, params.id), eq(groupTrips.agencyId, agencyId)));
+      if (!trip) throw new BusinessError('المجموعة غير موجودة', 404);
+      const members = await tx.select().from(groupTripMembers).where(and(eq(groupTripMembers.groupTripId, params.id), eq(groupTripMembers.agencyId, agencyId))).orderBy(asc(groupTripMembers.createdAt));
+      return NextResponse.json({ members: await presentGroupMembers(tx, agencyId, trip, members, userHasFeature(role, permissions ?? null, 'invoices') && agencyModuleAllowsFeature(enabledModules ?? null, 'invoices') && await checkFeature(agencyId, 'invoices', tx)) });
+    });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
-    return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
+    return NextResponse.json({ error: 'خطأ في تحميل المجموعة' }, { status: 500 });
   }
 }
 

@@ -5,7 +5,8 @@ import { GL } from '@/lib/gl-accounts';
 import { checkCustomerCredit } from '@/lib/customer-credit';
 import { NextResponse } from 'next/server';
 import { eq, and, sql, asc } from 'drizzle-orm';
-import { bookings, bookingLines, agencies, invoices, journalEntries, journalLines, suppliers } from '@/lib/schema';
+import { bookings, bookingLines, agencies, invoices, journalEntries, journalLines, suppliers, groupTripMembers } from '@/lib/schema';
+import { groupPriceAmounts } from '@/lib/group-pricing';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
 import { logAudit } from '@/lib/audit';
 import { checkRateLimit, getClientIp, rateLimitHeaders } from '@/lib/rate-limit';
@@ -124,6 +125,16 @@ export async function POST(request: Request) {
       let finalGrandTotal: number;
 
       if (hasActiveLines) {
+        // A group member's explicit price basis is an immutable server snapshot.
+        // Keep ordinary net-priced lines on their existing strict VAT rule.
+        let groupAmounts: ReturnType<typeof groupPriceAmounts> | null = null;
+        if (details['source'] === 'group_member') {
+          const [member] = await tx.select().from(groupTripMembers).where(and(eq(groupTripMembers.bookingId, bookingId), eq(groupTripMembers.agencyId, agencyId)));
+          if (!member || member.enteredPriceHalalas == null || member.priceIncludesVatSnapshot == null || activeLines.length !== 1 || activeLines[0]!.revenueModel !== 'principal' || activeLines[0]!.quantity !== 1) {
+            throw new BusinessError('بيانات سعر عضو المجموعة تحتاج مراجعة قبل الفوترة', 422);
+          }
+          groupAmounts = groupPriceAmounts(member.enteredPriceHalalas, member.priceIncludesVatSnapshot, isVatRegistered, agency.vatRate ?? 15);
+        }
         for (const line of activeLines) {
           const rate = isVatRegistered && line.vatCategory === 'S' ? (agency.vatRate ?? 15) * 100 : 0;
           const price = line.totalPriceExclVatHalalas;
@@ -131,7 +142,8 @@ export async function POST(request: Request) {
           if (!['S', 'Z', 'E', 'O'].includes(line.vatCategory) || !bookingRates.has(rate)
               || ![price, cost].every(n => Number.isSafeInteger(n) && n >= 0)
               || (isVatRegistered && line.vatRateBps !== rate)
-              || line.vatHalalas !== bookingVat(price, cost, line.revenueModel, rate)) {
+              || (groupAmounts && (price !== groupAmounts.net || line.vatCategory !== groupAmounts.vatCategory || line.vatRateBps !== groupAmounts.rateBps || booking.totalPriceHalalas !== groupAmounts.total))
+              || line.vatHalalas !== (groupAmounts?.vat ?? bookingVat(price, cost, line.revenueModel, rate))) {
             throw new BusinessError('بيانات ضريبة البند لا تطابق الفئة أو معدل المنشأة أو أساس الضريبة. يلزم مراجعة الحجز', 422);
           }
         }
