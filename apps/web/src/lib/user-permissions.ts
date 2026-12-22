@@ -75,10 +75,10 @@ export const ROLE_PRESETS: Record<string, FeatureKey[] | 'all'> = {
   // Accountant — finance sections only.
   accountant: PERMISSION_GROUPS.find(g => g.key === 'finance')?.features ?? [],
   // Agent — day-to-day operations.
-  agent:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features ?? [],
+  agent:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features.filter(f => f !== 'suppliers') ?? [],
   // Viewer — operational sections only; mutations are separately role-gated.
-  viewer:     PERMISSION_GROUPS.find(g => g.key === 'operations')?.features ?? [],
-  staff:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features ?? [],
+  viewer:     PERMISSION_GROUPS.find(g => g.key === 'operations')?.features.filter(f => f !== 'suppliers') ?? [],
+  staff:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features.filter(f => f !== 'suppliers') ?? [],
 };
 
 export function presetFeatures(role: string): FeatureKey[] {

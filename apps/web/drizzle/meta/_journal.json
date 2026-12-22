@@ -99,6 +99,13 @@
       "when": 1797774158747,
       "tag": "0013_zatca_environment_profiles",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797940983763,
+      "tag": "0014_invoice_installment_plans",
+      "breakpoints": true
     }
   ]
 }

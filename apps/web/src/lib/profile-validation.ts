@@ -23,6 +23,16 @@ export function validateProfileFields(body: Record<string, unknown>): string | n
     if (typeof value !== 'string' || !/^\+?[\d ()-]+$/.test(value.trim()) || !/^\d{7,15}$/.test(value.replace(/\D/g,''))) return 'رقم الهاتف غير صالح';
   }
   if (body.crNumber != null && body.crNumber !== '' && (typeof body.crNumber !== 'string' || !/^\d{10}$/.test(body.crNumber.trim()))) return 'السجل التجاري يجب أن يتكون من 10 أرقام';
+  if (body.vatNumber != null && body.vatNumber !== '' && (typeof body.vatNumber !== 'string' || !/^\d{15}$/.test(body.vatNumber.trim()))) return 'الرقم الضريبي يجب أن يتكون من 15 رقمًا';
+  return null;
+}
+
+export function validateSupplierFields(body: Record<string, unknown>, create = false): string | null {
+  if (create && typeof body.nameAr !== 'string') return 'اسم المورد مطلوب';
+  const issue = validateProfileFields(body);
+  if (issue) return issue;
+  if (body.isActive !== undefined && typeof body.isActive !== 'boolean') return 'حالة المورد غير صالحة';
+  if (body.type != null && (typeof body.type !== 'string' || body.type.length > 100 || /[<>\x00-\x1f]/.test(body.type))) return 'نوع المورد غير صالح';
   return null;
 }
 

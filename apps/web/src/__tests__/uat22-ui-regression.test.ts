@@ -10,10 +10,14 @@ import { EmployeesClient } from '@/components/employees/EmployeesClient';
 import { todayIsoDate } from '@/lib/report-dates';
 import { downloadCSV } from '@/lib/csv-download';
 import { PaymentsClient } from '@/components/payments/PaymentsClient';
+import SupplierPaymentsPage from '@/app/[locale]/(dashboard)/supplier-payments/page';
+import { BookingDetailClient } from '@/components/bookings/BookingDetailClient';
+import { InvoiceDetailClient } from '@/components/invoices/InvoiceDetailClient';
+import { BookingsClient } from '@/components/bookings/BookingsClient';
 
-const bookingFixture = vi.hoisted(() => ({ rows: [] as any[], refresh: vi.fn(), canBook:true }));
+const bookingFixture = vi.hoisted(() => ({ rows: [] as any[], refresh: vi.fn(), canBook:true, canFinance:true }));
 vi.mock('@/hooks/useFirestoreBookings', () => ({ useFirestoreBookings: () => ({bookings:bookingFixture.rows,loading:false,error:null,refresh:bookingFixture.refresh}) }));
-vi.mock('@/providers/SubscriptionProvider', () => ({ useSubscription: () => ({isLoading:false,canAccess:(feature:string)=>feature==='bookings'?bookingFixture.canBook:feature!=='receipt_vouchers'}) }));
+vi.mock('@/providers/SubscriptionProvider', () => ({ useSubscription: () => ({isLoading:false,hasSectionPermission:()=>true,canAccess:(feature:string)=>feature==='bookings'?bookingFixture.canBook:feature==='receipt_vouchers'?false:['invoices','payments','accounting','reports','supplier_payments','suppliers'].includes(feature)?bookingFixture.canFinance:true}) }));
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }));
 vi.mock('next/link', () => ({ default: ({ children, ...props }: any) => createElement('a', props, children) }));
@@ -30,6 +34,7 @@ beforeEach(() => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   bookingFixture.rows = [];
   bookingFixture.canBook = true;
+  bookingFixture.canFinance = true;
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
 });
@@ -231,4 +236,115 @@ it('saves an adjusted payslip to the API and reads the same amounts after remoun
   await click('Salaries');
   await vi.waitFor(() => expect(container.textContent).toContain('115.00'));
   expect(container.textContent).not.toContain('Estimated before GOSI');
+});
+
+it('keeps a cancelled approval as a draft and pays its bonus and deduction only after confirmation', async () => {
+  const employee = { id: 'emp', nameAr: 'Employee', employeeNumber: 'E1', nationalityType: 'expat', isActive: true, salaryHalalas: 100000 };
+  const posted: Array<{ path: string; body: any }> = [];
+  vi.stubGlobal('fetch', vi.fn(async (path: string, options?: RequestInit) => {
+    if (path.startsWith('/api/employees?')) return Response.json({ employees: [employee], pagination: { totalPages: 1 } });
+    if (path === '/api/departments') return Response.json({ departments: [] });
+    if (path.startsWith('/api/salary-payments?')) return Response.json({ salaryPayments: [], pagination: { totalPages: 1 } });
+    if (path.startsWith('/api/employees/advances?')) return Response.json({ due: [] });
+    if (path === '/api/employees/contracts') return Response.json({ contracts: [] });
+    if (path === '/api/banking/accounts') return Response.json({ accounts: [] });
+    if (path.startsWith('/api/employees/payslips?')) return Response.json({ payslips: [] });
+    if (prepared(options)) return prepare();
+    const body = JSON.parse(String(options?.body)); posted.push({ path, body });
+    return Response.json(path === '/api/employees/payslips' ? {
+      id: 'slip', netHalalas: 121600, baseSalaryHalalas: 100000,
+      recurringAllowancesHalalas: 0, manualBonusHalalas: 24000, advanceDeduction: 0, gosiEmployee: 0,
+    } : { success: true });
+  }));
+  await act(async () => root.render(createElement(EmployeesClient, { locale: 'en' })));
+  await click('Salaries');
+  await vi.waitFor(() => expect(container.textContent).toContain('Adjust'));
+  await click('Adjust');
+  const fields = [...container.querySelectorAll<HTMLInputElement>('tbody input')];
+  await input(fields[0]!, '240'); await input(fields[1]!, '24');
+  vi.mocked(window.confirm).mockReturnValue(false);
+  await click('Approve and save payslip');
+  expect(posted).toHaveLength(0);
+  await click('Close draft');
+  expect(container.textContent).toContain('Draft');
+  await click('Mark Paid');
+  expect(posted).toHaveLength(0);
+  vi.mocked(window.confirm).mockReturnValue(true);
+  await click('Mark Paid');
+  expect(posted).toEqual([
+    { path: '/api/employees/payslips', body: expect.objectContaining({ otherAllowancesHalalas: 24000, deductionsHalalas: 2400 }) },
+    { path: '/api/salary-payments', body: expect.objectContaining({ amountHalalas: 121600 }) },
+  ]);
+});
+
+it('shows payout reversals as incoming amounts and offers reversal only for an original active payout', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ payments: [
+    { id: 'original', payeeName: 'Original', amountHalalas: 1200, method: 'cash', status: 'reversed', date: '2026-12-22' },
+    { id: 'refund', payeeName: 'Refund', amountHalalas: 1200, method: 'cash', status: 'completed', isRefund: 'true', originalPaymentId: 'original', date: '2026-12-22' },
+    { id: 'active', payeeName: 'Active', amountHalalas: 500, method: 'cash', status: 'completed', date: '2026-12-22' },
+  ], pagination: { totalPages: 1 } })));
+  await act(async () => root.render(createElement(SupplierPaymentsPage)));
+  await vi.waitFor(() => expect(container.textContent).toContain('Original'));
+  expect(buttons().filter(button => button.textContent?.trim() === 'Refund')).toHaveLength(1);
+  expect(container.textContent).toContain('Net payments');
+  expect(container.querySelector('tfoot')?.textContent).toContain('5.00');
+  expect(container.querySelector('tfoot')?.textContent).not.toContain('29.00');
+});
+
+it('hides private booking costs and suppliers even if a stale response still contains them', async () => {
+  bookingFixture.canFinance = false;
+  const fetchMock = vi.fn(async (path: string) => {
+    if (path === '/api/bookings/private') return Response.json({ booking: {
+      id: 'private', agencyId: 'test', bookingNumber: 'BK-PRIVATE', serviceType: 'hotel', status: 'confirmed',
+      customerName: { ar: 'عميل', en: 'Buyer' }, totalPriceHalalas: 24000, costPriceHalalas: 12000, profitHalalas: 12000,
+      createdAt: '2026-12-22', details: {}, pricing: { totalCost: 12000, totalAmount: 24000, revenueModel: 'principal' }, supplierName: 'Secret vendor',
+    } });
+    if (path.endsWith('/lines')) return Response.json({ lines: [{ id: 'line', serviceType: 'hotel', description: 'Hotel stay', status: 'active', totalPriceExclVatHalalas: 24000, vatHalalas: 0, supplierName: 'Secret vendor' }] });
+    if (path.endsWith('/passengers')) return Response.json({ passengers: [] });
+    if (path.startsWith('/api/documents')) return Response.json({ documents: [], uploadAvailable: false });
+    return Response.json({});
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  await act(async () => root.render(createElement(BookingDetailClient, { locale: 'en', bookingId: 'private' })));
+  await vi.waitFor(() => expect(container.textContent).toContain('BK-PRIVATE'));
+  expect(container.textContent).toContain('240.00');
+  expect(container.textContent).not.toMatch(/Cost Price|Service Fee|Secret vendor|120\.00/);
+  expect(fetchMock.mock.calls.some(([path]) => path.startsWith('/api/supplier-payments'))).toBe(false);
+});
+
+it('shows the complete installment schedule on a direct invoice without requesting a booking', async () => {
+  const fetchMock = vi.fn(async (path: string) => {
+    if (path === '/api/invoices/direct') return Response.json({ invoice: { id: 'direct', invoiceNumber: 'INV-DIRECT', bookingId: null, totalHalalas: 27600, paidHalalas: 9200, creditedHalalas: 0, subtotalHalalas: 24000, vatHalalas: 3600, type: '388', status: 'partial' } });
+    if (path === '/api/invoices/direct/payment-plan') return Response.json({
+      plan: { id: 'plan', invoiceId: 'direct', totalAmountHalalas: 27600, remainingHalalas: 18400, numInstallments: 3, status: 'active' },
+      installments: [1, 2, 3].map(n => ({ id: String(n), installmentNumber: n, dueDate: `2027-0${n}-01`, amountHalalas: 9200, originalAmountHalalas: 9200, status: n === 1 ? 'paid' : 'pending' })),
+    });
+    return Response.json({});
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  await act(async () => root.render(createElement(InvoiceDetailClient, { locale: 'en', invoiceId: 'direct' })));
+  await vi.waitFor(() => expect(container.textContent).toContain('Payment Plan'));
+  await vi.waitFor(() => expect(container.textContent).toContain('#3'));
+  expect(container.textContent).toContain('Paid/settled:');
+  expect(container.textContent).toContain('Remaining:');
+  expect(buttons().filter(button => button.textContent?.trim() === 'Pay')).toHaveLength(2);
+  expect(fetchMock.mock.calls.some(([path]) => path.startsWith('/api/bookings'))).toBe(false);
+});
+
+it('shows only invoice existence on booking rows when payment details are not permitted', async () => {
+  bookingFixture.canFinance = false;
+  bookingFixture.rows = [{ id: 'b', bookingNumber: 'BK-23', serviceType: 'hotel', status: 'confirmed', totalPriceHalalas: 24000, hasInvoice: true, createdAt: '2026-12-22' }];
+  await act(async () => root.render(createElement(BookingsClient, { locale: 'en' })));
+  expect(container.textContent).toContain('Invoiced');
+  expect(container.textContent).not.toContain('Unpaid');
+});
+
+it('includes fully credit-settled bookings in their own payment filter and counter', async () => {
+  bookingFixture.rows = [{ id: 'settled', bookingNumber: 'BK-SETTLED', serviceType: 'hotel', status: 'confirmed', totalPriceHalalas: 1000, paidHalalas: 0, invoiceTotalHalalas: 1000, invoiceCreditedHalalas: 1000, invoiceStatus: 'credit_noted', createdAt: '2026-12-22' }];
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ summary: { netCollected: 0, outstanding: 0, asOf: '2026-12-22', aging: { current: 0, days1to30: 0, days31to60: 0, days61to90: 0, days91plus: 0, totalOutstanding: 0 } } })));
+  await act(async () => root.render(createElement(PaymentsClient, { locale: 'en' })));
+  const settled = buttons().find(button => /^Settled\s*1$/.test(button.textContent?.trim() ?? ''));
+  expect(settled).toBeTruthy();
+  await act(async () => settled!.click());
+  expect(container.textContent).toContain('BK-SETTLED');
 });

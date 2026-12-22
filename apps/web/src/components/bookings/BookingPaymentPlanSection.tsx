@@ -42,7 +42,9 @@ interface Installment {
 }
 
 interface Props {
-  bookingId:      string;
+  bookingId?:     string;
+  invoiceId?:     string;
+  onChanged?:     () => void;
   bookingNumber:  string;
   hasInvoice:     boolean;
   locale:         string;
@@ -100,13 +102,13 @@ function InstallmentStatusBadge({ status, isAr }: { status: string; isAr: boolea
 // ── Create Plan Modal ──────────────────────────────────────────────────────────
 
 interface CreatePlanModalProps {
-  bookingId:    string;
+  path:         string;
   isAr:         boolean;
   onClose:      () => void;
   onCreated:    () => void;
 }
 
-function CreatePlanModal({ bookingId, isAr, onClose, onCreated }: CreatePlanModalProps) {
+function CreatePlanModal({ path, isAr, onClose, onCreated }: CreatePlanModalProps) {
   const today = todayIsoDate();
   const [numInstallments, setNumInstallments] = useState('3');
   const [firstDueDate, setFirstDueDate]       = useState(today);
@@ -124,7 +126,7 @@ function CreatePlanModal({ bookingId, isAr, onClose, onCreated }: CreatePlanModa
     setSaving(true);
     setError(null);
     try {
-      await apiFetch(`/api/bookings/${bookingId}/payment-plan`, {
+      await apiFetch(path, {
         method: 'POST',
         body:   JSON.stringify({ numInstallments: n, firstDueDate, notes: notes || undefined }),
       });
@@ -145,6 +147,7 @@ function CreatePlanModal({ bookingId, isAr, onClose, onCreated }: CreatePlanModa
             {isAr ? 'إنشاء خطة أقساط' : 'Create Payment Plan'}
           </CardTitle>
         </CardHeader>
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -201,14 +204,14 @@ function CreatePlanModal({ bookingId, isAr, onClose, onCreated }: CreatePlanModa
 // ── Pay Installment Modal ──────────────────────────────────────────────────────
 
 interface PayInstallmentModalProps {
-  bookingId:     string;
+  path:          string;
   installment:   Installment;
   isAr:          boolean;
   onClose:       () => void;
   onPaid:        () => void;
 }
 
-function PayInstallmentModal({ bookingId, installment, isAr, onClose, onPaid }: PayInstallmentModalProps) {
+function PayInstallmentModal({ path, installment, isAr, onClose, onPaid }: PayInstallmentModalProps) {
   const [paymentMethod, setPaymentMethod] = useState<string>('cash');
   const treasury = useTreasuryAccount(paymentMethod, isAr);
   const [reference, setReference]         = useState('');
@@ -222,7 +225,7 @@ function PayInstallmentModal({ bookingId, installment, isAr, onClose, onPaid }: 
     setError(null);
     try {
       await apiFetch(
-        `/api/bookings/${bookingId}/payment-plan/installments/${installment.id}/pay`,
+        `${path}/installments/${installment.id}/pay`,
         {
           method: 'POST',
           body:   JSON.stringify({
@@ -318,6 +321,8 @@ function PayInstallmentModal({ bookingId, installment, isAr, onClose, onPaid }: 
 
 export function BookingPaymentPlanSection({
   bookingId,
+  invoiceId,
+  onChanged,
   bookingNumber,
   hasInvoice,
   locale,
@@ -325,6 +330,7 @@ export function BookingPaymentPlanSection({
   totalHalalas,
   paidHalalas,
 }: Props) {
+  const path = invoiceId ? `/api/invoices/${invoiceId}/payment-plan` : `/api/bookings/${bookingId}/payment-plan`;
   const isAr = locale === 'ar';
 
   const [plan, setPlan]               = useState<PaymentPlan | null>(null);
@@ -342,7 +348,7 @@ export function BookingPaymentPlanSection({
     setError(null);
     try {
       const data = await apiFetch<{ plan: PaymentPlan | null; installments: Installment[] }>(
-        `/api/bookings/${bookingId}/payment-plan`,
+        path,
       );
       setPlan(data.plan);
       setInstallments(data.installments);
@@ -351,7 +357,7 @@ export function BookingPaymentPlanSection({
     } finally {
       setLoading(false);
     }
-  }, [bookingId, isAr]);
+  }, [path, isAr]);
 
   useEffect(() => { void load(); }, [load, paidHalalas]);
   useEffect(() => onDataChange('finance', () => { void load(); }), [load]);
@@ -362,7 +368,7 @@ export function BookingPaymentPlanSection({
     setCancellingPlan(true);
     setCancelError(null);
     try {
-      await apiFetch(`/api/bookings/${bookingId}/payment-plan`, { method: 'DELETE' });
+      await apiFetch(path, { method: 'DELETE' });
       void load();
     } catch (err) {
       setCancelError(err instanceof Error ? err.message : (isAr ? 'حدث خطأ' : 'An error occurred'));
@@ -407,6 +413,9 @@ export function BookingPaymentPlanSection({
             </div>
           </CardTitle>
         </CardHeader>
+
+        {!loading && !error && <p className="mb-3 text-xs text-slate-600">{isAr ? 'صافي المسدد في الفاتورة: ' : 'Net paid on invoice: '}{formatCurrency(paidHalalas, isAr ? 'ar-SA' : 'en-SA')}
+          {' · '}{isAr ? 'الخطة الجديدة توزّع الرصيد المتبقي فقط؛ الدفعات السابقة لا تتحول إلى أقساط مؤرخة بأثر رجعي.' : 'A new plan schedules only the remaining balance; previous payments are not converted into historical installments.'}</p>}
 
         {!!plan?.settlementGapHalalas && <p role="alert" className="mb-3 text-sm text-amber-800">
           {isAr ? 'عُكست تسوية سابقة بعد دفع قسط. المتبقي الصحيح ظاهر أدناه؛ راجع الفاتورة وسدده منها مباشرة.' : 'A previous settlement was reversed after an installment was paid. The current balance is shown below; review and settle it on the invoice.'}
@@ -470,7 +479,10 @@ export function BookingPaymentPlanSection({
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-slate-900">
                         {formatCurrency(inst.amountHalalas, isAr ? 'ar-SA' : 'en-SA')}
-                      {!!inst.externallySettledHalalas && inst.status !== 'settled' && <p className="text-xs text-emerald-700">{isAr ? 'مسوّى من الفاتورة: ' : 'Settled on invoice: '}{formatCurrency(inst.externallySettledHalalas,isAr?'ar-SA':'en-SA')}</p>}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        {isAr ? 'المسدد/المسوّى: ' : 'Paid/settled: '}{formatCurrency(inst.status === 'paid' || inst.status === 'settled' ? (inst.originalAmountHalalas ?? inst.amountHalalas) : inst.externallySettledHalalas ?? 0, isAr ? 'ar-SA' : 'en-SA')}
+                        {' · '}{isAr ? 'المتبقي: ' : 'Remaining: '}{formatCurrency(['paid','settled'].includes(inst.status) ? 0 : inst.amountHalalas, isAr ? 'ar-SA' : 'en-SA')}
                       </p>
                       <p className="text-xs text-slate-400">
                         {isAr ? 'استحقاق: ' : 'Due: '}
@@ -533,7 +545,7 @@ export function BookingPaymentPlanSection({
 
       {showCreateModal && (
         <CreatePlanModal
-          bookingId={bookingId}
+          path={path}
           isAr={isAr}
           onClose={() => setShowCreateModal(false)}
           onCreated={() => { setShowCreateModal(false); void load(); }}
@@ -542,11 +554,11 @@ export function BookingPaymentPlanSection({
 
       {payingInstallment && (
         <PayInstallmentModal
-          bookingId={bookingId}
+          path={path}
           installment={payingInstallment}
           isAr={isAr}
           onClose={() => setPayingInstallment(null)}
-          onPaid={() => { setPayingInstallment(null); void load(); }}
+          onPaid={() => { setPayingInstallment(null); void load(); onChanged?.(); }}
         />
       )}
     </>

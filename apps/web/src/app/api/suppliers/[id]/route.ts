@@ -3,12 +3,16 @@ import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bookingLines, suppliers, supplierPayments } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP } from '@/lib/api-auth';
+import { validateSupplierFields } from '@/lib/profile-validation';
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
     const { agencyId, role } = await verifyAuth(request);
     assertRole(role, [...ROLES_MANAGER_UP]);
     const body = await request.json() as Record<string, unknown>;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'بيانات المورد غير صالحة' }, { status: 400 });
+    const issue = validateSupplierFields(body);
+    if (issue) return NextResponse.json({ error: issue }, { status: 400 });
     const now = new Date();
     // Allowlist editable fields — never spread the raw body. balanceHalalas
     // (financial, AP-driving) and agencyId/id must not be client-writable.
@@ -17,12 +21,13 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       if (body[k] !== undefined) patch[k] = body[k];
     }
     await db.transaction(async (tx) => {
-      await tx.update(suppliers).set(patch as Partial<typeof suppliers.$inferInsert>)
-        .where(and(eq(suppliers.id, params.id), eq(suppliers.agencyId, agencyId)));
+      const rows = await tx.update(suppliers).set(patch as Partial<typeof suppliers.$inferInsert>)
+        .where(and(eq(suppliers.id, params.id), eq(suppliers.agencyId, agencyId))).returning({ id: suppliers.id });
+      if (!rows.length) throw new BusinessError('المورد غير موجود', 404);
     });
     return NextResponse.json({ success: true });
   } catch (err) {
-    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }
 }

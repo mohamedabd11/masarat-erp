@@ -14,6 +14,7 @@ import { lookupFxRate, fxToHalalas } from '@/lib/fx';
 import { SUPPLIER_PAYMENT_EXPENSE_ACCOUNT, PAYMENT_METHOD_ACCOUNT } from '@/lib/gl-accounts';
 import { buildSupplierPaymentJournalLines, apClearedHalalas } from '@/lib/supplier-payment-journal';
 import { lockActiveSupplier, parseSupplierId } from '@/lib/supplier-link';
+import { reservePayoutReference } from '@/lib/payment-reference';
 
 interface SupplierPaymentBody {
   bankAccountId?: string;
@@ -111,6 +112,7 @@ export async function POST(request: Request) {
     // Preserve keyless clients. Only a caller-supplied key can link separate requests.
     const intent = { ...body, idempotencyKey: body.idempotencyKey ?? crypto.randomUUID() };
     const { result, replayed, delivery } = await postOnce(agencyId, 'supplierPayment', intent, async tx => {
+      const reservedReference = await reservePayoutReference(tx, agencyId, paymentMethod, reference);
       if (expenseCategory === 'supplier' && !supplierId) throw new BusinessError('اختر مورداً من سجل الموردين', 422);
       // A committed retry must not depend on today's rate still being available.
       let resolvedAmountHalalas = amountHalalas;
@@ -172,7 +174,7 @@ export async function POST(request: Request) {
         supplierName:    payeeName,
         amountHalalas:   resolvedAmountHalalas,
         method:          paymentMethod,
-        reference:       reference    ?? null,
+        reference:       reservedReference,
         voucherNumber,
         expenseCategory,
         bookingNumber:   trustedBookingNumber,

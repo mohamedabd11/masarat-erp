@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { userHasFeature } from '@/lib/user-permissions';
 import { bookings, invoices } from '@/lib/schema';
 import { verifyAuth, ApiAuthError } from '@/lib/api-auth';
+import { bookingVisibility, presentBookingData } from '@/lib/booking-visibility';
 
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE     = 200;
@@ -89,7 +90,7 @@ export async function GET(request: Request) {
     }));
 
     return NextResponse.json({
-      bookings: enriched,
+      bookings: presentBookingData(enriched, bookingVisibility(role, permissions)),
       pagination: { page, pageSize, total: Number(total), totalPages: Math.ceil(Number(total) / pageSize) },
     });
   } catch (err) {

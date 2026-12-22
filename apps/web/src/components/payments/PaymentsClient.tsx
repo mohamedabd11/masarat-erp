@@ -21,8 +21,8 @@ import {
 import Link from 'next/link';
 
 interface PaymentsClientProps { locale: string }
-type PaymentFilter = 'all' | 'unpaid' | 'partial' | 'paid' | 'refunded';
-interface CollectionSummary { netCollected: number; outstanding: number; aging: AgingBuckets; asOf: string }
+type PaymentFilter = 'all' | 'unpaid' | 'partial' | 'paid' | 'settled' | 'refunded';
+interface CollectionSummary { netCollected: number; invoiceCollected?: number; unallocatedCollected?: number; outstanding: number; aging: AgingBuckets; asOf: string }
 
 function paymentAmounts(b: BookingListItem) {
   const total = b.invoiceTotalHalalas ?? b.totalPriceHalalas;
@@ -114,7 +114,8 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
 
   const totalPaid = summary?.netCollected ?? 0;
   const totalDue = summary?.outstanding ?? 0;
-  const collectionRate = (totalPaid + totalDue) > 0 ? Math.round((totalPaid / (totalPaid + totalDue)) * 100) : 0;
+  const invoiceCollected = summary?.invoiceCollected ?? totalPaid;
+  const collectionRate = (invoiceCollected + totalDue) > 0 ? Math.round((invoiceCollected / (invoiceCollected + totalDue)) * 100) : 0;
 
   const aging = summary ? [summary.aging.current,summary.aging.days1to30,summary.aging.days31to60,summary.aging.days61to90,summary.aging.days91plus] : [];
 
@@ -134,6 +135,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
     { key: 'unpaid',  ar: 'غير مدفوع', en: 'Unpaid' },
     { key: 'partial', ar: 'دفع جزئي',  en: 'Partial' },
     { key: 'paid',    ar: 'مكتمل',     en: 'Paid' },
+    { key: 'settled', ar: 'تمت التسوية', en: 'Settled' },
     { key: 'refunded',ar: 'مسترد',     en: 'Refunded' },
   ];
 
@@ -176,6 +178,18 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
           </div>
         ))}
       </div>}
+
+      {summary && Number.isFinite(summary.invoiceCollected) && Number.isFinite(summary.unallocatedCollected) && <Card>
+        <h2 className="text-sm font-bold">{isAr ? 'مطابقة المحصّل' : 'Collection reconciliation'}</h2>
+        <p className="mt-2 text-sm text-slate-600">
+          {isAr ? 'صافي تحصيل الفواتير بعد الاستردادات' : 'Net invoice collections after refunds'}: {formatCurrency(summary.invoiceCollected!, fmtLocale)}
+          {' · '}{isAr ? 'سندات ودفعات غير مرتبطة بفواتير' : 'Receipts and payments not allocated to invoices'}: {formatCurrency(summary.unallocatedCollected!, fmtLocale)}
+          {' · '}{isAr ? 'الإجمالي' : 'Total'}: {formatCurrency(totalPaid, fmtLocale)}
+        </p>
+        <p className="mt-1 text-xs text-slate-500">{isAr
+          ? 'صفحة الفواتير تعرض الجزء المرتبط بالفواتير فقط. الأرصدة الافتتاحية ليست تحصيلاً نقدياً ولا تدخل هذه المطابقة.'
+          : 'The invoices page shows only the invoice allocation. Opening balances are not cash collections and are excluded from this reconciliation.'}</p>
+      </Card>}
 
       {maySeeVouchers && vouchers.length > 0 && <Card>
         <div className="mb-3 flex justify-between gap-2">

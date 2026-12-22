@@ -471,7 +471,7 @@ function AgencySettings() {
         const d = data.agency;
         if (d.nameAr)        setNameAr(d.nameAr);
         if (d.nameEn)        setNameEn(d.nameEn);
-        if (d.logoUrl)       setLogoUrl(d.logoUrl);
+        setLogoUrl(d.logoUrl ?? '');
         setIsVatRegistered(d.isVatRegistered === true);
         setDeveloperZatcaAvailable(d.developerZatcaAvailable === true);
         setVatNumber(d.vatNumber ?? '');
@@ -859,6 +859,20 @@ function AgencySettings() {
     } finally {
       setLogoUploading(false);
     }
+  }
+
+  async function removeLogo() {
+    if (logoUploading || !window.confirm(isAr ? 'حذف شعار الوكالة والعودة إلى الشعار الافتراضي؟' : 'Remove the agency logo and use the default?')) return;
+    setLogoUploading(true);
+    setLogoError('');
+    try {
+      const { apiFetch } = await import('@/lib/api-client');
+      await apiFetch('/api/settings', { method: 'PATCH', body: JSON.stringify({ logoUrl: '' }) });
+      setLogoUrl('');
+      cancelLogoPending();
+    } catch (error) {
+      setLogoError(error instanceof Error ? error.message : (isAr ? 'تعذر حذف الشعار' : 'Could not remove the logo'));
+    } finally { setLogoUploading(false); }
   }
 
   async function handleSave() {
@@ -1268,6 +1282,9 @@ function AgencySettings() {
                           <ImagePlus size={15} />
                           {isAr ? (logoUrl ? 'تغيير الشعار' : 'اختيار شعار') : (logoUrl ? 'Change Logo' : 'Choose Logo')}
                         </label>
+                        {logoUrl && <Button size="sm" variant="ghost" disabled={logoUploading} onClick={() => void removeLogo()}>
+                          {isAr ? 'حذف الشعار' : 'Remove logo'}
+                        </Button>}
                         <p className="text-xs text-slate-400">
                           {isAr ? 'PNG · JPG · WebP · GIF — حد أقصى 10MB' : 'PNG · JPG · WebP · GIF — max 10MB'}
                         </p>
@@ -2030,9 +2047,10 @@ function AgencySettings() {
                     <XCircle size={16} className="text-red-600 flex-shrink-0 mt-0.5" />
                     <div>
                       <p className="text-sm font-semibold text-red-900">
-                        {isAr ? 'خطأ في الاتصال بـ ZATCA' : 'ZATCA Connection Error'}
+                        {isAr ? 'فشلت آخر محاولة تأهيل في البيئة المحددة' : 'Last onboarding attempt failed in the selected environment'}
                       </p>
                       <p className="text-xs text-red-700 mt-1 font-mono">{zatcaStatusData.errorMessage}</p>
+                      <p className="mt-1 text-xs text-red-800">{isAr ? 'هذه نتيجة محفوظة للمحاولة السابقة، وليست فحص اتصال جديدًا ولا حالة بيئة المطورين المنفصلة.' : 'This is the saved result of the previous attempt, not a new connection check or the status of the separate developer environment.'}</p>
                     </div>
                   </div>
                 )}

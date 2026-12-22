@@ -6,6 +6,7 @@ import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP }
 import { requireFeature } from '@/lib/feature-access';
 import { isIsoDate, isNonNegativeInteger } from '@/lib/hr-validation';
 import { logAudit } from '@/lib/audit';
+import { employeeIdentity, reserveEmployeeIdentity } from '@/lib/employee-identity';
 
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE     = 200;
@@ -90,6 +91,7 @@ export async function POST(request: Request) {
     const empNum = body.employeeNumber?.trim() || `EMP-${Date.now()}`;
     if (empNum.length > 64) return NextResponse.json({ error: 'رقم الموظف طويل جداً' }, { status: 400 });
     await db.transaction(async (tx) => {
+      await reserveEmployeeIdentity(tx, agencyId, [body.nationalId, body.iqamaNumber]);
       let departmentCode = body.department?.trim() || null;
       if (body.departmentId) {
         const [department] = await tx.select({ code: departments.code }).from(departments)
@@ -104,7 +106,7 @@ export async function POST(request: Request) {
         departmentId: body.departmentId || null, department: departmentCode, position: body.position?.trim() || null,
         hireDate: body.hireDate || null, salaryHalalas: body.salaryHalalas ?? 0,
         phone: body.phone?.trim() || null, email: body.email?.trim() || null,
-        nationalId: body.nationalId?.trim() || null, iqamaNumber: body.iqamaNumber?.trim() || null,
+        nationalId: employeeIdentity(body.nationalId), iqamaNumber: employeeIdentity(body.iqamaNumber),
         nationalityType: body.nationalityType,
         gosiScheme,
         gosiEnrollmentDate: body.gosiEnrollmentDate || null,

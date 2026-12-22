@@ -1,7 +1,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { getTestDb, closeTestDb, SKIP_IF_NO_DB, sql } from './test-db';
-import { agencies, users, agencyFeatures, journalEntries, journalLines, bookings as reservations, suppliers as vendors, supplierPayments } from '@/lib/schema';
+import { agencies, users, agencyFeatures, journalEntries, journalLines, bookings as reservations, suppliers as vendors, supplierPayments, bookingLines, invoices } from '@/lib/schema';
+import { GET as notificationFeed } from '@/app/api/notifications/route';
+import { GET as bookingList } from '@/app/api/bookings/route';
+import { GET as bookingDetail } from '@/app/api/bookings/[id]/route';
+import { GET as serviceLines } from '@/app/api/bookings/[id]/lines/route';
+import { PATCH as changeLine } from '@/app/api/bookings/[id]/lines/[lineId]/route';
+import { GET as supplierList } from '@/app/api/suppliers/route';
+import { GET as supplierOptions } from '@/app/api/bookings/supplier-options/route';
+import { GET as bookingPlan, POST as createBookingPlan, DELETE as cancelBookingPlan } from '@/app/api/bookings/[id]/payment-plan/route';
 import { GET as globalSearch } from '@/app/api/search/route';
 import { GET as journalById } from '@/app/api/accounting/journal/route';
 import { GET as reportAccess } from '@/app/api/reports/access/route';
@@ -88,11 +96,59 @@ describe.skipIf(SKIP_IF_NO_DB)('financial report authorization on PostgreSQL', (
   });
   afterEach(async () => { await getTestDb().delete(agencyFeatures).where(eq(agencyFeatures.agencyId, id)); });
   afterAll(async () => {
-    for (const table of ['agency_features', 'journal_lines', 'journal_entries', 'users']) {
+    for (const table of ['agency_features', 'invoices', 'booking_lines', 'bookings', 'journal_lines', 'journal_entries', 'users']) {
       await sql("DELETE FROM " + table + " WHERE agency_id='" + id + "'");
     }
     await sql("DELETE FROM agencies WHERE id='" + id + "'");
     await closeTestDb();
+  });
+  it('keeps supplier names and nested costs out of booking staff responses, including operational updates', async () => {
+    const booking = id + '-private-booking', line = id + '-private-line';
+    await getTestDb().insert(reservations).values({
+      id: booking, agencyId: id, bookingNumber: 'BOOK-23', serviceType: 'flight', totalPriceHalalas: 24000,
+      costPriceHalalas: 12000, profitHalalas: 12000, details: { supplierName: 'Hidden vendor', totalCost: 12000, items: [{ cost: 12000, supplierId: 'secret', price: 24000 }] },
+    });
+    await getTestDb().insert(bookingLines).values({ id: line, agencyId: id, bookingId: booking, serviceType: 'flight', description: 'Flight', totalCostHalalas: 12000, totalPriceExclVatHalalas: 24000, supplierName: 'Hidden vendor' });
+    const request = (path: string, body?: object) => new Request('http://localhost/api/' + path, { headers: { Authorization: 'Bearer fixture' }, method: body ? 'PATCH' : 'GET', body: body && JSON.stringify(body) });
+    await assign('agent', '["bookings","suppliers","invoices","accounting","reports","supplier_payments"]');
+    for (const response of [
+      await bookingList(request('bookings')),
+      await bookingDetail(request('bookings/' + booking), { params: { id: booking } }),
+      await serviceLines(request(`bookings/${booking}/lines`), { params: { id: booking } }),
+      await changeLine(request(`bookings/${booking}/lines/${line}`, { operationalStatus: 'confirmed' }), { params: { id: booking, lineId: line } }),
+    ]) {
+      expect(response.status, await response.clone().text()).toBe(200);
+      const text = await response.text();
+      expect(text).not.toMatch(/cost|profit|supplier|Hidden vendor|commission/i);
+      expect(text).toContain('24000');
+    }
+    expect((await supplierList(request('suppliers'))).status).toBe(403);
+    expect((await supplierOptions(request('bookings/supplier-options'))).status).toBe(403);
+    expect((await bookingPlan(request(`bookings/${booking}/payment-plan`), { params: { id: booking } })).status).toBe(403);
+    await assign('manager', '["bookings"]');
+    expect((await createBookingPlan(request(`bookings/${booking}/payment-plan`, {}), { params: { id: booking } })).status).toBe(403);
+    expect((await cancelBookingPlan(request(`bookings/${booking}/payment-plan`), { params: { id: booking } })).status).toBe(403);
+    await assign('owner', null);
+    const own = await bookingDetail(request('bookings/' + booking), { params: { id: booking } });
+    expect((await own.json()).booking.costPriceHalalas).toBe(12000);
+    await assign('accountant', '["bookings","supplier_payments"]');
+    expect((await supplierOptions(request('supplier-payments/supplier-options'))).status).toBe(200);
+    expect((await supplierList(request('suppliers'))).status).toBe(403);
+    const financial = await bookingDetail(request('bookings/' + booking), { params: { id: booking } });
+    expect((await financial.json()).booking.costPriceHalalas).toBe(12000);
+  });
+
+  it('omits financial notifications for booking agents even with old stored grants', async () => {
+    await getTestDb().insert(invoices).values({ id: id + '-notice', agencyId: id, invoiceNumber: 'INV-NOTICE', issueDate: '2000-01-01', totalHalalas: 5000, status: 'issued' });
+    const request = () => new Request('http://localhost/api/notifications', { headers: { Authorization: 'Bearer fixture' } });
+    await assign('owner', null);
+    const owner = await notificationFeed(request());
+    expect(owner.status).toBe(200);
+    expect((await owner.json()).notifications).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'overdue_invoice' })]));
+    await assign('agent', '["bookings","invoices","accounting","reports"]');
+    const agent = await notificationFeed(request());
+    expect(agent.status).toBe(200);
+    expect((await agent.json()).notifications.some((row: any) => ['overdue_invoice', 'overdue_installment', 'recurring_due'].includes(row.type))).toBe(false);
   });
   it('finds and opens a journal using accounting grants and its own agency scope', async () => {
     const other = 'other-' + crypto.randomUUID();

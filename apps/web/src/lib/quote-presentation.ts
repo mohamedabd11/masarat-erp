@@ -1,6 +1,10 @@
 import { todayIsoDate } from '@/lib/report-dates';
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'converted';
 
+export function isQuoteExpired(validUntil: string | null, now = new Date()): boolean {
+  return !!validUntil && validUntil < todayIsoDate(now);
+}
+
 export interface QuoteItem {
   serviceType: string;
   customLabel?: string;
@@ -136,6 +140,11 @@ export function prepareQuote(input: unknown, now = new Date()): PreparedQuote {
     throw new QuotePayloadError('حالة عرض السعر غير صالحة');
   }
   const today = todayIsoDate(now);
+  const issueDate = dateText(body['issueDate'], 'تاريخ الإصدار', today);
+  const validUntil = dateText(body['expiryDate'] ?? body['validUntil'], 'تاريخ الصلاحية', today);
+  if (['accepted', 'sent'].includes(rawStatus) && isQuoteExpired(validUntil, now)) {
+    throw new QuotePayloadError('لا يمكن قبول أو إرسال عرض منتهي الصلاحية');
+  }
   return {
     customerId: optionalText(body['customerId']),
     customerName,
@@ -147,8 +156,8 @@ export function prepareQuote(input: unknown, now = new Date()): PreparedQuote {
     vatHalalas,
     totalHalalas,
     status: rawStatus as PreparedQuote['status'],
-    issueDate: dateText(body['issueDate'], 'تاريخ الإصدار', today),
-    validUntil: dateText(body['expiryDate'] ?? body['validUntil'], 'تاريخ الصلاحية', today),
+    issueDate,
+    validUntil,
     notes: optionalText(body['notes']),
     terms: optionalText(body['terms']),
   };
@@ -192,8 +201,9 @@ function epoch(date: string | null, fallback: Date): number {
   return Number.isNaN(parsed.getTime()) ? fallback.getTime() : parsed.getTime();
 }
 
-export function presentQuote(row: StoredQuote): PresentedQuote {
-  const status = row.status === 'approved' ? 'accepted' : row.status;
+export function presentQuote(row: StoredQuote, now = new Date()): PresentedQuote {
+  const storedStatus = row.status === 'approved' ? 'accepted' : row.status;
+  const status = ['draft', 'sent', 'accepted'].includes(storedStatus) && isQuoteExpired(row.validUntil, now) ? 'expired' : storedStatus;
   const safeStatus: QuoteStatus = ['draft', 'sent', 'accepted', 'rejected', 'expired', 'converted'].includes(status)
     ? status as QuoteStatus
     : 'draft';

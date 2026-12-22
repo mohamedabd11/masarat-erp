@@ -10,6 +10,7 @@ import { useAuth } from '@masarat/firebase';
 import { BookingCancellationDialog } from './BookingCancellationDialog';
 import { SupplierPicker, type SupplierOption } from '@/components/suppliers/SupplierPicker';
 import Link from 'next/link';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 
 interface BookingLine {
   id: string;
@@ -73,6 +74,8 @@ function OpStatusBadge({ status, isAr }: { status: string; isAr: boolean }) {
 export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice, onChanged }: Props) {
   const isAr = locale === 'ar';
   const { user } = useAuth();
+  const { canAccess, isLoading } = useSubscription();
+  const canViewSuppliers = !isLoading && (canAccess('suppliers') || canAccess('supplier_payments'));
 
   const [lines, setLines]         = useState<BookingLine[]>([]);
   const [loading, setLoading]     = useState(true);
@@ -135,7 +138,7 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
   const fmt = isAr ? 'ar-SA' : 'en-SA';
   const role = user?.claims.role ?? '';
   const canCancelLine = !isCancelled && !hasInvoice && ['owner', 'admin', 'manager'].includes(role);
-  const canLinkSupplier = !isCancelled && !hasInvoice && ['owner', 'admin', 'manager', 'accountant', 'staff', 'agent'].includes(role);
+  const canLinkSupplier = canViewSuppliers && !isCancelled && !hasInvoice && ['owner', 'admin', 'manager', 'accountant'].includes(role);
 
   return (
     <Card>
@@ -208,7 +211,7 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
 
                     {/* Description */}
                     <p className="text-sm text-slate-700">{line.description}</p>
-                    {line.supplierName && <p className="text-xs text-slate-600">
+                    {canViewSuppliers && line.supplierName && <p className="text-xs text-slate-600">
                       {isAr ? 'المورد' : 'Supplier'} · {line.supplierId ? (
                         <Link className="text-brand-700 underline" href={`/${locale}/suppliers/${encodeURIComponent(line.supplierId)}`}>
                           {line.supplierName}

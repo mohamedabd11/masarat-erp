@@ -20,6 +20,7 @@ import { InvoiceSupplier } from '@/components/invoices/InvoiceSupplier';
 import { RefundCustomerCreditModal } from '@/components/invoices/RefundCustomerCreditModal';
 import { invoiceOutstanding, invoiceSettlementStatus, isCreditNote as isCreditNoteDocument, refundableCustomerCredit, vatCategoryLabel } from '@/lib/invoice-presentation';
 import { useAuth } from '@masarat/firebase';
+import { BookingPaymentPlanSection } from '@/components/bookings/BookingPaymentPlanSection';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -137,6 +138,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
 
   const [zatcaEnvironment, setZatcaEnvironment] = useState<string | null>(null);
   const [invoice, setInvoice] = useState<FirestoreInvoice | null>(null);
+  const [planRefresh, setPlanRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [isVatRegistered, setIsVatRegistered] = useState(false);
@@ -197,7 +199,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
 
     void load();
     return () => { cancelled = true; };
-  }, [invoiceId]);
+  }, [invoiceId, planRefresh]);
 
   if (loading) {
     return <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
@@ -319,6 +321,11 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
         </div>
       </div>
       {!!invoice.bookingId && !isCreditNote && <InvoiceSupplier key={invoice.id} invoiceId={invoiceId} locale={locale} />}
+      {!isCreditNote && <BookingPaymentPlanSection invoiceId={invoiceId} bookingId={invoice.bookingId || undefined}
+        bookingNumber={invoice.bookingNumber ?? invoice.invoiceNumber} locale={locale} hasInvoice
+        isCancelled={['cancelled', 'refunded', 'credit_noted', 'draft'].includes(invoice.status)}
+        totalHalalas={invoice.totalHalalas} paidHalalas={invoice.paidHalalas}
+        onChanged={() => setPlanRefresh(value => value + 1)} />}
 
       {/* ── Invoice meta card ────────────────────────────────────────────────── */}
       <Card>

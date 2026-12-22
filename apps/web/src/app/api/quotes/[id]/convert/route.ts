@@ -7,6 +7,8 @@ import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP } f
 import { bookingRates, bookingVat } from '@/lib/booking-vat';
 import { getNextBookingNumber } from '@/lib/invoice-counter';
 import { logAudit } from '@/lib/audit';
+import { isQuoteExpired } from '@/lib/quote-presentation';
+import { todayIsoDate } from '@/lib/report-dates';
 
 const CONVERTIBLE_STATUSES = new Set(['accepted', 'approved', 'sent']);
 
@@ -101,6 +103,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
       if (!CONVERTIBLE_STATUSES.has(quote.status)) {
         throw new BusinessError(`لا يمكن تحويل عرض السعر بحالة '${quote.status}'. يجب أن تكون الحالة مقبولة أو مُرسلة`, 422);
       }
+      if (isQuoteExpired(quote.validUntil)) throw new BusinessError('انتهت صلاحية عرض السعر. أنشئ عرضًا جديدًا قبل التحويل', 422);
 
       const [agency] = await tx.select({ isVatRegistered: agencies.isVatRegistered, vatRate: agencies.vatRate })
         .from(agencies).where(eq(agencies.id, agencyId));
@@ -117,7 +120,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
         throw new BusinessError('تكلفة عرض السعر غير صالحة', 422);
       }
       const now = new Date();
-      const bookingNumber = await getNextBookingNumber(agencyId, now.getFullYear(), tx);
+      const bookingNumber = await getNextBookingNumber(agencyId, Number(todayIsoDate(now).slice(0, 4)), tx);
       const bookingId = crypto.randomUUID();
 
       await tx.insert(bookings).values({

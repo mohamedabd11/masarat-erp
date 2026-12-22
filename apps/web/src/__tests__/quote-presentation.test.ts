@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { prepareQuote, presentQuote, validateQuoteTax } from '@/lib/quote-presentation';
+import { isQuoteExpired, prepareQuote, presentQuote, validateQuoteTax } from '@/lib/quote-presentation';
 
 describe('quote presentation contract', () => {
   it('يحفظ جميع الحقول التي ترسلها شاشة عرض السعر دون فقدها', () => {
@@ -34,11 +34,23 @@ describe('quote presentation contract', () => {
       vatHalalas: 1_500, totalHalalas: 11_500, status: 'approved', issueDate: '2026-08-01',
       validUntil: '2026-08-08', notes: null, terms: null, convertedToBookingId: null,
       createdAt: new Date('2026-08-01T10:00:00.000Z'),
-    });
+    }, new Date('2026-08-04T00:00:00Z'));
     expect(shown).toMatchObject({
       customerNameAr: 'عميل', customerNameEn: 'عميل', status: 'accepted',
       grandTotalHalalas: 11_500, vatHalalas: 1_500,
     });
+  });
+
+  it('expires on the next Riyadh date rather than midnight UTC and keeps undated legacy quotes usable', () => {
+    expect(isQuoteExpired('2026-12-22', new Date('2026-12-22T20:59:59Z'))).toBe(false);
+    expect(isQuoteExpired('2026-12-22', new Date('2026-12-22T21:00:00Z'))).toBe(true);
+    expect(isQuoteExpired(null)).toBe(false);
+  });
+
+  it('does not allow bypassing expiry by creating an already accepted quote', () => {
+    expect(() => prepareQuote({ customerNameAr: 'عميل', status: 'accepted', validUntil: '2000-01-01',
+      items: [{ serviceType: 'hotel', quantity: 1, unitPriceSAR: 100 }],
+    })).toThrow(/منتهي/);
   });
 
   it('يطابق الضريبة مع حالة تسجيل الوكالة ومعدلها', () => {

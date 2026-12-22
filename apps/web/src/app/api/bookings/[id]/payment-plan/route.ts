@@ -8,13 +8,15 @@ import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP, RO
 import { generateInstallmentSchedule } from '@/lib/payment-plans';
 import { planSettlement, planSettlementGap } from '@/lib/plan-settlement';
 import { readForAgency } from '@/lib/db-context';
+import { userHasFeature } from '@/lib/user-permissions';
 
 type RouteCtx = { params: { id: string } };
 
 // ── GET — get active plan + installments for a booking ───────────────────────
 export async function GET(req: Request, { params }: RouteCtx) {
   try {
-    const { agencyId } = await verifyAuth(req);
+    const { agencyId, role, permissions } = await verifyAuth(req);
+    if (!userHasFeature(role, permissions ?? null, 'invoices')) throw new BusinessError('ليس لديك صلاحية لعرض خطة التحصيل', 403);
     return await readForAgency(agencyId, async db => {
       const bookingId = params.id;
 
@@ -70,8 +72,9 @@ export async function GET(req: Request, { params }: RouteCtx) {
 // ── POST — create a new payment plan ────────────────────────────────────────
 export async function POST(req: Request, { params }: RouteCtx) {
   try {
-    const { uid, agencyId, role } = await verifyAuth(req);
+    const { uid, agencyId, role, permissions } = await verifyAuth(req);
     assertRole(role, [...ROLES_MANAGER_UP]);
+    if (!userHasFeature(role, permissions ?? null, 'invoices')) throw new BusinessError('ليس لديك صلاحية لإدارة خطة التحصيل', 403);
     const bookingId = params.id;
 
     const body = await req.json() as Record<string, unknown>;
@@ -101,7 +104,7 @@ export async function POST(req: Request, { params }: RouteCtx) {
         throw new BusinessError('لا يمكن إنشاء خطة أقساط لحجز ملغى', 400);
       }
 
-      // Must have a live invoice
+      // Serialize with invoice-native plan creation before checking for an active plan.
       const [invoice] = await tx.select({
         id: invoices.id,
         totalHalalas: invoices.totalHalalas,
@@ -133,7 +136,7 @@ export async function POST(req: Request, { params }: RouteCtx) {
           eq(paymentPlans.agencyId, agencyId),
           eq(paymentPlans.status, 'active'),
         ))
-        .limit(1);
+        .limit(1).for('update');
       if (existingPlan) {
         throw new BusinessError('يوجد بالفعل خطة أقساط نشطة لهذا الحجز', 409);
       }
@@ -197,8 +200,9 @@ function isIsoDateOnly(value: string): boolean {
 // ── DELETE — cancel the active plan ─────────────────────────────────────────
 export async function DELETE(req: Request, { params }: RouteCtx) {
   try {
-    const { agencyId, role } = await verifyAuth(req);
+    const { agencyId, role, permissions } = await verifyAuth(req);
     assertRole(role, [...ROLES_MANAGER_UP]);
+    if (!userHasFeature(role, permissions ?? null, 'invoices')) throw new BusinessError('ليس لديك صلاحية لإدارة خطة التحصيل', 403);
     const bookingId = params.id;
 
     const [plan] = await db.select({ id: paymentPlans.id })

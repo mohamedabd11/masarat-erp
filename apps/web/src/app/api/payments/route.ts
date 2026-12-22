@@ -2,8 +2,9 @@ import { readForAgency } from '@/lib/db-context';
 import { getAgingReport } from '@/lib/ar-aging';
 import { todayIsoDate } from '@/lib/report-dates';
 import { NextResponse } from 'next/server';
-import { eq, and, desc, count, inArray, or, sql } from 'drizzle-orm';
-import { invoices, payments, receiptVouchers } from '@/lib/schema';
+import { eq, and, desc, count, inArray, or } from 'drizzle-orm';
+import { invoices, payments } from '@/lib/schema';
+import { getCollectionSummary } from '@/lib/collection-summary';
 import { verifyAuth, ApiAuthError, BusinessError } from '@/lib/api-auth';
 import { requireFeature } from '@/lib/feature-access';
 
@@ -46,32 +47,14 @@ export async function GET(request: Request) {
         .limit(pageSize)
         .offset(offset);
 
-      const [paymentSummary] = await db
-        .select({
-          netCollected: sql<number>`cast(coalesce(sum(${payments.amountHalalas}), 0) as double precision)`,
-        })
-        .from(payments)
-        .where(and(...conditions));
-
-      const [receiptSummary] = await db.select({
-        net: sql<string>`coalesce(sum(case when ${receiptVouchers.isRefund} = 'true'
-          then -abs(${receiptVouchers.amountHalalas}) else abs(${receiptVouchers.amountHalalas}) end), 0)`,
-      }).from(receiptVouchers).where(and(
-        eq(receiptVouchers.agencyId, agencyId),
-        customerId ? or(eq(receiptVouchers.customerId, customerId), inArray(receiptVouchers.invoiceId,
-          db.select({ id: invoices.id }).from(invoices)
-            .where(and(eq(invoices.agencyId, agencyId), eq(invoices.customerId, customerId))))) : undefined,
-        sql`not exists (select 1 from ${payments} where ${payments.agencyId} = ${agencyId}
-          and ${payments.voucherNumber} = ${receiptVouchers.voucherNumber}
-          and ${payments.journalEntryId} = ${receiptVouchers.journalEntryId})`,
-      ));
+      const collection = await getCollectionSummary(db, agencyId, customerId);
 
       const asOf = todayIsoDate();
       const aging = await getAgingReport(db, agencyId, asOf, customerId ?? null);
       return NextResponse.json({
         payments: rows,
         summary: {
-          netCollected: Number(paymentSummary?.netCollected ?? 0) + Number(receiptSummary?.net ?? 0),
+          ...collection,
           outstanding: aging.summary.totalOutstanding,
           aging: aging.summary,
           asOf,

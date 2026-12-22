@@ -822,6 +822,8 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
   const [showEditId, setShowEditId] = useState<string | null>(null);
   const [editBonus, setEditBonus]   = useState('');
   const [editDeduct, setEditDeduct] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, { bonus: number; deductions: number }>>({});
+  const draftKey = (employeeId: string) => `${agencyId}:${month}:${employeeId}`;
   const [saving, setSaving]         = useState(false);
   const isFutureMonth               = month > currentMonth();
 
@@ -891,10 +893,20 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
       netSalary: compensation.baseSalaryHalalas + compensation.recurringAllowancesHalalas - advanceDeduction,
       status: 'unpaid', agencyId,
     };
+    const draft = drafts[draftKey(emp.id)];
+    if (draft) Object.assign(virtual, draft, {
+      netSalary: virtual.baseSalary + virtual.recurringAllowances + draft.bonus - draft.deductions - advanceDeduction,
+    });
     return { emp, pay: virtual };
   });
 
   async function markPaid(emp: Employee, pay: SalaryPayment) {
+    const confirmation = pay.id
+      ? (isAr ? `صرف صافي القسيمة المعتمدة ${formatCurrency(pay.netSalary, 'ar-SA')}؟` : `Pay the approved net salary ${formatCurrency(pay.netSalary, 'en-SA')}?`)
+      : (isAr
+        ? `اعتماد القسيمة وصرفها؟ المكافأة ${formatCurrency(pay.bonus ?? 0, 'ar-SA')}، الخصم اليدوي ${formatCurrency(pay.deductions, 'ar-SA')}، الصافي التقديري قبل التأمينات ${formatCurrency(pay.netSalary, 'ar-SA')}.`
+        : `Approve and pay this payslip? Bonus ${formatCurrency(pay.bonus ?? 0, 'en-SA')}, manual deduction ${formatCurrency(pay.deductions, 'en-SA')}, estimated net before GOSI ${formatCurrency(pay.netSalary, 'en-SA')}.`);
+    if (!window.confirm(confirmation)) return;
     setActionId(emp.id);
     setPaymentError('');
     setPaymentSuccess('');
@@ -965,22 +977,30 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
     setEditDeduct(salaryDisplayValue(pay.deductions));
   }
 
+  function saveDraft(emp: Employee, pay: SalaryPayment) {
+    if (![editBonus, editDeduct].every(value => value.trim() === '' || /^\d+(?:\.\d{1,2})?$/.test(value.trim()))) {
+      throw new Error(isAr ? 'أدخل مكافأة وخصمًا صالحين بحد أقصى منزلتين عشريتين' : 'Enter valid bonus and deduction amounts with up to two decimals');
+    }
+    const bonus = salaryToHalalas(editBonus), deductions = salaryToHalalas(editDeduct);
+    const net = pay.baseSalary + pay.recurringAllowances + bonus - deductions - pay.advanceDeduction;
+    if (![bonus, deductions, net].every(Number.isSafeInteger) || net < 0) {
+      throw new Error(isAr ? 'الخصومات تتجاوز الاستحقاق أو المبلغ غير صالح' : 'Deductions exceed earnings or the amount is invalid');
+    }
+    setDrafts(previous => ({ ...previous, [draftKey(emp.id)]: { bonus, deductions } }));
+    return { bonus, deductions };
+  }
+
+  function closeDraft(emp: Employee, pay: SalaryPayment) {
+    try { saveDraft(emp, pay); setShowEditId(null); setPaymentError(''); }
+    catch (err) { setPaymentError(err instanceof Error ? err.message : String(err)); }
+  }
+
   async function saveAdjustments(emp: Employee, pay: SalaryPayment) {
     if (pay.id || saving || isFutureMonth) return;
     setSaving(true);
     setPaymentError('');
     try {
-      const bonus      = salaryToHalalas(editBonus);
-      const deductions = salaryToHalalas(editDeduct);
-      const netSalary  = pay.baseSalary + pay.recurringAllowances + bonus - deductions - pay.advanceDeduction;
-      if (netSalary < 0) {
-        alert(
-          isAr
-            ? `الراتب الصافي سالب (${(netSalary / 100).toFixed(2)} ر.س) — يرجى مراجعة الخصومات`
-            : `Net salary is negative (${(netSalary / 100).toFixed(2)} SAR) — please review deductions`
-        );
-        return;
-      }
+      const { bonus, deductions } = saveDraft(emp, pay);
       if (!window.confirm(isAr
         ? 'اعتماد قسيمة الراتب بهذه المكافأة والخصم؟ ستُحفظ القسيمة ويُرحّل استحقاقها، دون صرف نقدي.'
         : 'Approve this payslip with these adjustments? It will be saved and accrued, without a cash payment.')) return;
@@ -1052,6 +1072,10 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
             : 'This future month is view-only; payslips and salary payments cannot be posted before the month begins.'}
         </p>
       )}
+
+      <p className="text-xs text-slate-600">{isAr
+        ? 'عند اعتماد القسيمة: يُرحّل الخصم اليدوي إلى حساب 2390 «استقطاعات رواتب مستحقة»، وقسط السلفة إلى 1140، والتأمينات إلى 2400. المسودة غير المعتمدة لا تُرحّل قيدًا.'
+        : 'On payslip approval, manual deductions post to 2390 Payroll Deductions Payable, advances to 1140 and GOSI to 2400. Unapproved drafts do not post a journal.'}</p>
 
       {loadError ? (
         <div role="alert" className="rounded-lg border border-red-200 p-4 text-sm text-red-700">
@@ -1140,6 +1164,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
                     <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
                       {fmt(net)}
                       {!pay.id && <p className="mt-1 text-xs font-normal text-slate-600">{isAr ? 'تقديري قبل التأمينات' : 'Estimated before GOSI'}</p>}
+                      {!pay.id && drafts[draftKey(emp.id)] && <p className="mt-1 text-xs font-normal text-amber-700">{isAr ? 'مسودة في هذه الصفحة · لم تُعتمد' : 'Draft on this page · not approved'}</p>}
                     </td>
                     <td className="px-4 py-3">
                       <Badge variant={pay.status === 'paid' ? 'success' : 'warning'}>
@@ -1154,8 +1179,8 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
                           <Button size="sm" onClick={() => saveAdjustments(emp, pay)} disabled={saving}>
                             {saving ? <Spinner size="sm" /> : (isAr ? 'اعتماد وحفظ القسيمة' : 'Approve and save payslip')}
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setShowEditId(null)}>
-                            {isAr ? 'إلغاء' : 'Cancel'}
+                          <Button size="sm" variant="ghost" disabled={saving} onClick={() => closeDraft(emp, pay)}>
+                            {isAr ? 'إغلاق المسودة' : 'Close draft'}
                           </Button>
                         </div>
                       ) : (

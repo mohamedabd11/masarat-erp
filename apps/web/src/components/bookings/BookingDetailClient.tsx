@@ -143,6 +143,9 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
   const isAr = locale === 'ar';
   const { canAccess, isLoading } = useSubscription();
   const canViewInvoices = !isLoading && canAccess('invoices');
+  const canViewFinance = !isLoading && (canAccess('accounting') || canAccess('reports') || canAccess('supplier_payments'));
+  const canViewSuppliers = !isLoading && (canAccess('suppliers') || canAccess('supplier_payments'));
+  const canViewSupplierPayments = !isLoading && canAccess('supplier_payments');
   const [booking, setBooking] = useState<BookingData | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -178,6 +181,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
   }, [bookingId, tick]);
 
   useEffect(() => {
+    if (!canViewSupplierPayments) { setSupplierPayments([]); return; }
     let cancelled = false;
 
     async function loadSupplierPayments() {
@@ -193,7 +197,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
 
     void loadSupplierPayments();
     return () => { cancelled = true; };
-  }, [bookingId, tick]);
+  }, [bookingId, tick, canViewSupplierPayments]);
 
   if (loading) {
     return (
@@ -424,7 +428,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
               </CardTitle>
             </CardHeader>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              {booking.supplierName && (
+              {canViewSuppliers && booking.supplierName && (
                 <div>
                   <p className="text-slate-500 text-xs mb-1">{isAr ? 'المورد' : 'Supplier'}</p>
                   <p className="font-medium text-slate-900">{booking.supplierName}</p>
@@ -510,7 +514,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
           )}
 
           {/* Supplier Payments */}
-          {supplierPayments.length > 0 && (
+          {canViewSupplierPayments && supplierPayments.length > 0 && (
             <Card>
               <CardHeader>
                 <CardTitle>
@@ -588,8 +592,10 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
             </CardHeader>
             <div className="space-y-2.5 text-sm">
               {[
-                { label: isAr ? 'سعر التكلفة' : 'Cost Price', value: formatCurrency(pricing.totalCost ?? 0, isAr ? 'ar-SA' : 'en-SA') },
-                { label: isAr ? 'رسوم الخدمة' : 'Service Fee', value: formatCurrency(pricing.serviceFee ?? 0, isAr ? 'ar-SA' : 'en-SA') },
+                ...(canViewFinance ? [
+                  { label: isAr ? 'سعر التكلفة' : 'Cost Price', value: formatCurrency(pricing.totalCost ?? 0, isAr ? 'ar-SA' : 'en-SA') },
+                  { label: isAr ? 'رسوم الخدمة' : 'Service Fee', value: formatCurrency(pricing.serviceFee ?? 0, isAr ? 'ar-SA' : 'en-SA') },
+                ] : []),
                 ...bookingAmounts.slice(0, 2).map(([label, amount]) => ({ label, value: money(amount) })),
               ].map(row => (
                 <div key={row.label} className="flex justify-between text-slate-600">

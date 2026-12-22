@@ -17,18 +17,22 @@ import {
 import type { BookingType } from '@/lib/schema';
 import { invoiceSettlementStatus } from '@/lib/invoice-presentation';
 import { SectionAccess } from '@/components/ui/SectionAccess';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 
 // ─── Invoice status badge ─────────────────────────────────────────────────────
 
 function InvoiceBadge({
-  hasInvoice, paymentStatus, isAr,
-}: { hasInvoice: boolean; paymentStatus: string; isAr: boolean }) {
+  hasInvoice, paymentStatus, isAr, canViewPayments,
+}: { hasInvoice: boolean; paymentStatus: string; isAr: boolean; canViewPayments: boolean }) {
   if (!hasInvoice) return (
     <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-400">
       <FileX size={10} />
       {isAr ? 'بدون فاتورة' : 'No invoice'}
     </span>
   );
+  if (!canViewPayments) return <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">
+    <FileText size={10} />{isAr ? 'مفوتر' : 'Invoiced'}
+  </span>;
   if (paymentStatus === 'fully_paid') return (
     <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700">
       <FileCheck size={10} />
@@ -97,6 +101,8 @@ export function BookingsClient(props: BookingsClientProps) {
 }
 
 function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' }: BookingsClientProps) {
+  const { canAccess, isLoading } = useSubscription();
+  const canViewPayments = !isLoading && canAccess('invoices');
   const { bookings, loading, error, hasMore, loadNextPage, loadingMore } =
     useFirestoreBookings({ pageSize: 50, type: bookingType, customTypeId });
 
@@ -251,7 +257,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
                       <span className={cn('px-2 py-0.5 rounded-md text-[11px] font-bold', typeMeta.bg, typeMeta.text)}>
                         {isAr ? typeMeta.ar : typeMeta.en}
                       </span>
-                      <InvoiceBadge hasInvoice={hasInvoice} paymentStatus={bPaymentStatus} isAr={isAr} />
+                      <InvoiceBadge hasInvoice={hasInvoice} paymentStatus={bPaymentStatus} isAr={isAr} canViewPayments={canViewPayments} />
                     </div>
                     <BookingStatusBadge status={b.status} locale={locale} />
                   </div>
@@ -329,7 +335,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
                         </span>
                       </td>
                       <td className="px-3 py-4 hidden md:table-cell">
-                        <InvoiceBadge hasInvoice={hasInvoice} paymentStatus={bPaymentStatus} isAr={isAr} />
+                        <InvoiceBadge hasInvoice={hasInvoice} paymentStatus={bPaymentStatus} isAr={isAr} canViewPayments={canViewPayments} />
                       </td>
                       <td className="px-3 py-4 hidden lg:table-cell">
                         <span className="text-sm text-slate-500">{createdAt ? formatDate(createdAt, fmtLocale) : '—'}</span>

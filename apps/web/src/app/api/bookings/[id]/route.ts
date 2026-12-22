@@ -5,6 +5,7 @@ import { bookings, invoices, bookingLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
 import { userHasFeature } from '@/lib/user-permissions';
 import { logAudit } from '@/lib/audit';
+import { bookingVisibility, presentBookingData } from '@/lib/booking-visibility';
 
 const VALID_STATUSES = new Set(['draft', 'confirmed', 'completed', 'cancelled']);
 
@@ -78,7 +79,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
         commission:   Number(det['serviceFee']   ?? 0),
       },
     };
-    return NextResponse.json({ booking: enriched });
+    return NextResponse.json({ booking: presentBookingData(enriched, bookingVisibility(role, permissions)) });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });

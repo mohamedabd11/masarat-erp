@@ -176,4 +176,15 @@ describe.skipIf(SKIP_IF_NO_DB)('quote conversion on PostgreSQL', () => {
       { status: 'accepted', convertedToBookingId: null, vatHalalas: 8_000, totalHalalas: 48_000 },
     ]);
   });
+
+  it('rejects accepting and converting an expired quote, while allowing its last valid Riyadh day', async () => {
+    const expired = await insertQuote({ status: 'sent', validUntil: '2000-01-01' });
+    const accepted = await updateQuote(request(`quotes/${expired}`, 'PATCH', { status: 'accepted' }), { params: { id: expired } });
+    expect(accepted.status).toBe(422);
+    expect((await convert(expired)).status).toBe(422);
+    const { todayIsoDate } = await import('@/lib/report-dates');
+    const current = await insertQuote({ status: 'sent', validUntil: todayIsoDate() });
+    expect((await updateQuote(request(`quotes/${current}`, 'PATCH', { status: 'accepted' }), { params: { id: current } })).status).toBe(200);
+    expect((await convert(current)).status).toBe(200);
+  });
 });

@@ -60,6 +60,22 @@ export class ApiError extends Error {
   }
 }
 
+/** Authenticate through the application before downloading private attachment bytes. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  let token = await getToken();
+  const send = () => fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+  let response = await send();
+  if (response.status === 401) { token = await getToken(true); response = await send(); }
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({})) as { error?: string };
+    throw new ApiError(error.error ?? response.statusText, response.status);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = filename; anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await getToken();
   const send = (value: string | undefined) => deliveryFetch(path, {
