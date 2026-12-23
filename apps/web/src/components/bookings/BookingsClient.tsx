@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { BookingStatusBadge } from '@/components/ui/StatusBadge';
 import { Card } from '@/components/ui/Card';
+import { bookingServiceName } from '@/lib/booking-voucher';
 import { formatCurrency, formatDate, formatCount } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
@@ -219,7 +220,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
           <div className="lg:hidden divide-y divide-surface-border">
             {filtered.map(b => {
               const name      = isAr ? (b.customerNameAr ?? b.customerNameEn ?? '') : (b.customerNameEn ?? b.customerNameAr ?? '');
-              const typeMeta  = (b.customTypeName ? { ar: b.customTypeName, en: b.customTypeName, bg: 'bg-slate-100', text: 'text-slate-600' } : TYPE_META[b.serviceType]) ?? { ar: b.serviceType, en: b.serviceType, bg: 'bg-slate-100', text: 'text-slate-600' };
+              const typeMeta  = (b.customTypeName ? { ar: b.customTypeName, en: b.customTypeName, bg: 'bg-slate-100', text: 'text-slate-600' } : TYPE_META[b.serviceType]) ?? { ar: bookingServiceName(b, true), en: bookingServiceName(b, false), bg: 'bg-slate-100', text: 'text-slate-600' };
               const total     = b.invoiceTotalHalalas ?? b.totalPriceHalalas ?? 0;
               const paidAmt   = b.invoicePaidHalalas ?? b.paidHalalas ?? 0;
               const credited  = b.invoiceCreditedHalalas ?? 0;
@@ -293,7 +294,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
               <tbody className="divide-y divide-surface-border">
                 {filtered.map(b => {
                   const name       = isAr ? (b.customerNameAr ?? b.customerNameEn ?? '') : (b.customerNameEn ?? b.customerNameAr ?? '');
-                  const typeMeta   = (b.customTypeName ? { ar: b.customTypeName, en: b.customTypeName, bg: 'bg-slate-100', text: 'text-slate-600' } : TYPE_META[b.serviceType]) ?? { ar: b.serviceType, en: b.serviceType, bg: 'bg-slate-100', text: 'text-slate-600' };
+                  const typeMeta   = (b.customTypeName ? { ar: b.customTypeName, en: b.customTypeName, bg: 'bg-slate-100', text: 'text-slate-600' } : TYPE_META[b.serviceType]) ?? { ar: bookingServiceName(b, true), en: bookingServiceName(b, false), bg: 'bg-slate-100', text: 'text-slate-600' };
                   const total      = b.invoiceTotalHalalas ?? b.totalPriceHalalas ?? 0;
                   const paidAmt    = b.invoicePaidHalalas ?? b.paidHalalas ?? 0;
                   const credited   = b.invoiceCreditedHalalas ?? 0;

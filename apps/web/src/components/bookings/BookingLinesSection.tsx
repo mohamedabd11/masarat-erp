@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { apiFetch } from '@/lib/api-client';
+import { bookingServiceName } from '@/lib/booking-voucher';
 import { formatCurrency } from '@/lib/utils';
 import { Layers, CheckCircle2, Clock, Ticket, XCircle, Plane } from 'lucide-react';
 import { useAuth } from '@masarat/firebase';
@@ -36,21 +37,10 @@ interface Props {
   bookingId: string;
   locale: string;
   isCancelled: boolean;
+  customTypeName?: string;
   hasInvoice: boolean;
   onChanged: () => void;
 }
-
-const SERVICE_TYPE_LABELS: Record<string, { ar: string; en: string }> = {
-  flight:       { ar: 'طيران',         en: 'Flight' },
-  hotel:        { ar: 'فندق',          en: 'Hotel' },
-  package:      { ar: 'باقة',          en: 'Package' },
-  umrah:        { ar: 'عمرة',          en: 'Umrah' },
-  hajj:         { ar: 'حج',            en: 'Hajj' },
-  insurance:    { ar: 'تأمين',         en: 'Insurance' },
-  visa:         { ar: 'تأشيرة',        en: 'Visa' },
-  transport:    { ar: 'نقل',           en: 'Transport' },
-  custom:       { ar: 'أخرى',          en: 'Other' },
-};
 
 const OP_STATUS_CONFIG: Record<string, { ar: string; en: string; className: string; Icon: typeof Clock }> = {
   pending:    { ar: 'قيد الانتظار', en: 'Pending',   className: 'bg-slate-100 text-slate-600', Icon: Clock },
@@ -71,7 +61,7 @@ function OpStatusBadge({ status, isAr }: { status: string; isAr: boolean }) {
   );
 }
 
-export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice, onChanged }: Props) {
+export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice, customTypeName, onChanged }: Props) {
   const isAr = locale === 'ar';
   const { user } = useAuth();
   const { canAccess, isLoading } = useSubscription();
@@ -169,7 +159,10 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
       ) : (
         <div className="space-y-2">
           {nonLegacyLines.map((line) => {
-            const stLabel = SERVICE_TYPE_LABELS[line.serviceType] ?? { ar: line.serviceType, en: line.serviceType };
+            const stLabel = bookingServiceName({
+              serviceType: line.serviceType,
+              customTypeName: line.serviceType === 'custom' ? customTypeName : undefined,
+            }, isAr);
             const totalIncl = line.totalPriceExclVatHalalas + line.vatHalalas;
             const isCancelled_ = line.status === 'cancelled';
             const isRefunded_  = line.status === 'refunded';
@@ -195,7 +188,7 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
                     <div className="flex items-start justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-medium text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full">
-                          {isAr ? stLabel.ar : stLabel.en}
+                          {stLabel}
                         </span>
                         <OpStatusBadge status={line.operationalStatus} isAr={isAr} />
                         {(isCancelled_ || isRefunded_) && (

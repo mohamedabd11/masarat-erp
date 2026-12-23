@@ -292,8 +292,11 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
     } finally { setUpdatingStatus(false); }
   }
 
+  const [memberActionError, setMemberActionError] = useState<string | null>(null);
+
   async function saveEditMember(memberId: string) {
     setEditSaving(true);
+    setMemberActionError(null);
     try {
       await apiFetch(`/api/group-trips/${tripId}/members/${memberId}`, {
         method: 'PATCH',
@@ -301,17 +304,22 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
       });
       setEditingMemberId(null);
       void load();
-    } catch { /* silently reload */ void load(); }
+    } catch (err) {
+      setMemberActionError(err instanceof Error ? err.message : (isAr ? 'تعذر تحديث العضوية' : 'Could not update membership'));
+    }
     finally { setEditSaving(false); }
   }
 
   async function deleteMember(memberId: string) {
     if (!confirm(isAr ? 'هل أنت متأكد من حذف هذا العضو؟' : 'Delete this member?')) return;
     setDeletingMemberId(memberId);
+    setMemberActionError(null);
     try {
       await apiFetch(`/api/group-trips/${tripId}/members/${memberId}`, { method: 'DELETE' });
       void load();
-    } catch { /* ignore */ }
+    } catch (err) {
+      setMemberActionError(err instanceof Error ? err.message : (isAr ? 'تعذر حذف العضوية' : 'Could not delete membership'));
+    }
     finally { setDeletingMemberId(null); }
   }
 
@@ -530,6 +538,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
           </CardTitle>
         </CardHeader>
 
+        {memberActionError && <p role="alert" className="text-sm text-red-700">{memberActionError}</p>}
         {members.length === 0 ? (
           <div className="py-8 text-center text-slate-400 text-sm">
             {isAr ? 'لا يوجد أعضاء بعد' : 'No members yet'}

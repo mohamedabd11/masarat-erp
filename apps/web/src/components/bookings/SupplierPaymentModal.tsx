@@ -47,7 +47,7 @@ export function SupplierPaymentModal({
   const locale = useLocale();
   const isAr   = locale === 'ar';
 
-  const [preview, setPreview] = useState<{ supplierId: string; payableHalalas: number; suggestedHalalas: number } | null>(null);
+  const [preview, setPreview] = useState<{ supplierId: string; payableHalalas: number; suggestedHalalas: number; bookingRemainingHalalas?: number } | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [advanceAcknowledged, setAdvanceAcknowledged] = useState(false);
   const [bookingSupplierName, setBookingSupplierName] = useState('');
@@ -117,6 +117,8 @@ export function SupplierPaymentModal({
   const amountSAR     = watch('amountSAR') || 0;
   const amountHalalas = Math.round(amountSAR * 100);
 
+  const bookingRemaining = preview?.bookingRemainingHalalas;
+  const exceedsBooking = supplier && bookingRemaining != null && amountHalalas > bookingRemaining;
   const advanceHalalas = supplier && preview && preview.supplierId === supplierOption?.id ? Math.max(0, amountHalalas - preview.payableHalalas) : 0;
   useEffect(() => {
     setAdvanceAcknowledged(false);
@@ -128,7 +130,7 @@ export function SupplierPaymentModal({
     setLoadingPreview(true);
     setSaveError('');
     const id = supplierOption.id;
-    void apiFetch<{ payableHalalas: number; suggestedHalalas: number }>(`/api/supplier-payments/preview?supplierId=${encodeURIComponent(id)}${bookingId ? '&bookingId=' + encodeURIComponent(bookingId) : ''}`, { signal: controller.signal })
+    void apiFetch<{ payableHalalas: number; suggestedHalalas: number; bookingRemainingHalalas?: number }>(`/api/supplier-payments/preview?supplierId=${encodeURIComponent(id)}${bookingId ? '&bookingId=' + encodeURIComponent(bookingId) : ''}`, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) { setPreview({ ...result, supplierId: id }); setDefaultAmountSAR(result.suggestedHalalas / 100); setValue('amountSAR', result.suggestedHalalas / 100); } })
       .catch(error => { if (!controller.signal.aborted) setSaveError(error instanceof Error ? error.message : String(error)); })
       .finally(() => { if (!controller.signal.aborted) setLoadingPreview(false); });
@@ -141,7 +143,7 @@ export function SupplierPaymentModal({
   async function onSubmit(data: FormData) {
     const selectedSupplier = data.expenseCategory === 'supplier' ? supplierOption : null;
     if (data.expenseCategory === 'supplier' && !selectedSupplier) return;
-    if (selectedSupplier && (!preview || loadingPreview || (advanceHalalas > 0 && !advanceAcknowledged))) return;
+    if (selectedSupplier && (preview?.supplierId !== selectedSupplier.id || loadingPreview || exceedsBooking || (advanceHalalas > 0 && !advanceAcknowledged))) return;
     setSaving(true);
     setSaveError('');
     try {
@@ -316,7 +318,9 @@ export function SupplierPaymentModal({
             />
 
             {supplier && preview && <p className="text-sm text-slate-600">{isAr ? 'المستحق للمورد: ' : 'Supplier payable: '}{formatCurrency(preview.payableHalalas, locale)} SAR</p>}
-            {supplier && advanceHalalas > 0 && <label className="flex items-start gap-2 rounded bg-amber-50 p-3 text-sm">
+            {supplier && bookingRemaining != null && <p className="text-sm text-slate-600">{isAr ? 'متبقي هذا الحجز لدى المورد: ' : 'Remaining for this booking and supplier: '}{formatCurrency(bookingRemaining, locale)} SAR</p>}
+            {exceedsBooking && <p role="alert" className="text-sm text-red-700">{isAr ? 'المبلغ يتجاوز متبقي الحجز. سجّل الدفعة المقدمة من سند صرف مستقل.' : 'The amount exceeds the booking balance. Use a standalone voucher for an advance.'}</p>}
+            {supplier && !exceedsBooking && advanceHalalas > 0 && <label className="flex items-start gap-2 rounded bg-amber-50 p-3 text-sm">
               <input type="checkbox" checked={advanceAcknowledged} onChange={e => setAdvanceAcknowledged(e.target.checked)} />
               <span>{isAr ? 'أقرّ تسجيل الزيادة على حساب المورد (رصيد مدين): ' : 'Record the excess on the supplier account (debit balance): '}{formatCurrency(advanceHalalas, locale)} SAR</span>
             </label>}
@@ -332,7 +336,7 @@ export function SupplierPaymentModal({
               <Button type="button" variant="outline" fullWidth onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" disabled={loadingBooking || loadingPreview || (supplier && (method === 'check' || !supplierOption || !preview || (advanceHalalas > 0 && !advanceAcknowledged)))} fullWidth loading={saving}>
+              <Button type="submit" disabled={loadingBooking || loadingPreview || (supplier && (method === 'check' || !supplierOption || preview?.supplierId !== supplierOption.id || exceedsBooking || (advanceHalalas > 0 && !advanceAcknowledged)))} fullWidth loading={saving}>
                 {saving
                   ? (isAr ? 'جارٍ التسجيل...' : 'Processing...')
                   : (isAr ? 'تسجيل السند' : 'Record Voucher')}

@@ -434,7 +434,7 @@ function JournalEntriesTab({
           icon={<TrendingUp size={20} />}
           iconBg="bg-brand-50"
           iconColor="text-brand-600"
-          label={isAr ? 'إجمالي المدين' : 'Total Debit'}
+          label={showDetails ? (isAr ? 'مدين القيد' : 'Entry debit') : (isAr ? 'مدين الصفحة' : 'Page debit')}
           value={formatCurrency(totalDebit, fmtLocale)}
           sub={`${formatCount(entries.length, fmtLocale)} ${isAr ? 'قيد' : 'entries'}`}
         />
@@ -442,7 +442,7 @@ function JournalEntriesTab({
           icon={<TrendingDown size={20} />}
           iconBg="bg-purple-50"
           iconColor="text-purple-600"
-          label={isAr ? 'إجمالي الدائن' : 'Total Credit'}
+          label={showDetails ? (isAr ? 'دائن القيد' : 'Entry credit') : (isAr ? 'دائن الصفحة' : 'Page credit')}
           value={formatCurrency(totalCredit, fmtLocale)}
           sub={
             totalDebit === totalCredit
@@ -516,7 +516,7 @@ function JournalEntriesTab({
                 <tr className="bg-slate-50 border-t-2 border-slate-200">
                   <td colSpan={5} className="ps-12 pe-4 py-3.5">
                     <span className="text-sm font-bold text-slate-700">
-                      {showDetails ? (isAr ? 'إجمالي القيد' : 'Entry Total') : (isAr ? 'مجموع الفترة' : 'Period Total')}
+                      {showDetails ? (isAr ? 'إجمالي القيد' : 'Entry Total') : (isAr ? 'مجموع الصفحة' : 'Page Total')}
                     </span>
                   </td>
                   <td className="px-3 py-3.5 text-end hidden lg:table-cell">
@@ -1508,6 +1508,23 @@ function AccountingContent() {
   const [fixResult, setFixResult] = useState<{ total: number } | null>(null);
 
   const mayLoadJournal = !isLoading && canAccess('accounting');
+  const [exportingJournal, setExportingJournal] = useState(false);
+  const [journalExportError, setJournalExportError] = useState('');
+
+  async function exportJournal() {
+    setExportingJournal(true);
+    setJournalExportError('');
+    try {
+      const { apiDownload } = await import('@/lib/api-client');
+      const query = new URLSearchParams({ locale });
+      if (journalId) query.set('id', journalId);
+      await apiDownload(`/api/accounting/journal/export?${query}`, 'journal.xlsx');
+    } catch {
+      setJournalExportError(isAr ? 'تعذّر تصدير اليومية. حاول مرة أخرى.' : 'Could not export the journal. Try again.');
+    } finally {
+      setExportingJournal(false);
+    }
+  }
 
   useEffect(() => {
     if (!agencyId || !mayLoadJournal) return;
@@ -1595,10 +1612,10 @@ function AccountingContent() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <button className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
+          {mayLoadJournal && <Button variant="outline" loading={exportingJournal} onClick={() => void exportJournal()}>
             <Download size={15} />
-            {isAr ? 'تصدير Excel' : 'Export Excel'}
-          </button>
+            {isAr ? 'تصدير اليومية Excel' : 'Export Journal to Excel'}
+          </Button>}
           {activeTab === 'journal' && (
             <Button onClick={() => setShowNewEntry(true)}>
               <Plus size={15} />
@@ -1608,13 +1625,15 @@ function AccountingContent() {
         </div>
       </div>
 
+      {journalExportError && <p role="alert" className="text-sm text-red-700">{journalExportError}</p>}
+
       {/* ── Summary stats ──────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           icon={<TrendingUp size={20} />}
           iconBg="bg-brand-50"
           iconColor="text-brand-600"
-          label={isAr ? 'إجمالي المدين' : 'Total Debit'}
+          label={journalId ? (isAr ? 'مدين القيد' : 'Entry debit') : (isAr ? 'مدين جميع القيود' : 'Debit across all entries')}
           value={loadingEntries ? '...' : formatCurrency(journalSummary?.totalDebit ?? entries.reduce((s, e) => s + entryTotalDebit(e), 0), fmtLocale)}
           sub={loadingEntries ? '' : `${formatCount(journalSummary?.total ?? entries.length, fmtLocale)} ${isAr ? 'قيد' : 'entries'}`}
         />
@@ -1622,7 +1641,7 @@ function AccountingContent() {
           icon={<TrendingDown size={20} />}
           iconBg="bg-purple-50"
           iconColor="text-purple-600"
-          label={isAr ? 'إجمالي الدائن' : 'Total Credit'}
+          label={journalId ? (isAr ? 'دائن القيد' : 'Entry credit') : (isAr ? 'دائن جميع القيود' : 'Credit across all entries')}
           value={loadingEntries ? '...' : formatCurrency(journalSummary?.totalCredit ?? entries.reduce((s, e) => s + entryTotalCredit(e), 0), fmtLocale)}
         />
         <StatCard

@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: { params: { id: string;
       if (!customer) throw new BusinessError('العميل غير متاح لهذه الوكالة', 422);
       const bookingId = crypto.randomUUID(), now = new Date();
       const bookingNumber = await getNextBookingNumber(agencyId, Number(todayIsoDate(now).slice(0,4)), tx);
-      const serviceType = ['umrah','hajj','package'].includes(trip.serviceType) ? trip.serviceType : 'package';
+      const serviceType = ['umrah', 'hajj', 'package', 'flight_hotel'].includes(trip.serviceType) ? trip.serviceType : 'group_trip';
       await tx.insert(bookings).values({ id: bookingId, agencyId, bookingNumber, serviceType, customerId: customer.id, customerNameAr: customer.nameAr, customerNameEn: customer.nameEn, customerPhone: customer.phone,
         status: 'confirmed', totalPriceHalalas: amounts.total, costPriceHalalas: 0, profitHalalas: amounts.net,
         details: { source: 'group_member', groupTripId: trip.id, groupMemberId: member.id, departureDate: trip.departureDate, returnDate: trip.returnDate, revenueModel: 'principal', vatAmount: amounts.vat },

@@ -13,6 +13,6 @@ export async function GET(request: Request) {
       trialEndDate: agencies.trialEndDate, subscriptionEndDate: agencies.subscriptionEndDate,
     }).from(agencies).where(eq(agencies.id, agencyId)).limit(1));
     if (!agency) throw new BusinessError('الوكالة غير موجودة', 404);
-    return NextResponse.json({ agency: { ...agency, subscriptionStatus: effectiveSubscriptionStatus(agency) } });
+    return NextResponse.json({ agency: { ...agency, subscriptionStatus: effectiveSubscriptionStatus(agency) } }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (err) { return handleApiError(err, 'account_status_failed'); }
 }

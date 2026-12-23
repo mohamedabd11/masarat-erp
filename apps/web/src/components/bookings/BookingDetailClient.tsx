@@ -117,6 +117,10 @@ interface SupplierPayment {
   method: string;
   reference?: string;
   createdAt: string | null;
+  status: string;
+  isRefund: string | null;
+  originalPaymentId: string | null;
+  voucherNumber: string | null;
 }
 
 function methodIcon(method: string) {
@@ -150,7 +154,8 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState(false);
-  const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>([]);
+  const [voucherSummary, setVoucherSummary] = useState<{ payments: SupplierPayment[]; netPaidHalalas: number; total: number }>({ payments: [], netPaidHalalas: 0, total: 0 });
+  const { payments: supplierPayments } = voucherSummary;
   const [tick, setTick] = useState(0);
   const [showBookingCancel, setShowBookingCancel] = useState(false);
 
@@ -181,15 +186,16 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
   }, [bookingId, tick]);
 
   useEffect(() => {
-    if (!canViewSupplierPayments) { setSupplierPayments([]); return; }
+    setVoucherSummary({ payments: [], netPaidHalalas: 0, total: 0 });
+    if (!canViewSupplierPayments) return;
     let cancelled = false;
 
     async function loadSupplierPayments() {
       try {
-        const data = await apiFetch<{ payments: SupplierPayment[] }>(
+        const data = await apiFetch<{ payments: SupplierPayment[]; netPaidHalalas: number; pagination: { total: number } }>(
           `/api/supplier-payments?bookingId=${bookingId}`,
         );
-        if (!cancelled) setSupplierPayments(data.payments);
+        if (!cancelled) setVoucherSummary({ ...data, total: data.pagination.total });
       } catch {
         // silently ignore — payments list is non-critical
       }
@@ -458,6 +464,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
 
           {/* Service Lines — per-line breakdown with operational statuses */}
           <BookingLinesSection
+            customTypeName={booking.customTypeName}
             bookingId={bookingId}
             locale={locale}
             isCancelled={booking.status === 'cancelled'}
@@ -522,20 +529,23 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
                     <div className="flex items-center gap-2">
                       <TrendingDown size={16} className="text-red-500" />
                       {isAr
-                        ? `سندات الصرف (${supplierPayments.length})`
-                        : `Payment Vouchers (${supplierPayments.length})`}
+                        ? `سندات الصرف (${voucherSummary.total})`
+                        : `Payment Vouchers (${voucherSummary.total})`}
                     </div>
                     <span className="text-sm font-black font-mono text-red-700 tabular-nums">
-                      {formatCurrency(
-                        supplierPayments.reduce((s, p) => s + p.amountHalalas, 0),
-                        isAr ? 'ar-SA' : 'en-SA',
-                      )}
+                      {isAr ? 'صافي الصرف ' : 'Net disbursement '}
+                      {formatCurrency(voucherSummary.netPaidHalalas, isAr ? 'ar-SA' : 'en-SA')}
                     </span>
                   </div>
                 </CardTitle>
               </CardHeader>
               <div className="space-y-2">
                 {supplierPayments.map(sp => {
+                  const isRefund = sp.isRefund === 'true' || !!sp.originalPaymentId || sp.status === 'reversal';
+                  const label = isRefund ? { ar: 'استرداد', en: 'Refund' }
+                    : sp.status === 'reversed' ? { ar: 'سند معكوس', en: 'Reversed voucher' }
+                    : sp.status === 'cancelled' ? { ar: 'ملغى', en: 'Cancelled' }
+                    : sp.status !== 'completed' ? { ar: 'غير مرحّل', en: 'Unposted' } : null;
                   const date = sp.createdAt ? new Date(sp.createdAt) : null;
                   return (
                     <div
@@ -549,6 +559,9 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
                             {methodIcon(sp.method)}
                             {methodLabel(sp.method, isAr)}
                           </span>
+                          <span className="text-xs text-slate-500">
+                            {sp.voucherNumber} {label && (isAr ? label.ar : label.en)}
+                          </span>
                           {date && (
                             <span className="text-xs text-slate-400">
                               {formatDate(date, isAr ? 'ar-SA' : 'en-SA')}
@@ -561,7 +574,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
                         <span className="text-sm font-bold font-mono tabular-nums text-red-600">
-                          {formatCurrency(sp.amountHalalas, isAr ? 'ar-SA' : 'en-SA')}
+                          {formatCurrency((isRefund ? -1 : 1) * Math.abs(sp.amountHalalas), isAr ? 'ar-SA' : 'en-SA')}
                         </span>
                         <Link
                           href={`/${locale}/supplier-payments/${sp.id}`}

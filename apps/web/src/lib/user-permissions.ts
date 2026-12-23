@@ -287,3 +287,5 @@ export function agencyModuleAllowsFeature(enabled: string[] | null, feature: Fea
 // Re-export for convenience.
 export type { FeatureKey };
 export { ALL_FEATURES };
+
+export const ROLES_MANAGER_UP = ['owner', 'admin', 'manager'] as const;

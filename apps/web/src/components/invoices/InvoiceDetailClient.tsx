@@ -19,6 +19,7 @@ import { ProcessPaymentModal } from '@/components/bookings/ProcessPaymentModal';
 import { InvoiceSupplier } from '@/components/invoices/InvoiceSupplier';
 import { RefundCustomerCreditModal } from '@/components/invoices/RefundCustomerCreditModal';
 import { invoiceOutstanding, invoiceSettlementStatus, isCreditNote as isCreditNoteDocument, refundableCustomerCredit, vatCategoryLabel } from '@/lib/invoice-presentation';
+import { ROLES_MANAGER_UP } from '@/lib/user-permissions';
 import { useAuth } from '@masarat/firebase';
 import { BookingPaymentPlanSection } from '@/components/bookings/BookingPaymentPlanSection';
 
@@ -237,6 +238,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
   const creditedTotal = invoice.creditedHalalas ?? 0;
   const creditNoteLimit = Math.max(0, grandTotal - Math.max(creditedTotal, invoice.cancelledHalalas ?? 0));
   const refundableCredit = refundableCustomerCredit(invoice);
+  const canIssueCreditNote = ROLES_MANAGER_UP.some(role => role === user?.claims?.role);
   const canRefund = ['owner', 'admin', 'manager', 'accountant'].includes(user?.claims.role ?? '');
   const subtotalExclVat = invoice.subtotalHalalas ?? Math.round(grandTotal / 1.15);
   const totalVat = invoice.vatHalalas ?? (grandTotal - subtotalExclVat);
@@ -294,7 +296,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               {isAr ? 'إلغاء الفاتورة' : 'Cancel Invoice'}
             </button>
           )}
-          {['380', '388'].includes(invoice.type) && ['issued', 'partial', 'paid', 'overdue'].includes(invoice.status)
+          {canIssueCreditNote && ['380', '388'].includes(invoice.type) && ['issued', 'partial', 'paid', 'overdue'].includes(invoice.status)
             && creditNoteLimit > 0 && (
             <button
               onClick={() => {
@@ -729,7 +731,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
       )}
 
       {/* ── Credit note modal ─────────────────────────────────────────────────── */}
-      {showCreditNote && invoice && (
+      {canIssueCreditNote && showCreditNote && invoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-5">
             <div className="flex items-center gap-3">

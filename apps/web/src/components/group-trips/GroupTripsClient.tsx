@@ -47,7 +47,7 @@ const SERVICE_LABELS: Record<string, { ar: string; en: string }> = {
   hajj:         { ar: 'حج',            en: 'Hajj' },
   package:      { ar: 'باقة سياحية',   en: 'Package' },
   flight_hotel: { ar: 'طيران + فندق',  en: 'Flight + Hotel' },
-  other:        { ar: 'أخرى',          en: 'Other' },
+  other:        { ar: 'رحلة مجموعة عامة', en: 'General group trip' },
 };
 
 function StatusBadge({ status, isAr }: { status: string; isAr: boolean }) {
@@ -70,7 +70,7 @@ interface CreateModalProps {
 
 function CreateModal({ isAr, locale, onClose, onCreated }: CreateModalProps) {
   const [name, setName]             = useState('');
-  const [serviceType, setServiceType] = useState('umrah');
+  const [serviceType, setServiceType] = useState('other');
   const [departureDate, setDepartureDate] = useState('');
   const [returnDate, setReturnDate] = useState('');
   const [capacity, setCapacity]     = useState('');
@@ -121,7 +121,7 @@ function CreateModal({ isAr, locale, onClose, onCreated }: CreateModalProps) {
             <label className="block text-sm font-medium text-slate-700 mb-1">
               {isAr ? 'اسم الرحلة *' : 'Trip Name *'}
             </label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} required placeholder={isAr ? 'مثال: عمرة رمضان 1446' : 'e.g. Ramadan Umrah 2025'} />
+            <Input value={name} onChange={(e) => setName(e.target.value)} required placeholder={isAr ? 'مثال: رحلة مجموعة إلى جدة' : 'e.g. Jeddah group trip'} />
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">

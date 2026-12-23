@@ -84,7 +84,7 @@ export async function POST(req: Request) {
     const name = (body['name'] as string | undefined)?.trim();
     if (!name) return NextResponse.json({ error: 'اسم الرحلة مطلوب' }, { status: 400 });
 
-    const serviceType = (body['serviceType'] as string | undefined) ?? 'umrah';
+    const serviceType = (body['serviceType'] as string | undefined) ?? 'other';
     if (!VALID_SERVICE_TYPES.has(serviceType)) {
       return NextResponse.json({ error: 'نوع الخدمة غير صالح' }, { status: 400 });
     }

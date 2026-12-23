@@ -127,6 +127,19 @@ const formSchema = z.object({
 
 type FormData = z.infer<typeof formSchema>;
 
+function bookingDateError(data: FormData, serviceType: string, isAr: boolean) {
+  if (data.departureDate && data.returnDate && data.returnDate < data.departureDate) {
+    return { field: 'returnDate' as const, message: isAr ? 'تاريخ النهاية لا يمكن أن يسبق تاريخ البداية' : 'End date cannot precede the start date' };
+  }
+  const checkIn = serviceType === 'hotel' ? data.departureDate : data.hotelCheckIn;
+  const checkOut = serviceType === 'hotel' ? data.returnDate : data.hotelCheckOut;
+  if ((serviceType === 'hotel' || serviceType === 'flight_hotel') && checkIn && checkOut && checkIn >= checkOut) {
+    return { field: serviceType === 'hotel' ? 'returnDate' as const : 'hotelCheckOut' as const,
+      message: isAr ? 'اختر تاريخ مغادرة بعد تاريخ الدخول' : 'Choose a check-out date after check-in' };
+  }
+  return null;
+}
+
 // ─── API response types ────────────────────────────────────────────────────────
 
 interface ApiCustomer {
@@ -537,16 +550,18 @@ function NewBookingContent() {
     if (!draftKey || !selType) return;
     function saveDraft() {
       if (submitted.current) return;
+      const values = getValues();
+      if (bookingDateError(values, selType, isAr)) return;
       try {
         sessionStorage.setItem(draftKey, JSON.stringify({
-          step, type: selType, names: selNames, values: getValues(), customer: selectedCustomer,
+          step, type: selType, names: selNames, values, customer: selectedCustomer,
         }));
       } catch { /* The unsaved changes warning still applies. */ }
     }
     saveDraft();
     const subscription = watch(saveDraft);
     return () => subscription.unsubscribe();
-  }, [draftKey, getValues, selType, selNames, selectedCustomer, step, watch]);
+  }, [draftKey, getValues, selType, selNames, selectedCustomer, step, watch, isAr]);
 
   useEffect(() => {
     if (!isDirty && !selType) return;
@@ -645,6 +660,7 @@ function NewBookingContent() {
   async function advanceTo(next: number) {
     // Validate current step fields before advancing
     let valid = true;
+    let dateError = '';
     if (step === 1) valid = await trigger(['customerName', 'customerPhone', 'customerEmail'], { shouldFocus: true });
     if (step === 2) {
       const fields = REQUIRED_DETAILS[selType] ?? (['destination'] satisfies ServiceField[]);
@@ -656,14 +672,10 @@ function NewBookingContent() {
         setError(field, { type: 'required', message: required }, { shouldFocus: valid });
         valid = false;
       }
-      if (data.departureDate && data.returnDate && data.returnDate < data.departureDate) {
-        setError('returnDate', { type: 'range', message: isAr ? 'تاريخ النهاية لا يسبق البداية' : 'End date must not precede start' }, { shouldFocus: valid });
-        valid = false;
-      }
-      const checkIn = selType === 'hotel' ? data.departureDate : data.hotelCheckIn;
-      const checkOut = selType === 'hotel' ? data.returnDate : data.hotelCheckOut;
-      if ((selType === 'hotel' || selType === 'flight_hotel') && checkIn && checkOut && checkIn >= checkOut) {
-        setError(selType === 'hotel' ? 'returnDate' : 'hotelCheckOut', { type: 'range', message: isAr ? 'اختر تاريخًا بعد تاريخ الدخول' : 'Choose a date after check-in' }, { shouldFocus: valid });
+      const dateIssue = bookingDateError(data, selType, isAr);
+      if (dateIssue) {
+        dateError = dateIssue.message;
+        setError(dateIssue.field, { type: 'range', message: dateError }, { shouldFocus: valid });
         valid = false;
       }
       data.travelers.forEach((traveler, index) => {
@@ -673,7 +685,7 @@ function NewBookingContent() {
       });
     }
     if (valid) { setFormError(''); setStep(next); }
-    else setFormError(isAr ? 'يرجى تعبئة الحقول المطلوبة' : 'Please fill required fields');
+    else setFormError(dateError || (isAr ? 'يرجى تعبئة الحقول المطلوبة' : 'Please fill required fields'));
   }
 
   function discardDraft() {
@@ -689,9 +701,8 @@ function NewBookingContent() {
 
   async function onSubmit(data: FormData) {
     if (!user || !selType) return;
-    if (data.departureDate && data.returnDate && data.returnDate < data.departureDate) {
-      setFormError(isAr ? 'تاريخ النهاية لا يسبق البداية' : 'End date must not precede start'); return;
-    }
+    const dateIssue = bookingDateError(data, selType, isAr);
+    if (dateIssue) { setFormError(dateIssue.message); return; }
     setSubmitting(true);
     setFormError('');
     try {

@@ -1,6 +1,7 @@
 // Real invoice/attachment components with synthetic authentication and API fixtures.
 const fs = require('node:fs'), path = require('node:path'), http = require('node:http'), assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
+const { execFileSync } = require('node:child_process');
 const source = path.resolve(__dirname, '../..'), out = path.resolve(process.argv[2] || '/tmp/masarat-uat27-ui');
 fs.mkdirSync(out, { recursive: true });
 const req = createRequire(source + '/package.json'), vitestReq = createRequire(req.resolve('vitest/package.json'));
@@ -50,8 +51,17 @@ async function main() {
           if(q) all=all.filter(x=>x.bookingNumber.includes(q));
           data={bookings:all.slice((page-1)*50,page*50),pagination:{page,pageSize:50,total:all.length,totalPages:Math.ceil(all.length/50)},summary:{total:all.length,revenueHalalas:all.length*10000,paidHalalas:0,statusCounts:{confirmed:all.length,draft:0,completed:0,cancelled:0}}};
         }
-        if(pathname==='/api/bookings/fixture')data={booking:{bookingNumber:'BK-VOUCHER',customerName:{ar:'عميل وهمي',en:'Fixture buyer'},serviceType:'flight_hotel',status:'confirmed',createdAt:'2026-12-23',currency:'SAR',totalPriceHalalas:24000,pricing:{vatAmount:0},details:{fromCity:'Riyadh',toCity:'Jeddah',airline:'Fixture air',pnr:'PNR-DEMO',hotelName:'Fixture hotel',hotelCheckIn:'2026-12-24',hotelCheckOut:'2026-12-25',roomType:'Double room',boardType:'Breakfast',costPriceHalalas:999999}}};
-        if(pathname==='/api/bookings/fixture/passengers')data={passengers:[]};
+        if(pathname==='/api/bookings/fixture') {
+          const serviceType = new URL(page.url()).searchParams.get('service') || 'flight_hotel';
+          const flight = serviceType !== 'hotel';
+          const hotel = serviceType !== 'flight';
+          data = {booking:{bookingNumber:'BK-VOUCHER',customerName:{ar:'عميل وهمي',en:'Fixture buyer'},serviceType,
+            status:'confirmed',createdAt:'2026-12-23',currency:'SAR',totalPriceHalalas:24000,pricing:{vatAmount:0},
+            details:{...(flight ? {fromCity:'Riyadh',toCity:'Jeddah',airline:'Fixture air',pnr:'PNR-DEMO'} : {}),
+              ...(hotel ? {hotelName:'Fixture hotel',hotelCheckIn:'2026-12-24',hotelCheckOut:'2026-12-25',
+                roomType:'Double room',boardType:'Breakfast'} : {}),costPriceHalalas:999999}}};
+        }
+        if(pathname==='/api/bookings/fixture/passengers')data={passengers:[{id:'traveler',nameAr:'PDF Traveler',nameEn:'PDF Traveler'}]};
 
         if (pathname === '/api/settings') data = {agency:{isVatRegistered:true,vatRate:15,nameAr:'وكالة وهمية',nameEn:'Fixture agency',contactEmail:'agency-contact@example.invalid',contactPhone:'+966500000000',contactHours:'9–5'}};
         if (pathname === '/api/group-trips') {
@@ -75,6 +85,12 @@ async function main() {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         await page.screenshot({ path: `${out}/invoice-${locale}-${width}.png`, fullPage: true });
         results.push({ name: 'direct-invoice-schedule', locale, width, passed: true });
+        const creditLabel = locale === 'ar' ? 'إشعار دائن' : 'Credit Note';
+        await page.getByRole('button', { name: creditLabel, exact: true }).waitFor();
+        await page.goto('http://127.0.0.1:31354/invoice?lang=' + locale + '&role=accountant');
+        await page.getByText('#3', { exact: true }).waitFor();
+        assert.equal(await page.getByRole('button', { name: creditLabel, exact: true }).count(), 0);
+        results.push({name:'credit-note-action-matches-role',locale,width,passed:true});
         await page.goto('http://127.0.0.1:31354/attachments?lang=' + locale);
         await page.getByTitle(locale === 'ar' ? 'تنزيل' : 'Download').waitFor();
         const downloadEvent = page.waitForEvent('download');
@@ -89,6 +105,7 @@ async function main() {
         await page.getByRole('button',{name:locale==='ar'?'رحلة جديدة':'New Trip',exact:true}).click();
         const basis=page.getByLabel(locale==='ar'?'طريقة عرض سعر الفرد':'Per-person price basis',{exact:false});
         assert.equal(await basis.inputValue(),'');
+        assert.ok(await page.locator('form select').evaluateAll(selects => selects.some(select => select.value === 'other')));
         const create=page.getByRole('button',{name:locale==='ar'?'إنشاء':'Create',exact:true});
         assert.equal(await create.isDisabled(),true);
         await page.locator('form input[type="number"]').nth(1).fill('240');
@@ -156,6 +173,21 @@ async function main() {
         assert.equal(await page.locator('a[href$="/bookings/null"]').count(),0);
         await page.screenshot({path:`${out}/voucher-${locale}-${width}.png`,fullPage:true});
         results.push({name:'composite-voucher-operational-fields-without-costs',locale,width,passed:true});
+        if (width === 390) for (const service of ['flight', 'hotel', 'flight_hotel']) {
+          await page.goto('http://127.0.0.1:31354/voucher?lang=' + locale + '&service=' + service);
+          await page.getByText('PDF Traveler', { exact: true }).waitFor();
+          const pdf = `${out}/voucher-${service}-${locale}.pdf`;
+          await page.pdf({ path: pdf, format: 'A4', printBackground: true });
+          assert.equal(fs.readFileSync(pdf).subarray(0, 5).toString(), '%PDF-');
+          const printable = execFileSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8' });
+          for (const field of ['BK-VOUCHER', 'PDF Traveler']) assert.ok(printable.includes(field), printable);
+          assert.equal(printable.includes('PNR-DEMO'), service !== 'hotel');
+          assert.equal(printable.includes('Fixture air'), service !== 'hotel');
+          assert.equal(printable.includes('Fixture hotel'), service !== 'flight');
+          assert.equal(printable.includes('Breakfast'), service !== 'flight');
+          assert.ok(!printable.includes('999999'));
+          results.push({name:'printed-booking-pdf-'+service,locale,width,passed:true});
+        }
         await page.goto('http://127.0.0.1:31354/fx?lang='+locale);
         await page.getByRole('button',{name:locale==='ar'?'تحويل العملات':'Currency Converter',exact:true}).click();
         await page.locator('select').first().selectOption('SAR');

@@ -11,6 +11,12 @@ export function effectiveSubscriptionStatus(agency: Subscription, now = new Date
 }
 /** Suspending changes no entitlement dates; resume never creates a paid term. */
 export function resumedSubscriptionStatus(agency: Subscription, now = new Date()): string | null {
+  // New suspensions retain the actual pre-suspension status in the row.
+  if (agency.isActive === false && agency.subscriptionStatus !== 'suspended') {
+    if (agency.subscriptionStatus === 'active' && !agency.subscriptionEndDate) return null;
+    if (agency.subscriptionStatus === 'trial' && !agency.trialEndDate) return 'expired';
+    return effectiveSubscriptionStatus({ ...agency, isActive: true }, now);
+  }
   if (agency.plan === 'lifetime') return 'lifetime';
   if (agency.plan === 'trial') return agency.trialEndDate ? effectiveSubscriptionStatus({ ...agency, isActive: true, subscriptionStatus: 'trial' }, now) : 'expired';
   if (agency.subscriptionEndDate) return effectiveSubscriptionStatus({ ...agency, isActive: true, subscriptionStatus: 'active' }, now);

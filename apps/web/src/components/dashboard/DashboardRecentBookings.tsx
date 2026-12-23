@@ -4,28 +4,12 @@ import { useFirestoreBookings } from '@/hooks/useFirestoreBookings';
 import { FullPageSpinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { BookingStatusBadge } from '@/components/ui/StatusBadge';
+import { bookingServiceName } from '@/lib/booking-voucher';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { BookOpen } from 'lucide-react';
 
 interface DashboardRecentBookingsProps {
   locale: string;
-}
-
-const TYPE_LABELS: Record<string, { ar: string; en: string }> = {
-  flight:    { ar: 'طيران',        en: 'Flight' },
-  hotel:     { ar: 'فندق',         en: 'Hotel' },
-  package:   { ar: 'باقة سياحية',  en: 'Tour Package' },
-  umrah:     { ar: 'عمرة',         en: 'Umrah' },
-  hajj:      { ar: 'حج',           en: 'Hajj' },
-  insurance: { ar: 'تأمين سفر',    en: 'Insurance' },
-  visa:      { ar: 'تأشيرة',       en: 'Visa' },
-  transport: { ar: 'نقل',          en: 'Transport' },
-};
-
-function getTypeLabel(type: string, isAr: boolean): string {
-  const t = TYPE_LABELS[type];
-  if (!t) return type;
-  return isAr ? t.ar : t.en;
 }
 
 export function DashboardRecentBookings({ locale }: DashboardRecentBookingsProps) {
@@ -107,7 +91,7 @@ export function DashboardRecentBookings({ locale }: DashboardRecentBookingsProps
                 {/* Type */}
                 <td className="px-3 py-3.5 hidden sm:table-cell">
                   <span className="text-xs font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full whitespace-nowrap">
-                    {getTypeLabel(booking.serviceType, isAr)}
+                    {bookingServiceName(booking, isAr)}
                   </span>
                 </td>
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { getTestDb, closeTestDb, SKIP_IF_NO_DB, sql } from './test-db';
-import { agencies, customers, groupTrips, groupTripMembers, invoices, bookingLines, bankAccounts, journalLines } from '@/lib/schema';
+import { agencies, customers, groupTrips, groupTripMembers, invoices, bookingLines, bankAccounts, bookings, journalEntries, journalLines } from '@/lib/schema';
 import { POST as createGroup } from '@/app/api/group-trips/route';
 import { PATCH as editGroup } from '@/app/api/group-trips/[id]/route';
 import { GET as members } from '@/app/api/group-trips/[id]/members/route';
@@ -10,6 +10,8 @@ import { PATCH as editMember, DELETE as removeMember } from '@/app/api/group-tri
 import { POST as bulk } from '@/app/api/group-trips/[id]/members/bulk-update/route';
 import { POST as issue } from '@/app/api/invoices/create/route';
 import { POST as pay } from '@/app/api/payments/record/route';
+import { POST as creditNote } from '@/app/api/invoices/credit-note/route';
+import { POST as refundCredit } from '@/app/api/invoices/[id]/refund-credit/route';
 import { POST as refund } from '@/app/api/refunds/process/route';
 import { groupPriceAmounts } from '@/lib/group-pricing';
 vi.mock('@/lib/db', () => ({ get db() { return getTestDb(); } }));
@@ -71,6 +73,44 @@ describe.skipIf(SKIP_IF_NO_DB)('explicit group pricing and canonical finance', (
     const [credited] = await getTestDb().select().from(invoices).where(eq(invoices.originalInvoiceId,invoiceId));
     expect(credited).toMatchObject({totalHalalas:total,vatHalalas:vat});
     expect((await read(ctx)).billing).toMatchObject({paidHalalas:0,dueHalalas:0,refundableCreditHalalas:0});
+  });
+  it('defers future general group travel revenue and cancels the membership only after the last refund', async () => {
+    const ctx = await seed(false);
+    await getTestDb().update(groupTrips).set({ serviceType: 'other', departureDate: '2099-12-24', capacity: 2 })
+      .where(eq(groupTrips.id, ctx.params.id));
+    const { bookingId } = await ok(link(ctx, 27600));
+    const { invoiceId } = await ok(issue(req({ bookingId })));
+    const [booking] = await getTestDb().select().from(bookings).where(eq(bookings.id, bookingId));
+    expect(booking?.serviceType).toBe('group_trip');
+    const [invoice] = await getTestDb().select().from(invoices).where(eq(invoices.id, invoiceId));
+    expect(invoice?.deferredUntil).toBe('2099-12-24');
+    const [journal] = await getTestDb().select().from(journalEntries).where(eq(journalEntries.sourceId, invoiceId));
+    expect(journal).toMatchObject({ serviceType: 'group_trip' });
+    expect(journal?.descriptionAr).toContain('رحلة مجموعة');
+    const lines = await getTestDb().select().from(journalLines).where(eq(journalLines.entryId, journal!.id));
+    expect(lines.find(line => line.accountCode === '3201')?.creditHalalas).toBe(24000);
+
+    const changeMember = (status: string) => editMember(new Request('http://localhost/api', {
+      method: 'PATCH', body: JSON.stringify({ status }),
+    }), ctx);
+    await ok(pay(req({ invoiceId, amountHalalas: 27600, paymentMethod: 'bank_transfer', bankAccountId: bank })));
+    await ok(creditNote(req({ originalInvoiceId: invoiceId, creditAmountHalalas: 27600, expectedCancelledHalalas: 0, reason: 'Complete group credit' })));
+    const returnCredit = (amountHalalas: number, expectedCreditHalalas: number) => refundCredit(
+      req({ amountHalalas, expectedCreditHalalas, method: 'bank_transfer', bankAccountId: bank, reason: 'Group refund' }),
+      { params: { id: invoiceId } },
+    );
+    await ok(returnCredit(7000, 27600));
+    expect((await changeMember('cancelled')).status).toBe(422);
+    expect((await read(ctx)).status).toBe('registered');
+    await ok(returnCredit(20600, 20600));
+
+    const before = await getTestDb().select().from(journalEntries).where(eq(journalEntries.agencyId, agencyId));
+    await ok(changeMember('cancelled'));
+    await ok(changeMember('cancelled'));
+    expect((await read(ctx)).status).toBe('cancelled');
+    expect((await getTestDb().select().from(bookings).where(eq(bookings.id, bookingId)))[0]?.status).toBe('cancelled');
+    expect((await getTestDb().select().from(journalEntries).where(eq(journalEntries.agencyId, agencyId)))).toHaveLength(before.length);
+    expect((await changeMember('registered')).status).toBe(422);
   });
   it('serializes binding, freezes buyer and rejects destructive changes and financial disclosure', async () => {
     const ctx=await seed(false), responses=await Promise.all([link(ctx,27600),link(ctx,27600)]);

@@ -215,7 +215,7 @@ export async function POST(request: Request) {
       // is satisfied on the travel date, so revenue is deferred (credited to
       // 3201 Deferred Revenue instead of 4100 Travel Services) until then.
       const travelDate    = extractTravelDate(details);
-      const isDeferrable   = DEFERRABLE_SERVICE_TYPES.has(booking.serviceType ?? '');
+      const isDeferrable   = details['source'] === 'group_member' || DEFERRABLE_SERVICE_TYPES.has(booking.serviceType ?? '');
       const isFutureTravel = travelDate != null && travelDate > today;
       const deferRevenue   = isDeferrable && isFutureTravel;
 
@@ -404,6 +404,8 @@ const BOOKING_TYPE_LABELS: Record<string, { ar: string; en: string }> = {
   flight:    { ar: 'حجز طيران',    en: 'Flight Booking' },
   hotel:     { ar: 'حجز فندق',     en: 'Hotel Booking' },
   package:   { ar: 'باقة سياحية',  en: 'Tour Package' },
+  flight_hotel: { ar: 'طيران + فندق', en: 'Flight + Hotel' },
+  group_trip:   { ar: 'رحلة مجموعة', en: 'Group Trip' },
   umrah:     { ar: 'برنامج عمرة',  en: 'Umrah Program' },
   hajj:      { ar: 'برنامج حج',    en: 'Hajj Program' },
   visa:      { ar: 'خدمة تأشيرة',  en: 'Visa Service' },

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { groupTrips, groupTripMembers } from '@/lib/schema';
+import { groupTrips, groupTripMembers, bookings, bookingLines, invoices, auditLog } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP } from '@/lib/api-auth';
 
 type RouteCtx = { params: { id: string; memberId: string } };
@@ -13,7 +13,7 @@ const VALID_ROOM_TYPES = new Set(['single', 'double', 'triple', 'quad']);
 // ── PATCH — update member ─────────────────────────────────────────────────────
 export async function PATCH(req: Request, { params }: RouteCtx) {
   try {
-    const { agencyId, role } = await verifyAuth(req);
+    const { agencyId, role, uid } = await verifyAuth(req);
     assertRole(role, [...ROLES_AGENT_UP]);
     const { id: groupTripId, memberId } = params;
 
@@ -58,7 +58,40 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
     await db.transaction(async (tx) => {
       const [locked] = await tx.select().from(groupTripMembers).where(and(eq(groupTripMembers.id, memberId), eq(groupTripMembers.groupTripId, groupTripId), eq(groupTripMembers.agencyId, agencyId))).for('update');
       if (!locked) throw new BusinessError('العضو غير موجود', 404);
-      if (body.status === 'cancelled' && locked.bookingId) throw new BusinessError('للعضو مستند مالي. راجع الفاتورة والاسترداد قبل إلغاء العضوية', 422);
+      if (locked.bookingId && body.status === 'cancelled' && locked.status !== 'cancelled') {
+        const [booking] = await tx.select({ status: bookings.status, paid: bookings.paidHalalas }).from(bookings)
+          .where(and(eq(bookings.agencyId, agencyId), eq(bookings.id, locked.bookingId))).for('update');
+        if (!booking || booking.paid !== 0) {
+          throw new BusinessError('ألغِ الحجز المرتبط وأكمل رد المبالغ المستحقة قبل إلغاء العضوية', 422);
+        }
+        const documents = await tx.select({
+          status: invoices.status, total: invoices.totalHalalas, credited: invoices.creditedHalalas,
+          cancelled: invoices.cancelledHalalas, paid: invoices.paidHalalas,
+        }).from(invoices).where(and(
+          eq(invoices.agencyId, agencyId), eq(invoices.bookingId, locked.bookingId), inArray(invoices.type, ['380','388','383']),
+        ));
+        const hasOpenDocument = documents.some(doc => doc.status !== 'draft' && (
+          doc.paid !== 0 || (doc.status !== 'cancelled' && Math.max(doc.credited, doc.cancelled) < doc.total)
+        ));
+        if (hasOpenDocument) throw new BusinessError('سوِّ الفواتير والإشعارات المدينة ورد المبالغ المستحقة قبل إلغاء العضوية', 422);
+        if (booking.status !== 'cancelled') {
+          const hasFinalDocument = documents.some(doc => doc.status !== 'draft');
+          if (!['confirmed', 'completed'].includes(booking.status) || !hasFinalDocument) {
+            throw new BusinessError('ألغِ الحجز المرتبط قبل إلغاء العضوية', 422);
+          }
+          await tx.update(bookings).set({ status: 'cancelled', updatedAt: now })
+            .where(and(eq(bookings.agencyId, agencyId), eq(bookings.id, locked.bookingId)));
+          await tx.update(bookingLines).set({ status: 'cancelled', operationalStatus: 'cancelled', cancelledAt: now, updatedAt: now })
+            .where(and(eq(bookingLines.agencyId, agencyId), eq(bookingLines.bookingId, locked.bookingId), eq(bookingLines.status, 'active')));
+          await tx.insert(auditLog).values({ id: crypto.randomUUID(), agencyId, userId: uid, action: 'cancel',
+            resource: 'booking', resourceId: locked.bookingId, before: { status: booking.status },
+            after: { status: 'cancelled', groupTripId, memberId },
+          });
+        }
+      }
+      if (locked.bookingId && locked.status === 'cancelled' && body.status !== undefined && body.status !== 'cancelled') {
+        throw new BusinessError('لا يمكن إعادة تسجيل عضوية أُلغي حجزها المرتبط. أنشئ عضوية جديدة.', 422);
+      }
       await tx.update(groupTripMembers)
         .set(patch as Partial<typeof groupTripMembers.$inferInsert>)
         .where(and(

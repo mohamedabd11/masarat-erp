@@ -25,7 +25,7 @@ it('renders a suspended account portal after business context is denied, then re
  await act(async () => root.render(createElement(SubscriptionProvider, null, createElement(Portal))));
  await vi.waitFor(() => expect(container.textContent).toContain('System Access Suspended'));
  expect(container.textContent).not.toContain('Private quotes fixture');
- expect(fetchMock).toHaveBeenCalledTimes(3);
+ expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(['/api/settings?view=context', '/api/auth/account-status']);
  suspended = false;
  await act(async () => notifyDataChange('/api/settings', 'PATCH'));
  await vi.waitFor(() => expect(container.textContent).toContain('Private quotes fixture'));

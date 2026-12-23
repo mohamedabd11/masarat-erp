@@ -40,6 +40,13 @@ export async function GET(request: Request) {
     if (to) conditions.push(sql`((${bookings.createdAt} AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Riyadh')::date <= ${to}::date`);
     const listConditions = [...conditions];
     if (status) listConditions.push(eq(bookings.status,status));
+    if (url.searchParams.get('view') === 'service-distribution') {
+      const serviceTypes = await readForAgency(agencyId, tx => tx.select({
+        serviceType: bookings.serviceType, customTypeName: bookings.customTypeName, count: count(),
+      }).from(bookings).where(and(...listConditions)).groupBy(bookings.serviceType, bookings.customTypeName));
+      return NextResponse.json({ serviceTypes });
+    }
+
     const { rows, totals } = await readForAgency(agencyId,async tx=>{
       const [totals] = await tx.select({
         total:count(bookings.id),

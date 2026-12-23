@@ -14,6 +14,7 @@ import { lookupFxRate, fxToHalalas } from '@/lib/fx';
 import { SUPPLIER_PAYMENT_EXPENSE_ACCOUNT, PAYMENT_METHOD_ACCOUNT } from '@/lib/gl-accounts';
 import { buildSupplierPaymentJournalLines, apClearedHalalas } from '@/lib/supplier-payment-journal';
 import { lockActiveSupplier, parseSupplierId } from '@/lib/supplier-link';
+import { bookingSupplierRemaining } from '@/lib/supplier-payment-balances';
 import { reservePayoutReference } from '@/lib/payment-reference';
 
 interface SupplierPaymentBody {
@@ -146,7 +147,7 @@ export async function POST(request: Request) {
       if (bookingId) {
         const [booking] = await tx.select({ id: bookings.id, bookingNumber: bookings.bookingNumber })
           .from(bookings)
-          .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId)));
+          .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId))).for('update');
         if (!booking) throw new BusinessError('الحجز غير موجود في هذه الوكالة', 404);
         trustedBookingNumber = booking.bookingNumber;
       }
@@ -183,8 +184,15 @@ export async function POST(request: Request) {
         vatAmountHalalas:     vatAmount,
         expenseDebitHalalas:  expenseDebit,
       });
+      const clearedHalalas = apClearedHalalas(built);
+      if (supplier && supplierId && bookingId && expenseCategory === 'supplier') {
+        const remaining = await bookingSupplierRemaining(tx, agencyId, bookingId, supplierId);
+        if (clearedHalalas > remaining) {
+          throw new BusinessError('يتجاوز المبلغ المتبقي لهذا الحجز لدى المورد. سجّل الدفعة المقدمة من سند صرف مستقل دون ربطها بالحجز.', 409);
+        }
+      }
       const advance = supplier && expenseCategory === 'supplier'
-        ? Math.max(0, apClearedHalalas(built) - Math.max(0, supplier.balanceHalalas)) : 0;
+        ? Math.max(0, clearedHalalas - Math.max(0, supplier.balanceHalalas)) : 0;
       if (advance > 0 && body.supplierAdvanceAcknowledgedHalalas !== advance) {
         throw new BusinessError(`المبلغ يتجاوز مستحق المورد بمقدار ${(advance / 100).toFixed(2)} ريال. أقرّ صراحةً تسجيل الزيادة على حساب المورد (رصيد مدين)، ثم أعد الإرسال.`, 409);
       }

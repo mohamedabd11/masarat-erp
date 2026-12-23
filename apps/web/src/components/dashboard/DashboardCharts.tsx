@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useAuth } from '@masarat/firebase';
+import { bookingServiceName } from '@/lib/booking-voucher';
 import { apiFetch } from '@/lib/api-client';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -29,19 +30,6 @@ const TYPE_COLORS: Record<string, string> = {
   cruise:       '#6366f1',
   flight_hotel: '#0ea5e9',
 };
-const TYPE_LABELS_AR: Record<string, string> = {
-  flight:'طيران', hotel:'فندق', umrah:'عمرة', hajj:'حج',
-  visa:'تأشيرة', family_visit:'زيارة عائلية', package:'باقة سياحية',
-  insurance:'تأمين', transfer:'نقل', cruise:'بحرية', flight_hotel:'طيران+فندق',
-  transport:'نقل',
-};
-const TYPE_LABELS_EN: Record<string, string> = {
-  flight:'Flight', hotel:'Hotel', umrah:'Umrah', hajj:'Hajj',
-  visa:'Visa', family_visit:'Family Visit', package:'Tour Package',
-  insurance:'Insurance', transfer:'Transport', transport:'Transport',
-  cruise:'Cruise', flight_hotel:'Flight + Hotel',
-};
-
 interface MonthPoint { month: string; revenue: number; }
 interface TypePoint  { name: string; value: number; color: string; }
 
@@ -92,7 +80,7 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
 
     Promise.all([
       apiFetch<{ invoices: Record<string, unknown>[] }>('/api/invoices'),
-      showBookingTypes ? apiFetch<{ bookings: Record<string, unknown>[] }>('/api/bookings') : Promise.resolve({ bookings: [] }),
+      showBookingTypes ? apiFetch<{ serviceTypes: { serviceType: string; customTypeName: string | null; count: number }[] }>('/api/bookings?view=service-distribution') : Promise.resolve({ serviceTypes: [] }),
     ])
       .then(([invData, bkData]) => {
         if (cancelled) return;
@@ -124,20 +112,14 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
         });
 
         // ── Booking types ────────────────────────────────────────────────────
-        const typeCount: Record<string, number> = {};
-        for (const bk of bkData.bookings) {
-          const t = String(bk.serviceType ?? bk.type ?? 'other');
-          typeCount[t] = (typeCount[t] ?? 0) + 1;
+        const typeCount = new Map<string, TypePoint>();
+        for (const service of bkData.serviceTypes) {
+          const name = bookingServiceName(service, isAr);
+          const color = TYPE_COLORS[service.serviceType] ?? '#94a3b8';
+          const value = (typeCount.get(name)?.value ?? 0) + service.count;
+          typeCount.set(name, { name, value, color });
         }
-
-        const typePoints: TypePoint[] = Object.entries(typeCount)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 7)
-          .map(([key, val]) => ({
-            name:  isAr ? (TYPE_LABELS_AR[key] ?? 'أخرى') : (TYPE_LABELS_EN[key] ?? 'Other'),
-            value: val,
-            color: TYPE_COLORS[key] ?? '#94a3b8',
-          }));
+        const typePoints = [...typeCount.values()].sort((a, b) => b.value - a.value);
 
         setRevenue(revenuePoints);
         setTypes(typePoints);
@@ -146,7 +128,7 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
       .finally(() => { if (!cancelled) setLoading(false); });
 
     return () => { cancelled = true; };
-  }, [agencyId, isAr, months]);
+  }, [agencyId, isAr, months, showBookingTypes]);
 
   if (loading) {
     return (

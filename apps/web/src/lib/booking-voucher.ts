@@ -9,6 +9,10 @@ const TYPE_LABELS: Record<string, { ar: string; en: string }> = {
   insurance:    { ar: 'تأمين سفر',    en: 'Insurance' },
   transfer:     { ar: 'نقل',          en: 'Transfer' },
   family_visit: { ar: 'زيارة عائلية', en: 'Family Visit' },
+  transport:    { ar: 'نقل',          en: 'Transfer' },
+  group_trip:   { ar: 'رحلة مجموعة',  en: 'Group Trip' },
+  custom:       { ar: 'خدمة مخصصة',   en: 'Custom Service' },
+  other:        { ar: 'خدمات أخرى',   en: 'Other Services' },
   cruise:       { ar: 'رحلة بحرية',   en: 'Cruise' },
 };
 
@@ -29,5 +33,6 @@ export function bookingServiceName(
   isAr: boolean,
 ) {
   const service = booking.type || booking.serviceType || '';
-  return booking.customTypeName || TYPE_LABELS[service]?.[isAr ? 'ar' : 'en'] || service;
+  const type = ({ flights: 'flight', hotels: 'hotel', packages: 'package', visas: 'visa' } as Record<string, string>)[service] ?? service;
+  return booking.customTypeName || (TYPE_LABELS[type] ?? TYPE_LABELS.other)![isAr ? 'ar' : 'en'];
 }

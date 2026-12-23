@@ -3,6 +3,7 @@ import { eq, and, sql, ne } from 'drizzle-orm';
 import { readForAgency } from '@/lib/db-context';
 import { bookings, supplierPayments } from '@/lib/schema';
 import { ApiAuthError } from '@/lib/api-auth';
+import { postedSupplierPayment, signedSupplierPaymentHalalas } from '@/lib/supplier-payment-balances';
 import { requireReportAccess } from '@/lib/report-access';
 
 /**
@@ -28,17 +29,17 @@ export async function GET(request: Request) {
           supplierId:   supplierPayments.supplierId,
           supplierName: supplierPayments.supplierName,
           paymentCount: sql<number>`count(*) FILTER (WHERE ${supplierPayments.isRefund} IS DISTINCT FROM 'true' AND ${supplierPayments.status}='completed')::int`,
-          totalCost:    sql<number>`cast(coalesce(sum(CASE WHEN ${supplierPayments.isRefund}='true' THEN -abs(${supplierPayments.amountHalalas}) ELSE abs(${supplierPayments.amountHalalas}) END), 0) as int)`,
+          totalCost:    sql<number>`cast(coalesce(sum(${signedSupplierPaymentHalalas}), 0) as int)`,
         })
         .from(supplierPayments)
         .where(and(
           eq(supplierPayments.agencyId, agencyId),
-          sql`${supplierPayments.status} IN ('completed','reversed')`,
+          postedSupplierPayment,
           sql`${supplierPayments.date} >= ${from}`,
           sql`${supplierPayments.date} <= ${to}`,
         ))
         .groupBy(supplierPayments.supplierId, supplierPayments.supplierName)
-        .orderBy(sql`sum(CASE WHEN ${supplierPayments.isRefund}='true' THEN -abs(${supplierPayments.amountHalalas}) ELSE abs(${supplierPayments.amountHalalas}) END) desc`);
+        .orderBy(sql`sum(${signedSupplierPaymentHalalas}) desc`);
 
       // ── Revenue per supplier (via bookings linked through supplier payments) ──
       // Deduplicate by booking identity per supplier. Two bookings can have the
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
         ))
         .where(and(
           eq(supplierPayments.agencyId, agencyId),
-          sql`${supplierPayments.status} IN ('completed','reversed')`,
+          postedSupplierPayment,
           sql`${supplierPayments.date} >= ${from}`,
           sql`${supplierPayments.date} <= ${to}`,
         ))

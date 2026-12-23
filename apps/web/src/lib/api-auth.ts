@@ -194,7 +194,7 @@ export function assertRole(role: string, allowed: string[]): void {
 
 // Pre-defined role sets for common permission levels
 export const ROLES_ADMIN_ONLY    = ['owner', 'admin'] as const;
-export const ROLES_MANAGER_UP    = ['owner', 'admin', 'manager'] as const;
+export { ROLES_MANAGER_UP } from './user-permissions';
 export const ROLES_ACCOUNTANT_UP = ['owner', 'admin', 'manager', 'accountant'] as const;
 export const ROLES_STAFF_UP      = ['owner', 'admin', 'manager', 'accountant', 'staff'] as const;
 // Anyone who can create operational records (bookings). Agents are the least

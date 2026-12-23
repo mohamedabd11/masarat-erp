@@ -45,7 +45,7 @@ export async function POST(request: Request) {
 
     const result = await db.transaction(async tx => {
     const [agency] = await tx
-      .select({ id: agencies.id, subscriptionStatus: agencies.subscriptionStatus, plan: agencies.plan, trialEndDate: agencies.trialEndDate, subscriptionEndDate: agencies.subscriptionEndDate })
+      .select({ id: agencies.id, subscriptionStatus: agencies.subscriptionStatus, plan: agencies.plan, isActive: agencies.isActive, trialEndDate: agencies.trialEndDate, subscriptionEndDate: agencies.subscriptionEndDate })
       .from(agencies)
       .where(eq(agencies.id, agencyId)).for('update');
 
@@ -61,6 +61,7 @@ export async function POST(request: Request) {
 
       case 'activate_month':
         update  = {
+          isActive:             true,
           subscriptionStatus:   'active',
           plan:                 'active',
           subscriptionStartsAt: now,
@@ -72,6 +73,7 @@ export async function POST(request: Request) {
 
       case 'activate_year':
         update  = {
+          isActive:             true,
           subscriptionStatus:   'active',
           plan:                 'active',
           subscriptionStartsAt: now,
@@ -83,6 +85,7 @@ export async function POST(request: Request) {
 
       case 'activate_lifetime':
         update  = {
+          isActive:             true,
           subscriptionStatus:   'lifetime',
           plan:                 'lifetime',
           subscriptionStartsAt: now,
@@ -95,6 +98,7 @@ export async function POST(request: Request) {
 
       case 'extend_trial':
         update  = {
+          isActive:           true,
           subscriptionStatus: 'trial',
           plan:               'trial',
           trialEndDate:       new Date(Date.now() + TRIAL_DAYS * 86_400_000),
@@ -104,14 +108,17 @@ export async function POST(request: Request) {
         break;
 
       case 'suspend':
-        update  = { subscriptionStatus: 'suspended', updatedAt: now };
+        update  = { isActive: false, updatedAt: now };
         message = 'تم إيقاف الوكالة';
         break;
 
       case 'reactivate': {
+        if (agency.isActive !== false && agency.subscriptionStatus !== 'suspended') {
+          throw new BusinessError('يمكن استئناف الوصول لوكالة موقوفة فقط.', 409);
+        }
         const restored = resumedSubscriptionStatus(agency, now);
         if (!restored) throw new BusinessError('لا توجد مدة اشتراك محفوظة. اختر مدة تفعيل صريحة بدلاً من منح اشتراك بلا نهاية.', 409);
-        update = { subscriptionStatus: restored as typeof agency.subscriptionStatus, updatedAt: now };
+        update = { isActive: true, subscriptionStatus: restored, updatedAt: now };
         message = 'تمت استعادة حالة الاشتراك وفق الخطة والتواريخ المحفوظة';
         break;
       }

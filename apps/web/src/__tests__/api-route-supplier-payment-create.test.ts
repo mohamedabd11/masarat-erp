@@ -82,6 +82,7 @@ vi.mock('@/lib/schema', () => ({
 
 vi.mock('drizzle-orm', () => ({
   eq: vi.fn(() => ({})),
+  inArray: vi.fn(() => ({})),
   and: vi.fn((...conditions: unknown[]) => ({ conditions })),
   sql: vi.fn((parts: TemplateStringsArray) => parts.join('')),
 }));
