@@ -1,3 +1,4 @@
+import { zatcaDeveloperAccess } from './zatca-developer-access';
 import { createPrivateKey, X509Certificate } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { decodeCsid, ZatcaGatewayError, type ZatcaEnvironment, type ZatcaInvoiceSubmitResponse } from '@masarat/zatca';
@@ -9,8 +10,7 @@ export const DEVELOPER_VAT_NUMBER = '399999999900003';
 export const DEVELOPER_OTP = '123456';
 
 export function developerZatcaEnabled(agencyId: string) {
-  return process.env.VERCEL_ENV === 'preview' &&
-    (process.env.MASARAT_ZATCA_DEVELOPER_AGENCIES ?? '').split(',').some(id => id.trim() === agencyId);
+  return zatcaDeveloperAccess(agencyId, 'owner').available;
 }
 
 export function parseZatcaEnvironment(value: unknown): ZatcaEnvironment {

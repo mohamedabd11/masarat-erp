@@ -310,7 +310,7 @@ export function InviteUserModal({ isAr, onClose, onInvited }: InviteUserModalPro
                         ? 'اختر الأقسام التي يصل إليها هذا المستخدم. القالب مُعبّأ حسب الدور ويمكنك تعديله.'
                         : 'Pick the sections this user can reach. Pre-filled from the role — adjust freely.'}
                     </p>
-                    <PermissionsPicker isAr={isAr} selected={permissions} onChange={setPermissions} />
+                    <PermissionsPicker isAr={isAr} role={selectedRole} selected={permissions} onChange={setPermissions} />
                   </>
                 )}
               </div>

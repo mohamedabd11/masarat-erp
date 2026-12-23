@@ -1,6 +1,7 @@
+import { effectiveSubscriptionStatus, AGENCY_BLOCKED_MESSAGE, FEATURE_REVOKED_MESSAGE } from './subscription-state';
 import { ensureAdminApp } from './firebase-admin';
 import { setTenantContext } from './tenant-context';
-import { featureForPath, userHasFeature, parsePermissions, type FeatureKey } from './user-permissions';
+import { agencyModuleAllowsFeature, featureForPath, userHasFeature, parseEnabledModules, parsePermissions, type FeatureKey } from './user-permissions';
 
 export interface AuthClaims {
   uid: string;
@@ -8,6 +9,8 @@ export interface AuthClaims {
   role: string;
   /** Section-level grants. null = role preset for legacy users; admins bypass. */
   permissions: FeatureKey[] | null;
+  enabledModules?: string[] | null;
+  revokedFeatures?: FeatureKey[];
 }
 
 export class ApiAuthError extends Error {
@@ -53,7 +56,7 @@ function getSuperAdminEmail(): string | undefined {
   return process.env['SUPER_ADMIN_EMAIL'] ?? undefined;
 }
 
-export async function verifyAuth(request: Request, options?: { currentIdentity?: boolean }): Promise<AuthClaims> {
+export async function verifyAuth(request: Request, options?: { currentIdentity?: boolean; accountStatusOnly?: boolean }): Promise<AuthClaims> {
   ensureAdminApp();
   const authHeader = request.headers.get('Authorization') ?? '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
@@ -77,25 +80,30 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
   // account, the request is rejected with 503 instead of receiving legacy full
   // access. Super-admin remains exempt from tenant account lookups.
   let permissions: FeatureKey[] | null = null;
+  let enabledModules: string[] | null = null;
+  let revokedFeatures: FeatureKey[] = [];
 
   if (agencyId && !isSuperAdmin) {
-    let ag: { isActive: boolean | null; subscriptionStatus: string | null } | undefined;
+    let ag: { isActive: boolean | null; subscriptionStatus: string | null; enabledModules: string | null; trialEndDate?: Date | null; subscriptionEndDate?: Date | null } | undefined;
     let userRow: { agencyId: string; permissions: string | null; isActive: boolean | null } | undefined;
     try {
       const { readForAgency } = await import('./db-context');
-      const { agencies, users } = await import('./schema');
+      const { agencies, users, agencyFeatures } = await import('./schema');
       const { and, eq } = await import('drizzle-orm');
-      const [agRes, userRes] = await readForAgency(agencyId, async tx => {
-        const agencyRows = await tx.select({ isActive: agencies.isActive, subscriptionStatus: agencies.subscriptionStatus })
+      const [agRes, userRes, overrides] = await readForAgency(agencyId, async tx => {
+        const agencyRows = await tx.select({ isActive: agencies.isActive, subscriptionStatus: agencies.subscriptionStatus, enabledModules: agencies.enabledModules, trialEndDate: agencies.trialEndDate, subscriptionEndDate: agencies.subscriptionEndDate })
           .from(agencies).where(eq(agencies.id, agencyId)).limit(1);
         const userRows = await tx.select({ agencyId: users.agencyId, permissions: users.permissions, isActive: users.isActive })
           .from(users)
           .where(and(eq(users.id, decoded.uid), eq(users.agencyId, agencyId)))
           .limit(1);
-        return [agencyRows, userRows] as const;
+        const featureRows = await tx.select({ featureKey: agencyFeatures.featureKey, overrideType: agencyFeatures.overrideType })
+          .from(agencyFeatures).where(eq(agencyFeatures.agencyId, agencyId));
+        return [agencyRows, userRows, featureRows] as const;
       });
       ag = agRes[0];
       userRow = userRes[0];
+      revokedFeatures = overrides.filter(row => row.overrideType === 'revoke').map(row => row.featureKey as FeatureKey);
     } catch (err) {
       console.error(JSON.stringify({ event: 'authorization_lookup_failed', agencyId, error: String(err) }));
       throw new ApiAuthError('تعذر التحقق من صلاحية الحساب مؤقتاً', 503);
@@ -103,8 +111,9 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
     if (!ag) {
       throw new ApiAuthError('حساب الوكالة غير موجود — يرجى التواصل مع الدعم', 403);
     }
-    if (ag.isActive === false || ag.subscriptionStatus === 'suspended' || ag.subscriptionStatus === 'expired') {
-      throw new ApiAuthError('حساب الوكالة موقوف أو انتهى اشتراكه — يرجى التواصل مع الدعم', 403);
+    const statusPortal = options?.accountStatusOnly && request.method === 'GET' && new URL(request.url).pathname === '/api/auth/account-status';
+    if (!statusPortal && ['suspended', 'expired'].includes(effectiveSubscriptionStatus(ag))) {
+      throw new ApiAuthError(AGENCY_BLOCKED_MESSAGE, 403);
     }
     if (!userRow) {
       throw new ApiAuthError('حساب المستخدم غير موجود في هذه الوكالة — يرجى التواصل مع المدير', 403);
@@ -115,6 +124,7 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
       throw new ApiAuthError('تم تعطيل حسابك — يرجى التواصل مع مدير الوكالة', 403);
     }
     permissions = parsePermissions(userRow.permissions);
+    enabledModules = parseEnabledModules(ag.enabledModules);
   }
 
   // Retained for this async chain. Callers must explicitly scope their own work.
@@ -129,8 +139,14 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
   // protected route calls verifyAuth, so no route can silently skip the check.
   if (agencyId && !isSuperAdmin) {
     const { feature } = featureForPath(new URL(request.url).pathname);
+    if (feature && revokedFeatures.includes(feature)) {
+      throw new ApiAuthError(FEATURE_REVOKED_MESSAGE, 403);
+    }
     if (feature && !userHasFeature(role, permissions, feature)) {
       throw new ApiAuthError('ليس لديك صلاحية للوصول لهذا القسم', 403);
+    }
+    if (feature && !agencyModuleAllowsFeature(enabledModules, feature)) {
+      throw new ApiAuthError('وحدة المحاسبة معطّلة لهذه الوكالة', 403);
     }
   }
 
@@ -155,6 +171,8 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
     agencyId: agencyId ?? '',
     role,
     permissions,
+    enabledModules,
+    revokedFeatures,
   };
 }
 
@@ -176,10 +194,15 @@ export function assertRole(role: string, allowed: string[]): void {
 
 // Pre-defined role sets for common permission levels
 export const ROLES_ADMIN_ONLY    = ['owner', 'admin'] as const;
-export const ROLES_MANAGER_UP    = ['owner', 'admin', 'manager'] as const;
+export { ROLES_MANAGER_UP } from './user-permissions';
 export const ROLES_ACCOUNTANT_UP = ['owner', 'admin', 'manager', 'accountant'] as const;
 export const ROLES_STAFF_UP      = ['owner', 'admin', 'manager', 'accountant', 'staff'] as const;
 // Anyone who can create operational records (bookings). Agents are the least
 // privileged role that still performs data-entry, so this set includes all roles
 // above viewer plus the agent role itself.
 export const ROLES_AGENT_UP      = ['owner', 'admin', 'manager', 'accountant', 'staff', 'agent'] as const;
+
+/** Secondary sections in common endpoints must obey agency overrides as well. */
+export function authCanAccessFeature(auth: AuthClaims, feature: FeatureKey): boolean {
+  return !auth.revokedFeatures?.includes(feature) && agencyModuleAllowsFeature(auth.enabledModules ?? null, feature) && userHasFeature(auth.role, auth.permissions, feature);
+}

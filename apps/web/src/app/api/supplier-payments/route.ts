@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { eq, and, desc, count } from 'drizzle-orm';
-import { db } from '@/lib/db';
+import { eq, and, desc, count, sql } from 'drizzle-orm';
+import { readForAgency } from '@/lib/db-context';
+import { postedSupplierPayment, signedSupplierPaymentHalalas } from '@/lib/supplier-payment-balances';
 import { supplierPayments } from '@/lib/schema';
 import { verifyAuth, ApiAuthError } from '@/lib/api-auth';
 
@@ -19,17 +20,21 @@ export async function GET(request: Request) {
     const conditions = [eq(supplierPayments.agencyId, agencyId)];
     if (bookingId) conditions.push(eq(supplierPayments.bookingId, bookingId));
 
-    const [{ total }] = await db.select({ total: count(supplierPayments.id) })
-      .from(supplierPayments).where(and(...conditions));
-
-    const rows = await db.select().from(supplierPayments)
-      .where(and(...conditions))
-      .orderBy(desc(supplierPayments.createdAt))
-      .limit(pageSize)
-      .offset(offset);
+    const where = and(...conditions);
+    const { total, netPaidHalalas, rows } = await readForAgency(agencyId, async tx => {
+      const [summary] = await tx.select({
+        total: count(supplierPayments.id),
+        netPaidHalalas: sql<number>`coalesce(sum(${signedSupplierPaymentHalalas}) filter (where ${postedSupplierPayment}), 0)`.mapWith(Number),
+      }).from(supplierPayments).where(where);
+      const rows = await tx.select().from(supplierPayments).where(where)
+        .orderBy(desc(supplierPayments.createdAt), desc(supplierPayments.id))
+        .limit(pageSize).offset(offset);
+      return { ...summary, rows };
+    });
 
     return NextResponse.json({
       payments: rows,
+      ...(bookingId ? { netPaidHalalas } : {}),
       pagination: { page, pageSize, total: Number(total), totalPages: Math.ceil(Number(total) / pageSize) },
     });
   } catch (err) {

@@ -62,3 +62,7 @@ pnpm --dir apps/web exec vitest run --testTimeout 30000 \
 ## مرجع المصدر
 
 يطابق commit المصدر `27175b1ada409466a1198612e4fb8e55cf5521df` ملفات النشر الـ858، باستثناء ملف ربط Vercel CLI المحلي المستبعد من GitHub. أُضيف دليل المتابعة في commit لاحق. [افتح لقطة المصدر](https://github.com/mohamedabd11/masarat-erp/tree/27175b1ada409466a1198612e4fb8e55cf5521df)
+
+## متابعة UAT-12
+
+أبلغ اختبار الواجهة التالي عن اختفاء بطاقة المطورين. يوجد إصلاح ظهور البطاقة وتشخيص المنع في فرع `codex/uat12-zatca-visibility`؛ راجع [دليل UAT-12](uat-12-zatca-visibility.md) قبل اعتماد القبول أو نشر تعديل جديد.

@@ -14,6 +14,7 @@ const {
   mockAssertRole,
   mockCheckRateLimit,
   mockAgencySelect,
+  mockSupplierSelect,
   mockTransaction,
   inserted,
   ApiAuthError,
@@ -22,6 +23,7 @@ const {
   mockAssertRole: vi.fn(),
   mockCheckRateLimit: vi.fn(),
   mockAgencySelect: vi.fn(),
+  mockSupplierSelect: vi.fn(),
   mockTransaction: vi.fn(),
   inserted: new Map<string, unknown[]>(),
   ApiAuthError: class extends Error {
@@ -38,6 +40,7 @@ vi.mock('@/lib/api-auth', () => ({
   verifyAuth: mockVerifyAuth,
   assertRole: mockAssertRole,
   ApiAuthError,
+  BusinessError: ApiAuthError,
   ROLES_AGENT_UP: ['owner', 'admin', 'manager', 'accountant', 'staff', 'agent'],
 }));
 
@@ -58,10 +61,11 @@ vi.mock('@/lib/schema', () => ({
   bookings: { table: 'bookings' },
   bookingLines: { table: 'bookingLines' },
   bookingPassengers: { table: 'bookingPassengers' },
+  suppliers: { id: 'supplier_id', agencyId: 'supplier_agency_id', isActive: 'supplier_active', nameAr: 'supplier_name' },
   VAT_RATE_BPS: { S: 1500, Z: 0, E: 0, O: 0 },
 }));
 
-vi.mock('drizzle-orm', () => ({ eq: vi.fn() }));
+vi.mock('drizzle-orm', () => ({ eq: vi.fn(), and: vi.fn() }));
 
 vi.mock('@/lib/db', () => ({
   db: {
@@ -80,7 +84,9 @@ describe('POST /api/bookings/create', () => {
     mockAssertRole.mockReturnValue(undefined);
     mockCheckRateLimit.mockResolvedValue({ success: true });
     mockAgencySelect.mockResolvedValue([{ isVatRegistered: false, vatRate: 0 }]);
+    mockSupplierSelect.mockResolvedValue([]);
     mockTransaction.mockImplementation(async (callback) => callback({
+      select: () => ({ from: () => ({ where: () => ({ for: mockSupplierSelect }) }) }),
       insert: (table: { table: string }) => ({
         values: async (values: unknown) => {
           inserted.set(table.table, Array.isArray(values) ? values : [values]);
@@ -140,6 +146,17 @@ describe('POST /api/bookings/create', () => {
     expect(inserted.get('bookingPassengers')?.[0]).toMatchObject({
       nameAr: 'مسافر تجريبي', type: 'ADT', gender: 'M', passportNumber: 'T1234567',
     });
+  });
+
+  it('stores the selected master supplier on the derived service line', async () => {
+    mockSupplierSelect.mockResolvedValue([{ id: 'supplier-1', nameAr: 'اسم المورد الرسمي' }]);
+    const response = await POST(new Request('http://localhost/api/bookings/create', {
+      method: 'POST', body: JSON.stringify({ type: 'hotel', customerName: 'عميل', supplierId: 'supplier-1',
+        supplierName: 'اسم مرسل من العميل', pricing: { totalAmount: 1500, totalCost: 1000, revenueModel: 'principal' } }),
+    }));
+    expect(response.status).toBe(200);
+    expect(inserted.get('bookingLines')?.[0]).toMatchObject({ supplierId: 'supplier-1', supplierName: 'اسم المورد الرسمي' });
+    expect(inserted.get('bookings')?.[0]).toMatchObject({ details: { supplierName: 'اسم المورد الرسمي' } });
   });
 
   it('keeps VAT out of agent profit and stores the selected tax rate', async () => {

@@ -3,13 +3,13 @@ import { eq, and, desc, gte, lt, count, ilike, or, inArray, sql } from 'drizzle-
 import { readForAgency } from '@/lib/db-context';
 import { ACTION_AR, RESOURCE_AR } from '@/lib/audit-presentation';
 import { auditLog, users, invoices, bookings, journalEntries, receiptVouchers, supplierPayments, payments, quotes } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
 import { isStrictIsoDate } from '@/lib/report-dates';
 
 export async function GET(request: Request) {
   try {
     const { agencyId, role } = await verifyAuth(request);
-    assertRole(role, [...ROLES_MANAGER_UP]);
+    assertRole(role, [...ROLES_ACCOUNTANT_UP]);
 
     const url      = new URL(request.url);
     const resource = url.searchParams.get('resource') ?? undefined;

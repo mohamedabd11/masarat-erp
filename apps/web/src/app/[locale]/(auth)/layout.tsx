@@ -15,9 +15,8 @@ export default function AuthLayout({ children, params: { locale } }: { children:
         <div className="absolute -bottom-16 -end-16 w-72 h-72 bg-white/5 rounded-full" />
 
         <div className="max-w-sm text-center relative z-10">
-          {/* Real logo on a white card (replaces the "م" placeholder) */}
-          <div className="bg-white rounded-3xl shadow-2xl px-8 py-6 mx-auto mb-8 w-fit">
-            <MasaratLogo size={120} variant="full" alt={isAr ? 'مسارات — نظام إدارة وكالات السفر' : 'Masarat — Travel Agency ERP'} />
+          <div className="mx-auto mb-6 w-fit">
+            <MasaratLogo size={120} variant="full" tone="inverse" alt={isAr ? 'مسارات' : 'Masarat'} />
           </div>
 
           <p className="text-lg text-brand-100">

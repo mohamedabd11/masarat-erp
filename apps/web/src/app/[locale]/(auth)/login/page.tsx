@@ -97,11 +97,8 @@ export default function LoginPage() {
   return (
     <div className="w-full max-w-sm">
       {/* Logo */}
-      <div className="flex justify-center mb-8 lg:hidden">
-        <MasaratLogo size={140} variant="full" alt={isAr ? 'مسارات — نظام إدارة وكالات السفر' : 'Masarat — Travel Agency ERP'} />
-      </div>
-      <div className="hidden lg:flex justify-center mb-8">
-        <MasaratLogo size={160} variant="full" alt={isAr ? 'مسارات — نظام إدارة وكالات السفر' : 'Masarat — Travel Agency ERP'} />
+      <div className="mb-6 flex justify-center lg:hidden">
+        <MasaratLogo size={100} variant="full" alt={isAr ? 'مسارات' : 'Masarat'} />
       </div>
 
       {resetMode ? (

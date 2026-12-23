@@ -1,11 +1,12 @@
 'use client';
 
 import { validateAmadeusFields } from '@/lib/provider-fields';
+import { prepareAgencyLogo } from '@/lib/prepare-agency-logo';
 
 import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useState, useEffect, useCallback } from 'react';
 import { useLocale } from 'next-intl';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuth } from '@masarat/firebase';
 import type { Agency, User } from '@/lib/schema';
 import { DeveloperDocuments } from '@/components/zatca/DeveloperDocuments';
@@ -295,6 +296,7 @@ function AgencySettings() {
   const locale = useLocale();
   const isAr = locale === 'ar';
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { user } = useAuth();
   const agencyId = user?.agencyId ?? null;
   const { status: subStatus, agencyName: subAgencyName, daysRemaining, maxUsers } = useSubscription();
@@ -305,10 +307,19 @@ function AgencySettings() {
   const initialTab: Tab = tabParam && validTabs.includes(tabParam) ? tabParam : 'agency';
 
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
+  function selectSettingsTab(tab: Tab) {
+    setActiveTab(tab);
+    const query = new URLSearchParams(searchParams.toString());
+    query.set('tab', tab);
+    router.replace(`?${query}`, { scroll: false });
+  }
   const [modules, setModules] = useState<Module[]>(INITIAL_MODULES);
+  const [savingModule, setSavingModule] = useState(false);
+  const [moduleError, setModuleError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [serviceTypeError, setServiceTypeError] = useState('');
   const [dbSetupRunning, setDbSetupRunning] = useState(false);
   const [dbSetupResult, setDbSetupResult] = useState<{ ok: boolean; message?: string; error?: string } | null>(null);
 
@@ -340,7 +351,8 @@ function AgencySettings() {
     isComplianceMode: boolean;
   };
   const [zatcaStatusData,    setZatcaStatusData]    = useState<ZatcaStatus | null>(null);
-  const [loadingZatca,       setLoadingZatca]       = useState(false);
+  const [loadingZatca,       setLoadingZatca]       = useState(true);
+  const [zatcaStatusError, setZatcaStatusError] = useState('');
   const [zatcaOtp,           setZatcaOtp]           = useState('');
   const [zatcaVatNumber,     setZatcaVatNumber]     = useState('');
   const [zatcaCrNumber,      setZatcaCrNumber]      = useState('');
@@ -459,7 +471,7 @@ function AgencySettings() {
         const d = data.agency;
         if (d.nameAr)        setNameAr(d.nameAr);
         if (d.nameEn)        setNameEn(d.nameEn);
-        if (d.logoUrl)       setLogoUrl(d.logoUrl);
+        setLogoUrl(d.logoUrl ?? '');
         setIsVatRegistered(d.isVatRegistered === true);
         setDeveloperZatcaAvailable(d.developerZatcaAvailable === true);
         setVatNumber(d.vatNumber ?? '');
@@ -574,15 +586,17 @@ function AgencySettings() {
   async function loadZatcaStatus() {
     if (!agencyId) return;
     setLoadingZatca(true);
+    setZatcaStatusError('');
     try {
       const { apiFetch } = await import('@/lib/api-client');
-      const data = await apiFetch<ZatcaStatus>('/api/agencies/zatca/status');
+      const data = await apiFetch<ZatcaStatus>('/api/agencies/zatca/status', {cache: 'no-store'});
       setZatcaStatusData(data);
       // Pre-fill form fields from agency data if available
       if (data.vatNumber) setZatcaVatNumber(data.vatNumber);
       setZatcaEnv(data.environment === 'production' ? 'production' : 'simulation');
-    } catch {
-      // Status load failure is non-fatal — show form anyway
+    } catch (error) {
+      setZatcaStatusData(null);
+      setZatcaStatusError(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل حالة الفوترة الإلكترونية' : 'Unable to load e-invoicing status'));
     } finally {
       setLoadingZatca(false);
     }
@@ -717,6 +731,7 @@ function AgencySettings() {
 
   // Service type handlers
   async function handleAddServiceType() {
+    setServiceTypeError('');
     if (!user?.agencyId || !addForm.nameAr.trim()) return;
     setAddSaving(true);
     try {
@@ -731,23 +746,27 @@ function AgencySettings() {
       setShowAddForm(false);
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error adding service type:', err);
+      setServiceTypeError(err instanceof Error ? err.message : 'تعذر حفظ الخدمة');
     } finally {
       setAddSaving(false);
     }
   }
 
   async function handleDeleteServiceType(id: string) {
+    if (!window.confirm(isAr ? 'تأكيد حذف نوع الخدمة؟ لا يمكن حذف نوع مستخدم في حجز.' : 'Delete this service type? Types used in bookings cannot be deleted.')) return;
+    setServiceTypeError('');
     try {
       const { apiFetch } = await import('@/lib/api-client');
       await apiFetch(`/api/service-types/${id}`, { method: 'DELETE' });
+      setCustomTypes(previous => previous.filter(type => type.id !== id));
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error deleting service type:', err);
+      setServiceTypeError(err instanceof Error ? err.message : 'تعذر حذف الخدمة');
     }
   }
 
   async function handleEditSave(id: string) {
+    setServiceTypeError('');
     try {
       const { apiFetch } = await import('@/lib/api-client');
       await apiFetch(`/api/service-types/${id}`, { method: 'PATCH', body: JSON.stringify({
@@ -759,11 +778,12 @@ function AgencySettings() {
       setEditingId(null);
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error updating service type:', err);
+      setServiceTypeError(err instanceof Error ? err.message : 'تعذر تعديل الخدمة');
     }
   }
 
   async function handleToggleServiceType(id: string) {
+    setServiceTypeError('');
     try {
       const current = customTypes.find(t => t.id === id);
       if (!current) return;
@@ -773,17 +793,19 @@ function AgencySettings() {
       }) });
       setTick(t => t + 1);
     } catch (err) {
-      console.error('Error toggling service type:', err);
+      setServiceTypeError(err instanceof Error ? err.message : 'تعذر تغيير حالة الخدمة');
     }
   }
 
   async function toggleModule(id: string) {
     const target = modules.find(m => m.id === id);
-    if (!target || target.core) return;
+    if (!target || target.core || savingModule) return;
 
     const prev = modules;
     const next = modules.map(m => (m.id === id ? { ...m, enabled: !m.enabled } : m));
     setModules(next);   // optimistic
+    setSavingModule(true);
+    setModuleError('');
 
     try {
       const enabledIds = next.filter(m => m.enabled || m.core).map(m => m.id);
@@ -791,6 +813,9 @@ function AgencySettings() {
       await apiFetch('/api/settings', { method: 'PATCH', body: JSON.stringify({ enabledModules: enabledIds }) });
     } catch {
       setModules(prev);   // revert on failure
+      setModuleError(isAr ? 'تعذّر حفظ إعداد الوحدات. أعد المحاولة.' : 'Unable to save modules. Try again.');
+    } finally {
+      setSavingModule(false);
     }
   }
 
@@ -817,56 +842,37 @@ function AgencySettings() {
     setLogoError('');
   }
 
-  function processLogoWithCanvas(file: File, mode: 'fit' | 'square'): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const MAX = 400;
-        let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
-        let dw: number, dh: number;
-
-        if (mode === 'square') {
-          const size = Math.min(sw, sh);
-          sx = Math.floor((sw - size) / 2);
-          sy = Math.floor((sh - size) / 2);
-          sw = size; sh = size;
-          dw = dh = Math.min(MAX, size);
-        } else {
-          const scale = Math.min(MAX / sw, MAX / sh);
-          dw = Math.round(sw * scale);
-          dh = Math.round(sh * scale);
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = dw; canvas.height = dh;
-        const ctx = canvas.getContext('2d')!;
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('load failed')); };
-      img.src = url;
-    });
-  }
-
   async function confirmLogoUpload() {
     if (!user?.agencyId || !logoPendingFile) return;
     setLogoError('');
     setLogoUploading(true);
     try {
-      const base64 = await processLogoWithCanvas(logoPendingFile, logoCropMode);
+      const base64 = await prepareAgencyLogo(logoPendingFile, logoCropMode);
 
       const { apiFetch } = await import('@/lib/api-client');
       await apiFetch('/api/settings', { method: 'PATCH', body: JSON.stringify({ logoUrl: base64 }) });
 
       setLogoUrl(base64);
       cancelLogoPending();
-    } catch {
-      setLogoError(isAr ? 'فشل معالجة الصورة — حاول مرة أخرى' : 'Failed to process image — try again');
+    } catch (error) {
+      setLogoError(error instanceof Error ? error.message : (isAr ? 'تعذر حفظ الشعار — حاول مرة أخرى' : 'Could not save the logo — try again'));
     } finally {
       setLogoUploading(false);
     }
+  }
+
+  async function removeLogo() {
+    if (logoUploading || !window.confirm(isAr ? 'حذف شعار الوكالة والعودة إلى الشعار الافتراضي؟' : 'Remove the agency logo and use the default?')) return;
+    setLogoUploading(true);
+    setLogoError('');
+    try {
+      const { apiFetch } = await import('@/lib/api-client');
+      await apiFetch('/api/settings', { method: 'PATCH', body: JSON.stringify({ logoUrl: '' }) });
+      setLogoUrl('');
+      cancelLogoPending();
+    } catch (error) {
+      setLogoError(error instanceof Error ? error.message : (isAr ? 'تعذر حذف الشعار' : 'Could not remove the logo'));
+    } finally { setLogoUploading(false); }
   }
 
   async function handleSave() {
@@ -910,9 +916,10 @@ function AgencySettings() {
     }
   }
 
+  const visibleTabs = ALL_TABS.filter(t => !t.vatOnly || isVatRegistered || developerZatcaAvailable || (t.key === 'zatca' && isAdmin));
   return (
     <>
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* ── Page header ────────────────────────────────────────────────────── */}
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
@@ -923,21 +930,28 @@ function AgencySettings() {
         </p>
       </div>
 
-      {agencyLoadError && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 p-3 text-sm text-red-700">
+      {agencyLoadError && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 p-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-red-700">
         {isAr ? 'تعذّر تحميل بيانات الوكالة' : 'Unable to load agency information'}
         <Button variant="outline" size="sm" onClick={() => setAgencyReload(value => value + 1)}>
           {isAr ? 'إعادة المحاولة' : 'Retry'}
         </Button>
       </div>}
-      <div className="flex flex-col lg:flex-row gap-6">
+      <div className="min-w-0 flex flex-col lg:flex-row gap-4 lg:gap-6">
+        <label className="block min-w-0 lg:hidden text-sm font-medium">
+          {isAr ? 'قسم الإعدادات' : 'Settings section'}
+          <select className="mt-2 w-full rounded-lg border border-slate-300 bg-white p-3" value={activeTab}
+            onChange={event => selectSettingsTab(event.target.value as typeof activeTab)}>
+            {visibleTabs.map(tab => <option key={tab.key} value={tab.key}>{isAr ? tab.ar : tab.en}</option>)}
+          </select>
+        </label>
         {/* ── Sidebar navigation ─────────────────────────────────────────── */}
-        <nav className="lg:w-52 flex-shrink-0">
+        <nav className="hidden lg:block lg:w-52 flex-shrink-0">
           <Card padding="sm">
             <ul className="space-y-0.5">
-              {ALL_TABS.filter(t => !t.vatOnly || isVatRegistered || developerZatcaAvailable).map(tab => (
+              {visibleTabs.map(tab => (
                 <li key={tab.key}>
                   <button
-                    onClick={() => setActiveTab(tab.key)}
+                    onClick={() => selectSettingsTab(tab.key)}
                     className={cn(
                       'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-start',
                       activeTab === tab.key
@@ -1268,6 +1282,9 @@ function AgencySettings() {
                           <ImagePlus size={15} />
                           {isAr ? (logoUrl ? 'تغيير الشعار' : 'اختيار شعار') : (logoUrl ? 'Change Logo' : 'Choose Logo')}
                         </label>
+                        {logoUrl && <Button size="sm" variant="ghost" disabled={logoUploading} onClick={() => void removeLogo()}>
+                          {isAr ? 'حذف الشعار' : 'Remove logo'}
+                        </Button>}
                         <p className="text-xs text-slate-400">
                           {isAr ? 'PNG · JPG · WebP · GIF — حد أقصى 10MB' : 'PNG · JPG · WebP · GIF — max 10MB'}
                         </p>
@@ -1444,13 +1461,13 @@ function AgencySettings() {
                     const isCurrentUser = user?.uid === u.id;
                     const invitationStatus = invitationStatuses[u.id];
                     return (
-                      <div key={u.id} className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0">
-                        <div className="flex items-center gap-3">
+                      <div key={u.id} className="min-w-0 flex flex-col items-stretch gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between first:pt-0 last:pb-0">
+                        <div className="min-w-0 flex items-center gap-3">
                           <div className="w-9 h-9 rounded-full bg-brand-100 flex items-center justify-center text-sm font-bold text-brand-700 flex-shrink-0">
                             {initials}
                           </div>
-                          <div>
-                            <p className="text-sm font-medium text-slate-900 flex items-center gap-1.5">
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
+                            <p className="text-sm font-medium text-slate-900 flex flex-wrap items-center gap-1.5">
                               {displayName || u.email}
                               {isCurrentUser && (
                                 <span className="text-[10px] text-brand-600 font-bold bg-brand-50 px-1.5 py-0.5 rounded-full">
@@ -1468,7 +1485,7 @@ function AgencySettings() {
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           {(identityRoles[u.id] || u.role) && (
                             <span className="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-medium">
                               {({
@@ -1521,6 +1538,7 @@ function AgencySettings() {
                 </p>
               </Card>
 
+              {moduleError && <p role="alert" className="text-sm text-red-700">{moduleError}</p>}
               {/* Module grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {modules.map((mod: Module) => (
@@ -1565,7 +1583,7 @@ function AgencySettings() {
                       {/* Toggle */}
                       <ToggleSwitch
                         checked={mod.enabled}
-                        disabled={mod.core}
+                        disabled={mod.core || savingModule || !agencyLoaded}
                         onChange={() => toggleModule(mod.id)}
                         label={`Toggle ${mod.en}`}
                       />
@@ -1579,6 +1597,7 @@ function AgencySettings() {
           {/* ── Service Types ────────────────────────────────────────── */}
           {activeTab === 'service_types' && (
             <div className="space-y-6">
+              {serviceTypeError && <p role="alert" className="text-sm text-red-700">{serviceTypeError}</p>}
               {/* Default service types */}
               <Card>
                 <CardHeader>
@@ -1919,7 +1938,11 @@ function AgencySettings() {
           {/* ── Electronic invoicing ───────────────────────────────────── */}
           {activeTab === 'zatca' && (
             <div className="space-y-5">
-              {developerZatcaAvailable && <DeveloperDocuments locale={locale} />}
+              <DeveloperDocuments key={agencyId} locale={locale} />
+              {zatcaStatusError && <div role="alert" className="rounded-lg border border-red-200 p-3 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-red-700">
+                <p>{isAr ? 'تعذر تحميل حالة المحاكاة والإنتاج: ' : 'Unable to load simulation/production status: '}{zatcaStatusError}</p>
+                <Button type="button" variant="outline" onClick={() => void loadZatcaStatus()} disabled={loadingZatca}>{isAr ? 'إعادة تحميل حالة الفوترة' : 'Reload e-invoicing status'}</Button>
+              </div>}
               {isVatRegistered && <>
 
               {/* ── Status card ── */}
@@ -1935,7 +1958,7 @@ function AgencySettings() {
                     ) : zatcaStatusData ? (
                       <ZatcaStatusBadge s={zatcaStatusData.status} />
                     ) : (
-                      <Badge variant="neutral">{isAr ? 'غير متصل' : 'Not Connected'}</Badge>
+                      <Badge variant="neutral">{isAr ? 'الحالة غير متاحة' : 'Status unavailable'}</Badge>
                     )}
                     <button
                       onClick={() => void loadZatcaStatus()}
@@ -2011,7 +2034,7 @@ function AgencySettings() {
                           </p>
                           {isAdmin && <Button type="button" size="sm" variant="outline" className="mt-2" loading={zatcaSubmitting}
                             onClick={() => void handleZatcaOnboard(true)}>{isAr ? 'إكمال تأهيل البيئة' : 'Complete environment onboarding'}</Button>}
-                          {zatcaError && <p role="alert" className="mt-2 text-sm text-red-700">{zatcaError}</p>}
+                          {zatcaError && <p role="alert" className="mt-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-red-700">{zatcaError}</p>}
                         </div>
                       </div>
                     )}
@@ -2024,16 +2047,17 @@ function AgencySettings() {
                     <XCircle size={16} className="text-red-600 flex-shrink-0 mt-0.5" />
                     <div>
                       <p className="text-sm font-semibold text-red-900">
-                        {isAr ? 'خطأ في الاتصال بـ ZATCA' : 'ZATCA Connection Error'}
+                        {isAr ? 'فشلت آخر محاولة تأهيل في البيئة المحددة' : 'Last onboarding attempt failed in the selected environment'}
                       </p>
                       <p className="text-xs text-red-700 mt-1 font-mono">{zatcaStatusData.errorMessage}</p>
+                      <p className="mt-1 text-xs text-red-800">{isAr ? 'هذه نتيجة محفوظة للمحاولة السابقة، وليست فحص اتصال جديدًا ولا حالة بيئة المطورين المنفصلة.' : 'This is the saved result of the previous attempt, not a new connection check or the status of the separate developer environment.'}</p>
                     </div>
                   </div>
                 )}
               </Card>
 
               {/* ── Onboarding form — shown when not connected or error ── */}
-              {(!zatcaStatusData || zatcaStatusData.status === 'not_started' || zatcaStatusData.status === 'error') && (
+              {zatcaStatusData && (zatcaStatusData.status === 'not_started' || zatcaStatusData.status === 'error') && (
                 <Card>
                   <CardHeader>
                     <CardTitle>{isAr ? 'ربط الفوترة الإلكترونية' : 'Connect E-Invoicing'}</CardTitle>
@@ -2182,7 +2206,7 @@ function AgencySettings() {
                     {zatcaError && (
                       <div className="flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200">
                         <XCircle size={16} className="text-red-600 flex-shrink-0 mt-0.5" />
-                        <p className="text-sm text-red-800">{zatcaError}</p>
+                        <p className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-red-800">{zatcaError}</p>
                       </div>
                     )}
 
@@ -2196,7 +2220,7 @@ function AgencySettings() {
                       <Button
                         onClick={() => void handleZatcaOnboard()}
                         loading={zatcaSubmitting}
-                        disabled={zatcaSubmitting || !zatcaOtp.trim()}
+                        disabled={zatcaSubmitting || !/^\d{6}$/.test(zatcaOtp.trim()) || !/^3\d{13}3$/.test(zatcaVatNumber.trim()) || !/^\d{10}$/.test(zatcaCrNumber.trim())}
                       >
                         <Shield size={15} />
                         {zatcaSubmitting
@@ -2543,7 +2567,7 @@ function AgencySettings() {
                               )}
                             </div>
                             {p.testStatus === 'failed' && p.testError && (
-                              <p className="text-[10px] text-red-500 mt-1 max-w-xs truncate" title={p.testError}>{p.testError}</p>
+                              <p className="text-[10px] text-red-700 mt-1 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]" title={p.testError}>{p.testError}</p>
                             )}
                           </div>
                         </div>
@@ -2679,7 +2703,7 @@ function AgencySettings() {
                                   )}
                                 </div>
                                 {p.testStatus === 'failed' && p.testError && (
-                                  <p className="text-[10px] text-red-500 mt-0.5 max-w-xs truncate" title={p.testError}>{p.testError}</p>
+                                  <p className="text-[10px] text-red-700 mt-0.5 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]" title={p.testError}>{p.testError}</p>
                                 )}
                               </div>
                             </div>

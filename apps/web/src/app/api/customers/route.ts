@@ -3,7 +3,7 @@ import { eq, and, desc, count, sum, ilike, or, sql, inArray, ne } from 'drizzle-
 import { db } from '@/lib/db';
 import { customers, bookings } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
-import { userHasFeature } from '@/lib/user-permissions';
+import { agencyModuleAllowsFeature, userHasFeature } from '@/lib/user-permissions';
 import { logAudit } from '@/lib/audit';
 import { BUYER_ADDRESS_ERROR_AR, readBuyerAddress } from '@/lib/buyer-address';
 
@@ -12,8 +12,8 @@ const MAX_PAGE_SIZE     = 200;
 
 export async function GET(request: Request) {
   try {
-    const { agencyId, role, permissions } = await verifyAuth(request);
-    const canViewBalance = userHasFeature(role, permissions, 'accounting');
+    const { agencyId, role, permissions, enabledModules = null } = await verifyAuth(request);
+    const canViewBalance = agencyModuleAllowsFeature(enabledModules, 'accounting') && userHasFeature(role, permissions, 'accounting');
     const url        = new URL(request.url);
     const search     = url.searchParams.get('q')          ?? undefined;
     const showAll    = url.searchParams.get('showAll')    === 'true';
@@ -80,7 +80,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { agencyId, role, uid, permissions } = await verifyAuth(request);
+    const { agencyId, role, uid, permissions, enabledModules = null } = await verifyAuth(request);
     assertRole(role, [...ROLES_AGENT_UP]);
     const body = await request.json() as {
       nameAr: string; nameEn?: string | null; phone?: string | null; email?: string | null;
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
       vatNumber?: string | null; nationalAddress?: unknown;
     };
     if (!body.nameAr?.trim()) return NextResponse.json({ error: 'الاسم مطلوب' }, { status: 400 });
-    const canManageBalance = userHasFeature(role, permissions, 'accounting');
+    const canManageBalance = agencyModuleAllowsFeature(enabledModules, 'accounting') && userHasFeature(role, permissions, 'accounting');
     if (body.openingBalanceHalalas && body.openingBalanceHalalas !== 0 && !canManageBalance) {
       return NextResponse.json({ error: 'لا تملك صلاحية تعديل الرصيد الافتتاحي' }, { status: 403 });
     }

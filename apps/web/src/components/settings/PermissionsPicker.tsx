@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import { PERMISSION_GROUPS, type FeatureKey } from '@/lib/user-permissions';
+import { PERMISSION_GROUPS, userHasFeature, ASSIGNABLE_FEATURES, type FeatureKey } from '@/lib/user-permissions';
 import { FEATURE_LABEL } from '@/lib/plan-features';
 import { Square, CheckSquare, MinusSquare } from 'lucide-react';
 
@@ -10,14 +10,18 @@ interface PermissionsPickerProps {
   selected: FeatureKey[];
   onChange: (next: FeatureKey[]) => void;
   disabled?: boolean;
+  role?: string;
 }
 
 /**
  * Grouped section-permission selector. Each group (Operations / Finance / HR)
  * has a master tri-state toggle plus individual section checkboxes.
  */
-export function PermissionsPicker({ isAr, selected, onChange, disabled }: PermissionsPickerProps) {
+export function PermissionsPicker({ isAr, selected, onChange, disabled, role }: PermissionsPickerProps) {
   const set = new Set(selected);
+  const groups = PERMISSION_GROUPS.map(group => ({ ...group,
+    features: group.features.filter(feature => !role || userHasFeature(role, ASSIGNABLE_FEATURES, feature)),
+  })).filter(group => group.features.length);
 
   function toggle(feature: FeatureKey) {
     if (disabled) return;
@@ -37,7 +41,7 @@ export function PermissionsPicker({ isAr, selected, onChange, disabled }: Permis
 
   return (
     <div className={cn('space-y-3', disabled && 'opacity-50 pointer-events-none')}>
-      {PERMISSION_GROUPS.map(group => {
+      {groups.map(group => {
         const onCount = group.features.filter(f => set.has(f)).length;
         const allOn   = onCount === group.features.length;
         const someOn  = onCount > 0 && !allOn;
@@ -71,14 +75,14 @@ export function PermissionsPicker({ isAr, selected, onChange, disabled }: Permis
                     type="button"
                     onClick={() => toggle(feature)}
                     className={cn(
-                      'flex items-center gap-2 px-3 py-2 text-start transition-colors bg-white hover:bg-brand-50/50',
+                      'min-w-0 flex items-center gap-2 px-3 py-2 text-start transition-colors bg-white hover:bg-brand-50/50',
                       checked && 'bg-brand-50/60',
                     )}
                   >
                     {checked
                       ? <CheckSquare size={16} className="text-brand-600 flex-shrink-0" />
                       : <Square size={16} className="text-slate-300 flex-shrink-0" />}
-                    <span className={cn('text-sm', checked ? 'text-slate-800 font-medium' : 'text-slate-500')}>
+                    <span className={cn('min-w-0 whitespace-normal [overflow-wrap:anywhere] text-sm', checked ? 'text-slate-800 font-medium' : 'text-slate-500')}>
                       {isAr ? FEATURE_LABEL[feature].ar : FEATURE_LABEL[feature].en}
                     </span>
                   </button>

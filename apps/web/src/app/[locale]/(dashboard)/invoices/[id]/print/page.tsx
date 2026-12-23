@@ -30,7 +30,7 @@ export default function PrintInvoicePage({
       try {
         const [{ invoice: inv }, settingsResult] = await Promise.all([
           apiFetch<{ invoice: Invoice }>(`/api/invoices/${params.id}`),
-          apiFetch<{ agency: Record<string, unknown> }>('/api/settings?view=document').catch(() => ({ agency: {} as Record<string, unknown> })),
+          apiFetch<{ agency: Record<string, unknown> }>('/api/settings?view=document'),
         ]);
         const ag = settingsResult.agency;
         if (cancelled) return;

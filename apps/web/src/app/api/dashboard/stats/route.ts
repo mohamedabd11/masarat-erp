@@ -7,6 +7,7 @@ import { verifyAuth, assertRole, ApiAuthError, ROLES_ACCOUNTANT_UP } from '@/lib
 import { userHasFeature } from '@/lib/user-permissions';
 import { billingRevenueBridge, getProfitAndLoss } from '@/lib/profit-and-loss';
 import { readForAgency } from '@/lib/db-context';
+import { todayIsoDate } from '@/lib/report-dates';
 
 export async function GET(request: Request) {
   try {
@@ -16,20 +17,18 @@ export async function GET(request: Request) {
       throw new ApiAuthError('ليس لديك صلاحية للوصول لهذا القسم', 403);
     }
 
-    // Use UTC month boundaries to avoid timezone drift
-    const now  = new Date();
-    const y    = now.getUTCFullYear();
-    const m    = now.getUTCMonth(); // 0-based
+    const [y, month] = todayIsoDate().split('-').map(Number) as [number, number];
+    const m = month - 1;
 
-    const startOfMonth = new Date(Date.UTC(y, m, 1));
-    const startOfNext  = new Date(Date.UTC(y, m + 1, 1));
+    const startOfMonth = new Date(Date.UTC(y, m, 1) - 3 * 3_600_000);
+    const startOfNext  = new Date(Date.UTC(y, m + 1, 1) - 3 * 3_600_000);
 
     // ISO date strings for journal_entries.date (TEXT 'YYYY-MM-DD')
     const startMonthStr = `${y}-${String(m + 1).padStart(2, '0')}-01`;
     const endMonthStr   = m === 11
       ? `${y + 1}-01-01`
       : `${y}-${String(m + 2).padStart(2, '0')}-01`;
-    const lastDay = new Date(startOfNext.getTime() - 86_400_000).toISOString().slice(0, 10);
+    const lastDay = new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10);
 
     return await readForAgency(agencyId, async tx => {
       // ── Gross bookings: total invoiced to customers this month ────────────────

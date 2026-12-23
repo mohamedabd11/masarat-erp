@@ -1,6 +1,11 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { useLocale } from 'next-intl';
+import { notifyDataChange } from '@/lib/data-refresh';
+import { usePathname } from 'next/navigation';
+import { featureForPath } from '@/lib/user-permissions';
+import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useState } from 'react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
@@ -16,7 +21,13 @@ import { cn } from '@/lib/utils';
 function DashboardInner({ children }: { children: ReactNode }) {
   const [sidebarCollapsed,  setSidebarCollapsed]  = usePersistedState('masarat:sidebar:collapsed', false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const { isExpired } = useSubscription();
+  const { isExpired, isLoading, accountStatusUnavailable } = useSubscription();
+  const isAr = useLocale() === 'ar';
+  const pathname = usePathname();
+  const { feature } = featureForPath(pathname ?? '');
+
+  if (isLoading) return <main role="status" className="min-h-screen bg-white p-8 text-slate-900">{isAr ? 'جارٍ التحقق من حالة الحساب…' : 'Checking account status…'}</main>;
+  if (isExpired) return <SubscriptionExpiredOverlay />;
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface-muted print:block print:h-auto print:overflow-visible">
@@ -53,7 +64,15 @@ function DashboardInner({ children }: { children: ReactNode }) {
         <main className={cn('flex-1 overflow-y-auto print:overflow-visible', isExpired && 'pointer-events-none select-none')}>
           {/* Extra bottom padding on mobile clears the fixed bottom nav (+ safe area). */}
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-6 print:p-0 print:max-w-none">
-            {children}
+            {!isExpired && (accountStatusUnavailable ? (
+              <div role="alert" className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
+                <p>{isAr ? 'تعذّر التحقق من حالة حساب الوكالة.' : 'Could not verify your agency account status.'}</p>
+                <button type="button" className="font-medium text-brand-700 underline"
+                  onClick={() => notifyDataChange('/api/settings', 'PATCH')}>
+                  {isAr ? 'إعادة المحاولة' : 'Retry'}
+                </button>
+              </div>
+            ) : feature ? <SectionAccess feature={feature}>{children}</SectionAccess> : children)}
           </div>
         </main>
       </div>

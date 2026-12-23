@@ -1,5 +1,7 @@
 'use client';
 
+import { todayIsoDate } from '@/lib/report-dates';
+
 import { useMemo, useState } from 'react';
 import { useLocale } from 'next-intl';
 import { AlertTriangle, CheckCircle2, Download, RefreshCw, Search } from 'lucide-react';
@@ -13,7 +15,7 @@ export function ArAgingTab() {
   const locale = useLocale();
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIsoDate();
   const [selectedDate, setSelectedDate] = useState(today);
   const [asOf, setAsOf] = useState(today);
   const { downloadCSV } = useReportOutput('standard', isAr, asOf);

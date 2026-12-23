@@ -56,10 +56,16 @@ describe('attendance editor UI', () => {
       status: 'present',
       checkIn: '22:00',
       checkOut: '06:00',
+      nextDay: true,
       notes: '',
     }, 'create');
 
     expect(payload.checkOut).toBe(localAttendanceTimestamp('2026-09-02', '06:00', true));
+  });
+
+  it('rejects inverted times instead of silently creating an overnight shift', () => {
+    expect(() => buildAttendanceMutation({ employeeId: 'e', date: '2026-09-02', status: 'present',
+      checkIn: '17:00', checkOut: '08:00', notes: '' }, 'create')).toThrow('وقت الانصراف قبل الحضور');
   });
 
   it('formats stored timestamps for the time input', () => {

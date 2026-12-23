@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { and, eq, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { assertRole, BusinessError, handleApiError, ROLES_ACCOUNTANT_UP, verifyAuth } from '@/lib/api-auth';
@@ -45,7 +47,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
       if (amount > available) throw new BusinessError('المبلغ يتجاوز الرصيد الدائن المتاح للاسترداد', 409);
 
       const now = new Date();
-      const date = now.toISOString().slice(0, 10);
+      const date = todayIsoDate(now);
       const year = Number(date.slice(0, 4));
       await assertPeriodOpen(agencyId, date, tx);
       const treasury = await treasuryAccount(tx, agencyId, method, bankAccountId);

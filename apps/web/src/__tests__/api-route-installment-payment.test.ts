@@ -72,6 +72,7 @@ vi.mock('@/lib/schema', () => ({
 import { POST } from '@/app/api/bookings/[id]/payment-plan/installments/[installmentId]/pay/route';
 
 const INSTALLMENT = { id: 'inst-1', agencyId: 'agency-1', bookingId: 'booking-1', invoiceId: 'inv-1', planId: 'plan-1', installmentNumber: 1, amountHalalas: 5_000, status: 'pending' };
+const SECOND_INSTALLMENT = { ...INSTALLMENT, id: 'inst-2', installmentNumber: 2 };
 const INVOICE = { type: '388', id: 'inv-1', agencyId: 'agency-1', bookingId: 'booking-1', invoiceNumber: 'INV-1', customerId: 'cust-1', buyerNameAr: 'عميل', totalHalalas: 10_000, paidHalalas: 0, creditedHalalas: 0, status: 'issued' };
 const context = { params: { id: 'booking-1', installmentId: 'inst-1' } };
 function request() {
@@ -98,18 +99,20 @@ describe('دفع أقساط العملاء', () => {
     expect(res.status).toBe(422);
   });
 
-  it('يرفض قسطاً يتجاوز الرصيد بعد إشعار دائن جزئي', async () => {
+  it('يرفض تحصيل قسط سُوّي بالكامل بالإشعار الدائن دون كتابة دفعة', async () => {
     mocks.selected.push(
       [INSTALLMENT],
       [{ ...INVOICE, creditedHalalas: 6_000, status: 'partial' }],
-      [{ status: 'active' }],
+      [{ status: 'active', total: 10_000 }],
+      [INSTALLMENT, SECOND_INSTALLMENT],
     );
     const res = await POST(request(), context);
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
+    expect(mocks.updated).toHaveLength(0);
   });
 
   it('يحدّث الفاتورة والحجز والقسط عند الدفع الصحيح', async () => {
-    mocks.selected.push([INSTALLMENT], [INVOICE], [{ status: 'active' }], [INSTALLMENT]);
+    mocks.selected.push([INSTALLMENT], [INVOICE], [{ status: 'active', total: 10_000 }], [INSTALLMENT, SECOND_INSTALLMENT], [SECOND_INSTALLMENT]);
     const res = await POST(request(), context);
     expect(res.status).toBe(200);
     expect(mocks.updated).toEqual(expect.arrayContaining(['invoices', 'bookings', 'paymentPlanInstallments']));

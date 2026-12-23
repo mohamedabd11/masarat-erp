@@ -33,9 +33,16 @@ export async function statementLedger(agencyId: string, asOf: string, from?: str
     // Exclude only complete, balanced non-cash journals confined to investing
     // and financing. Distinct cash receipts and payments can net to zero in
     // the period and must still be shown separately. Respect agency overrides.
-    const investing = sql`(l.account_code LIKE '16%' AND coalesce(a.type, 'asset') = 'asset')`;
-    const financing = sql`((l.account_code ~ '^2[6-9]' AND coalesce(a.type, 'liability') = 'liability')
-      OR (l.account_code LIKE '31%' AND coalesce(a.type, 'equity') = 'equity'))`;
+    // Older installations used free-text subtypes. Preserve their established
+    // code rules; only the explicit catalogue below overrides those rules.
+    const noSubtype = sql`coalesce(a.sub_type, '') not in
+      ('current_asset','non_current_asset','current_liability','non_current_liability','equity')`;
+    const investing = sql`(coalesce(a.type, 'asset') = 'asset' AND
+      (coalesce(a.sub_type, '') = 'non_current_asset' OR (${noSubtype} AND l.account_code LIKE '16%')))`;
+    const financing = sql`((coalesce(a.type, 'liability') = 'liability' AND
+        (coalesce(a.sub_type, '') = 'non_current_liability' OR (${noSubtype} AND l.account_code ~ '^2[6-9]')))
+      OR (coalesce(a.type, 'equity') = 'equity' AND
+        (coalesce(a.sub_type, '') = 'equity' OR (${noSubtype} AND l.account_code LIKE '31%'))))`;
     const cash = sql`(l.account_code IN ('1100','1110') AND coalesce(a.type, 'asset') = 'asset')`;
     const journals = sql`
       SELECT l.entry_id
@@ -86,7 +93,7 @@ export async function statementLedger(agencyId: string, asOf: string, from?: str
       const periodDebit = exactAmount(m?.debit ?? 0), periodCredit = exactAmount(m?.credit ?? 0);
       const totalDebit = exactAmount(openDebit + periodDebit), totalCredit = exactAmount(openCredit + periodCredit);
       return {
-        code, type, level: a?.level ?? 1, isDebitNormal,
+        code, type, subType: a?.subType || null, level: a?.level ?? 1, isDebitNormal,
         nameAr: a?.nameAr ?? defaults.get(code)?.nameAr ?? m?.nameAr ?? code,
         nameEn: a?.nameEn ?? defaults.get(code)?.nameEn ?? m?.nameEn ?? null,
         openDebit, openCredit, periodDebit, periodCredit, totalDebit, totalCredit,

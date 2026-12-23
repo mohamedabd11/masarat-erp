@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { and, desc, eq, gte, inArray, isNull, lte, or, sql, sum } from 'drizzle-orm';
@@ -156,7 +158,7 @@ export async function POST(request: Request) {
           : 'يتجاوز القسط حد 10% من الأجر بسبب خصومات سلف أخرى في الشهر نفسه', 422);
       }
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = todayIsoDate();
       await assertPeriodOpen(agencyId, today, tx);
       const id = crypto.randomUUID();
       const jeId = crypto.randomUUID();

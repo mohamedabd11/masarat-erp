@@ -19,7 +19,8 @@ export async function GET(request: Request) {
     const adjustments: { labelAr: string; labelEn: string; amount: number }[] = [];
     const investing: Line[] = [], financing: Line[] = [], unclassified: Line[] = [];
     for (const row of rows) {
-      const { code, type, nameAr } = row;
+      const { code, type, subType, nameAr } = row;
+      const legacy = !['current_asset','non_current_asset','current_liability','non_current_liability','equity'].includes(subType ?? '');
       const amount = row.periodCredit - row.periodDebit;
       if (!amount) continue;
       const nameEn = row.nameEn ?? nameAr;
@@ -30,12 +31,13 @@ export async function GET(request: Request) {
         cashAndBankChange -= amount;
       } else if (type === 'revenue' || type === 'expense') {
         netIncome += amount;
-      } else if (type === 'asset' && code.startsWith('16')) {
+      } else if (type === 'asset' && (subType === 'non_current_asset' || (legacy && code.startsWith('16')))) {
         investing.push(line);
-      } else if ((type === 'liability' && /^2[6-9]/.test(code)) || (type === 'equity' && code.startsWith('31'))) {
+      } else if ((type === 'liability' && (subType === 'non_current_liability' || (legacy && /^2[6-9]/.test(code))))
+          || (type === 'equity' && (subType === 'equity' || (legacy && code.startsWith('31'))))) {
         financing.push(line);
-      } else if ((type === 'asset' && (['1115', '1120', '1125', '1130', '1140'].includes(code) || /^1[234]/.test(code)))
-          || (type === 'liability' && (/^2[0-5]/.test(code) || code === '3201'))) {
+      } else if ((type === 'asset' && (subType === 'current_asset' || (legacy && (['1115', '1120', '1125', '1130', '1140'].includes(code) || /^1[234]/.test(code)))))
+          || (type === 'liability' && (subType === 'current_liability' || (legacy && (/^2[0-5]/.test(code) || code === '3201'))))) {
         adjustments.push({ labelAr: 'التغير في ' + nameAr, labelEn: 'Change in ' + nameEn, amount });
       } else {
         unclassified.push(line);

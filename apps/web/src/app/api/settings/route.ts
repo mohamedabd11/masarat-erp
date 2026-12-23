@@ -8,6 +8,8 @@ import { encrypt } from '@/lib/crypto';
 import { sanitizeEnabledModules, userHasFeature, type FeatureKey } from '@/lib/user-permissions';
 import { validateVatSettings, vatSettingsIssueMessage } from '@/lib/vat-settings';
 import { logAudit } from '@/lib/audit';
+import { validAgencyLogo } from '@/lib/agency-logo';
+import { validateProfileFields } from '@/lib/profile-validation';
 import { developerZatcaEnabled, readZatcaProfile } from '@/lib/zatca-profile';
 
 export async function GET(request: Request) {
@@ -17,10 +19,10 @@ export async function GET(request: Request) {
     const requiredFeatures: Record<string, FeatureKey[]> = {
       vat: ['bookings', 'invoices'],
       quote: ['quotes'],
-      document: ['invoices', 'payments', 'supplier_payments', 'receipt_vouchers'],
+      document: ['bookings', 'invoices', 'payments', 'supplier_payments', 'receipt_vouchers'],
     };
     if (!view) assertRole(role, [...ROLES_MANAGER_UP]);
-    else if (view !== 'context' &&
+    else if (!['context', 'support'].includes(view) &&
         (!Object.hasOwn(requiredFeatures, view) ||
           !requiredFeatures[view]!.some(feature => userHasFeature(role, permissions, feature)))) {
       throw new ApiAuthError('ليس لديك صلاحية للوصول لهذا القسم', 403);
@@ -31,13 +33,14 @@ export async function GET(request: Request) {
     );
     if (!agency) return NextResponse.json({ error: 'وكالة غير موجودة' }, { status: 404 });
 
-    const { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, maxUsers, enabledModules,
+    const { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules,
       isVatRegistered, vatNumber, vatRate, defaultQuoteTerms, crNumber, city, addressAr,
-      logoUrl, phone, email, contactEmail, contactPhone } = agency;
+      logoUrl, phone, email, contactEmail, contactPhone, contactHours } = agency;
 
+    if (view === 'support') return NextResponse.json({ agency: { nameAr, nameEn, contactEmail, contactPhone, contactHours } });
     if (view === 'context') {
       return NextResponse.json({
-        agency: { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, maxUsers, enabledModules },
+        agency: { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules },
         user: { role, permissions: permissions === null ? null : JSON.stringify(permissions) },
       });
     }
@@ -45,7 +48,7 @@ export async function GET(request: Request) {
     if (view === 'quote') return NextResponse.json({ agency: { isVatRegistered, vatRate, defaultQuoteTerms } });
     if (view === 'document') {
       return NextResponse.json({ agency: { nameAr, nameEn, isVatRegistered, vatNumber, vatRate,
-        crNumber, city, addressAr, logoUrl, phone, email, contactEmail, contactPhone } });
+        crNumber, city, addressAr, logoUrl, phone, email, contactEmail, contactPhone, contactHours } });
     }
 
     const mayManageUsers = ROLES_ADMIN_ONLY.some(allowed => role === allowed);
@@ -101,6 +104,9 @@ export async function PATCH(request: Request) {
       smtpFromName: string; smtpFromEmail: string; smtpEncryption: string;
     }>;
 
+    const profileIssue = validateProfileFields(body);
+    if (profileIssue) return NextResponse.json({ error: profileIssue }, { status: 422 });
+
     // SMTP changes require admin
     const smtpFields = ['smtpHost','smtpPort','smtpUser','smtpPassword','smtpFromName','smtpFromEmail','smtpEncryption'] as const;
     const wantsSmtp  = smtpFields.some(k => body[k] !== undefined);
@@ -128,13 +134,8 @@ export async function PATCH(request: Request) {
     if (body.smtpEncryption !== undefined && !['tls','ssl','none'].includes(body.smtpEncryption)) {
       return NextResponse.json({ error: 'نوع التشفير غير صالح' }, { status: 400 });
     }
-    if (body.logoUrl !== undefined && body.logoUrl !== '') {
-      try {
-        const u = new URL(body.logoUrl);
-        if (u.protocol !== 'https:') throw new Error();
-      } catch {
-        return NextResponse.json({ error: 'رابط الشعار يجب أن يكون رابط https صالح' }, { status: 400 });
-      }
+    if (body.logoUrl !== undefined && !validAgencyLogo(body.logoUrl)) {
+      return NextResponse.json({ error: 'الشعار يجب أن يكون صورة PNG أو JPEG أو WebP أو GIF حتى 1MB بعد المعالجة، أو رابط HTTPS صالح' }, { status: 400 });
     }
 
     const ALLOWED = [
@@ -153,7 +154,8 @@ export async function PATCH(request: Request) {
     // Business-line modules — validated against the known catalog (core modules
     // are always kept). Stored as a JSON string.
     if (body.enabledModules !== undefined) {
-      patch['enabledModules'] = JSON.stringify(sanitizeEnabledModules(body.enabledModules));
+      if (!Array.isArray(body.enabledModules)) return NextResponse.json({ error: 'قائمة الوحدات غير صالحة' }, { status: 422 });
+      patch['enabledModules'] = JSON.stringify({ enabled: sanitizeEnabledModules(body.enabledModules) });
     }
 
     // Encrypt the SMTP password at rest (AES-256-GCM). Empty string clears it.

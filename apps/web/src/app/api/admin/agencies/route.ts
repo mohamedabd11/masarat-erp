@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { eq, count } from 'drizzle-orm';
 import { ensureAdminApp } from '@/lib/firebase-admin';
+import { effectiveSubscriptionStatus } from '@/lib/subscription-state';
 import { db } from '@/lib/db';
 import { agencies, users, providerCredentials } from '@/lib/schema';
 
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
           nameAr:               a.nameAr,
           nameEn:               a.nameEn ?? '',
           contactEmail:         a.email ?? a.contactEmail ?? '',
-          subscriptionStatus:   a.subscriptionStatus,
+          subscriptionStatus:   effectiveSubscriptionStatus(a),
           plan:                 a.plan,
           trialEndDate:         a.trialEndDate?.toISOString()          ?? null,
           subscriptionEndDate:  a.subscriptionEndDate?.toISOString()   ?? null,
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
           userCount:            userCount  ?? 0,
           providerCount:        providerCount ?? 0,
           isVatRegistered:      a.isVatRegistered,
-          isLifetime:           a.subscriptionStatus === 'lifetime',
+          isLifetime:           effectiveSubscriptionStatus(a) === 'lifetime',
         };
       }),
     );

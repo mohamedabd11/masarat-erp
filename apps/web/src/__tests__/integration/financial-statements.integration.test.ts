@@ -1,6 +1,8 @@
 import { POST as undo } from '@/app/api/supplier-payments/reverse/route';
 import { POST as manual } from '@/app/api/accounting/journal/route';
+import { POST as reverseJournal } from '@/app/api/accounting/journal/[id]/reverse/route';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { closeTestDb, getTestDb, SKIP_IF_NO_DB, sql } from './test-db';
 import { agencies, bankAccounts, bookings, bookingLines, customers, suppliers, chartOfAccounts,
   journalEntries, journalLines, supplierPayments } from '@/lib/schema';
@@ -69,6 +71,37 @@ describe.skipIf(SKIP_IF_NO_DB)('five financial statements on PostgreSQL', () => 
     await getTestDb().insert(agencies).values({ id: agencyId, nameAr: 'اختبار', isVatRegistered: true });
     await getTestDb().insert(customers).values({ id: customerId, agencyId, nameAr: 'عميل' });
     await getTestDb().insert(suppliers).values({ id: supplierId, agencyId, nameAr: 'مورد' });
+  });
+
+  it('uses the declared current-asset subtype for 1990 instead of leaving an artificial -8 cash difference',async()=>{
+    await account('1990','asset');await account('4990','revenue');
+    await getTestDb().update(chartOfAccounts).set({subType:'current_asset'}).where(eq(chartOfAccounts.id,agencyId+'1990'));
+    await entry('1990','4990',800);
+    const report=await ok(flow(range()));
+    expect(report).toMatchObject({operating:{netIncome:800,total:0},netCashChange:0,cashAndBankChange:0,difference:0,isReconciled:true,unclassified:[]});
+    expect(report.operating.adjustments).toEqual(expect.arrayContaining([expect.objectContaining({amount:-800})]));
+    expect(find((await ok(sheet(get('asOf='+today)))).assets,'1990')?.balance).toBe(800);
+  });
+
+  it('keeps an unknown custom asset without a subtype visible for review',async()=>{
+    await account('1990','asset');await account('4990','revenue');
+    await entry('1990','4990',800);
+    expect(await ok(flow(range()))).toMatchObject({difference:-800,isReconciled:false,unclassified:[{code:'1990',amount:-800}]});
+  });
+
+  it('preserves established code classification for legacy free-text subtypes',async()=>{
+    await account('1600','asset');
+    await getTestDb().update(chartOfAccounts).set({subType:'legacy_fixed_asset'}).where(eq(chartOfAccounts.id,agencyId+'1600'));
+    await entry('1600','1110',1000);
+    expect(await ok(flow(range()))).toMatchObject({investing:{total:-1000},cashAndBankChange:-1000,difference:0,isReconciled:true});
+  });
+
+  it('respects custom non-current subtypes when excluding a directly financed non-cash acquisition',async()=>{
+    await account('1991','asset');await account('2291','liability');
+    await getTestDb().update(chartOfAccounts).set({subType:'non_current_asset'}).where(eq(chartOfAccounts.id,agencyId+'1991'));
+    await getTestDb().update(chartOfAccounts).set({subType:'non_current_liability'}).where(eq(chartOfAccounts.id,agencyId+'2291'));
+    await entry('1991','2291',9000);
+    expect(await ok(flow(range()))).toMatchObject({operating:{total:0},investing:{total:0},financing:{total:0},cashAndBankChange:0,difference:0,isReconciled:true});
   });
   afterEach(async () => {
     vi.useRealTimers();
@@ -158,6 +191,19 @@ describe.skipIf(SKIP_IF_NO_DB)('five financial statements on PostgreSQL', () => 
   it('cancels both sides of a same-period supplier reversal', async () => {
     await reverse((await funded()).id);
     expect(await ok(vat(range()))).toMatchObject({ purchases: { netAmount: 0, vatAmount: 0 }, summary: { netVatDue: 3000 } });
+  });
+
+  it('shows both posted sides of a manual reversal as gross trial-balance activity', async () => {
+    await entry('1500', '3200', 1200);
+    const [original] = await getTestDb().select({ id: journalEntries.id }).from(journalEntries)
+      .where(eq(journalEntries.agencyId, agencyId));
+    await ok(reverseJournal(post({ reason: 'تصحيح القيد' }), { params: { id: original!.id } }));
+    await entry('1500', '3200', 900, today, 'Unposted', false);
+    await entry('1500', '3200', 500, '2024-12-30');
+    const report = await ok(trial(get(`from=${today}&asOf=${today}`)));
+    expect(report).toMatchObject({ grandPeriodDebit: 2400, grandPeriodCredit: 2400,
+      grandTotalDebit: 2900, grandTotalCredit: 2900, isBalanced: true });
+    expect(find(report.rows, '1500')).toMatchObject({ periodDebit: 1200, periodCredit: 1200, openDebit: 500, balance: 500 });
   });
 
   it('keeps the original base in December and subtracts it in January', async () => {

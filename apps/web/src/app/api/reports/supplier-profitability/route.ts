@@ -3,6 +3,7 @@ import { eq, and, sql, ne } from 'drizzle-orm';
 import { readForAgency } from '@/lib/db-context';
 import { bookings, supplierPayments } from '@/lib/schema';
 import { ApiAuthError } from '@/lib/api-auth';
+import { postedSupplierPayment, signedSupplierPaymentHalalas } from '@/lib/supplier-payment-balances';
 import { requireReportAccess } from '@/lib/report-access';
 
 /**
@@ -27,18 +28,18 @@ export async function GET(request: Request) {
         .select({
           supplierId:   supplierPayments.supplierId,
           supplierName: supplierPayments.supplierName,
-          paymentCount: sql<number>`cast(count(*) as int)`,
-          totalCost:    sql<number>`cast(coalesce(sum(${supplierPayments.amountHalalas}), 0) as int)`,
+          paymentCount: sql<number>`count(*) FILTER (WHERE ${supplierPayments.isRefund} IS DISTINCT FROM 'true' AND ${supplierPayments.status}='completed')::int`,
+          totalCost:    sql<number>`cast(coalesce(sum(${signedSupplierPaymentHalalas}), 0) as int)`,
         })
         .from(supplierPayments)
         .where(and(
           eq(supplierPayments.agencyId, agencyId),
-          ne(supplierPayments.status, 'reversed'),
+          postedSupplierPayment,
           sql`${supplierPayments.date} >= ${from}`,
           sql`${supplierPayments.date} <= ${to}`,
         ))
         .groupBy(supplierPayments.supplierId, supplierPayments.supplierName)
-        .orderBy(sql`sum(${supplierPayments.amountHalalas}) desc`);
+        .orderBy(sql`sum(${signedSupplierPaymentHalalas}) desc`);
 
       // ── Revenue per supplier (via bookings linked through supplier payments) ──
       // Deduplicate by booking identity per supplier. Two bookings can have the
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
         ))
         .where(and(
           eq(supplierPayments.agencyId, agencyId),
-          ne(supplierPayments.status, 'reversed'),
+          postedSupplierPayment,
           sql`${supplierPayments.date} >= ${from}`,
           sql`${supplierPayments.date} <= ${to}`,
         ))
@@ -103,7 +104,7 @@ export async function GET(request: Request) {
       totalProfit:  acc.totalProfit  + r.totalProfit,
     }), { totalRevenue: 0, totalCost: 0, totalProfit: 0 });
 
-    return NextResponse.json({ from, to, rows, totals });
+    return NextResponse.json({ from, to, rows, totals, basis:'net_supplier_payments' });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(JSON.stringify({ event: 'supplier_profitability_failed', error: (err as Error).message }));

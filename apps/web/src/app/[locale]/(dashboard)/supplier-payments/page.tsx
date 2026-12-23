@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic';
 
 import { useState, useEffect, useMemo } from 'react';
+import { onDataChange } from '@/lib/data-refresh';
 import { useLocale } from 'next-intl';
 import { useAuth } from '@masarat/firebase';
 import { Card } from '@/components/ui/Card';
@@ -35,11 +36,16 @@ interface SupplierPayment {
   reference?: string;
   notes?: string;
   status: string;
+  isRefund?: string | boolean;
+  originalPaymentId?: string | null;
   createdAt: { toDate?: () => Date } | string | null;
   date?: string;
 }
 
 type MethodFilter = 'all' | 'cash' | 'bank_transfer' | 'card' | 'online' | 'check';
+
+const isReversal = (p: SupplierPayment) => p.isRefund === 'true' || p.isRefund === true || !!p.originalPaymentId || p.status === 'reversal';
+const signedAmount = (p: SupplierPayment) => isReversal(p) ? -Math.abs(p.amountHalalas) : p.amountHalalas;
 
 // ─── SupplierPaymentRefundModal ───────────────────────────────────────────────
 
@@ -212,6 +218,7 @@ export default function SupplierPaymentsPage() {
 
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
+  useEffect(() => onDataChange('finance', () => setReload(value => value + 1)), []);
   const [payments,    setPayments]    = useState<SupplierPayment[]>([]);
   const [loading,     setLoading]     = useState(true);
   const [search,      setSearch]      = useState('');
@@ -228,10 +235,17 @@ export default function SupplierPaymentsPage() {
     async function load() {
       try {
         const { apiFetch } = await import('@/lib/api-client');
-        const data = await apiFetch<{ payments: SupplierPayment[] }>('/api/supplier-payments');
+        const all: SupplierPayment[] = [];
+        let page = 1, totalPages = 1;
+        do {
+          const data = await apiFetch<{ payments: SupplierPayment[]; pagination?: { totalPages: number } }>(`/api/supplier-payments?limit=200&page=${page}`);
+          all.push(...data.payments);
+          totalPages = data.pagination?.totalPages ?? 1;
+          page++;
+        } while (!cancelled && page <= totalPages);
 
         if (cancelled) return;
-        const docs = data.payments
+        const docs = all
           .map(p => ({
             ...p,
             // normalize method → paymentMethod for UI compatibility
@@ -268,7 +282,7 @@ export default function SupplierPaymentsPage() {
     });
   }, [payments, search, method]);
 
-  const totalHalalas = filtered.reduce((s, p) => s + p.amountHalalas, 0);
+  const totalHalalas = filtered.reduce((s, p) => s + signedAmount(p), 0);
 
   const methodFilters: { key: MethodFilter; ar: string; en: string }[] = [
     { key: 'all',          ar: 'الكل',        en: 'All' },
@@ -304,7 +318,7 @@ export default function SupplierPaymentsPage() {
           {!loading && !loadError && (
             <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-2 text-end">
               <p className="text-[10px] font-bold uppercase tracking-widest text-red-500">
-                {isAr ? 'إجمالي المعروض' : 'Showing Total'}
+                {isAr ? 'صافي الصرف بعد الاسترداد' : 'Net payments'}
               </p>
               <p className="text-lg font-extrabold text-red-700 tabular-nums">
                 {formatCurrency(totalHalalas, fmtLocale)}
@@ -436,7 +450,8 @@ export default function SupplierPaymentsPage() {
                       </td>
                       <td className="px-3 py-3.5 text-end">
                         <span className="text-sm font-bold font-mono tabular-nums text-red-600">
-                          {formatCurrency(p.amountHalalas, fmtLocale)}
+                          {formatCurrency(signedAmount(p), fmtLocale)}
+                          {isReversal(p) && <span className="block text-xs font-normal">{isAr ? 'استرداد صرف' : 'Payment reversal'}</span>}
                         </span>
                       </td>
                       <td className="px-3 py-3.5 text-end">
@@ -450,7 +465,7 @@ export default function SupplierPaymentsPage() {
                         </Link>
                       </td>
                       <td className="pe-5 px-3 py-3.5 text-end">
-                        {!p.id.startsWith('cq-') && p.status !== 'reversed' && p.status !== 'reversal' && (
+                        {!p.id.startsWith('cq-') && !isReversal(p) && p.status !== 'reversed' && (
                           <button
                             onClick={() => setShowRefund(p)}
                             className="inline-flex items-center gap-1 text-xs text-red-500 hover:text-red-700 font-medium transition-colors"
@@ -471,7 +486,7 @@ export default function SupplierPaymentsPage() {
                 <tr className="border-t-2 border-slate-300 bg-slate-50">
                   <td colSpan={4} className="ps-5 pe-3 py-3.5">
                     <span className="text-sm font-bold text-slate-700">
-                      {isAr ? `الإجمالي (${filtered.length} سند)` : `Total (${filtered.length} payments)`}
+                      {isAr ? `صافي الصرف (${filtered.length} سند)` : `Net payments (${filtered.length} vouchers)`}
                     </span>
                   </td>
                   <td className="px-3 py-3.5 text-end">

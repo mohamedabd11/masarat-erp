@@ -13,7 +13,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
     // Replace current locale prefix with new locale
     const segments = pathname.split('/');
     segments[1] = newLocale;
-    router.push(segments.join('/'));
+    router.push(segments.join('/') + window.location.search + window.location.hash);
   }
 
   return (

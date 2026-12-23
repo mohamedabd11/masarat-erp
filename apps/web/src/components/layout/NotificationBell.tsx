@@ -6,6 +6,8 @@ import { Bell, AlertTriangle, FileText, Stamp, X, CheckCircle2 } from 'lucide-re
 import { cn } from '@/lib/utils';
 import { useNotifications } from '@/hooks/useNotifications';
 import type { AppNotification } from '@/hooks/useNotifications';
+import { useSubscription } from '@/providers/SubscriptionProvider';
+import type { FeatureKey } from '@/lib/plan-features';
 
 function NotifIcon({ type, severity }: { type: AppNotification['type']; severity: AppNotification['severity'] }) {
   if (type === 'overdue_invoice') {
@@ -23,7 +25,14 @@ interface NotificationBellProps {
 
 export function NotificationBell({ locale }: NotificationBellProps) {
   const isAr = locale === 'ar';
-  const { notifications, count } = useNotifications(locale);
+  const { notifications: received } = useNotifications(locale);
+  const { canAccess, isLoading } = useSubscription();
+  const sections: Record<AppNotification['type'], FeatureKey> = {
+    overdue_invoice: 'invoices', recurring_due: 'invoices', overdue_installment: 'invoices',
+    passport_expiry: 'bookings', upcoming_appointment: 'bookings', leave_pending: 'employees', trial_expiry: 'settings',
+  };
+  const notifications = isLoading ? [] : received.filter(item => canAccess(sections[item.type]));
+  const count = notifications.length;
   const [open, setOpen]           = useState(false);
   const ref                       = useRef<HTMLDivElement>(null);
 

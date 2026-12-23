@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { NextResponse } from 'next/server';
 import { eq, and, desc, gte, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -29,7 +31,7 @@ export async function GET(request: Request) {
     })
       .from(employees)
       .where(eq(employees.agencyId, agencyId));
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIsoDate();
     const contracts = await db.select({
       employeeId: employeeContracts.employeeId,
       baseSalaryHalalas: employeeContracts.baseSalaryHalalas,

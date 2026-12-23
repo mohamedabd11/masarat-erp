@@ -93,6 +93,7 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
   }
 
   async function toggleActive(s: Supplier) {
+    if (!window.confirm(isAr ? `تأكيد ${s.isActive ? 'تعطيل' : 'تفعيل'} المورد «${s.nameAr}»؟` : `${s.isActive ? 'Deactivate' : 'Activate'} supplier “${s.nameEn || s.nameAr}”?`)) return;
     await apiFetch(`/api/suppliers/${s.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !s.isActive }) });
     setTick(t => t + 1);
   }

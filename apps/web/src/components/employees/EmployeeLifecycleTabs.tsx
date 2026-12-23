@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 import { apiFetch } from '@/lib/api-client';
+import { onDataChange } from '@/lib/data-refresh';
+import { todayIsoDate } from '@/lib/report-dates';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -53,6 +55,7 @@ const INSTALLMENT_STATUS_LABELS: Record<string, { ar: string; en: string }> = {
   paid: { ar: 'مسدد', en: 'Paid' },
   deferred: { ar: 'مؤجل', en: 'Deferred' },
   repaid: { ar: 'مسدد مبكرًا', en: 'Repaid' },
+  deducted: { ar: 'مخصوم من الراتب', en: 'Deducted from payroll' },
 };
 
 const TERMINATION_STATUS_LABELS: Record<string, { ar: string; en: string }> = {
@@ -132,6 +135,7 @@ export function ContractsTab({ isAr, agencyId }: { isAr: boolean; agencyId: stri
   const [editContract, setEditContract] = useState<Contract | null>(null);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  useEffect(() => onDataChange('hr', () => setTick(value => value + 1)), []);
   const [form, setForm] = useState<ContractForm>(emptyContractForm);
 
   useEffect(() => {
@@ -233,7 +237,7 @@ export function ContractsTab({ isAr, agencyId }: { isAr: boolean; agencyId: stri
   );
 
   async function closeContract(contract: Contract) {
-    const endDate = window.prompt(isAr ? 'أدخل تاريخ نهاية العقد بصيغة YYYY-MM-DD' : 'Enter contract end date (YYYY-MM-DD)', new Date().toISOString().slice(0, 10));
+    const endDate = window.prompt(isAr ? 'أدخل تاريخ نهاية العقد بصيغة YYYY-MM-DD' : 'Enter contract end date (YYYY-MM-DD)', todayIsoDate());
     if (!endDate) return;
     try {
       await apiFetch(`/api/employees/contracts/${contract.id}`, {
@@ -290,6 +294,7 @@ export function AdvancesTab({ isAr, agencyId }: { isAr: boolean; agencyId: strin
   const [showForm, setShowForm] = useState(false);
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  useEffect(() => onDataChange('hr', () => setTick(value => value + 1)), []);
   const [form, setForm] = useState({ employeeId: '', amount: '', deductFrom: '', installmentCount: '', paymentMethod: 'cash', reason: '' });
 
   useEffect(() => {
@@ -360,7 +365,7 @@ interface Termination { id: string; employeeId: string; terminationDate: string;
 export function EndOfServiceTab({ isAr, agencyId }: { isAr: boolean; agencyId: string }) {
   const [employees, setEmployees] = useState<EosbEmployee[]>([]);
   const [terminations, setTerminations] = useState<Termination[]>([]);
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => todayIsoDate().slice(0, 7));
   const [form, setForm] = useState({ employeeId: '', terminationDate: '', terminationType: 'contract_end', reason: '' });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -368,6 +373,7 @@ export function EndOfServiceTab({ isAr, agencyId }: { isAr: boolean; agencyId: s
   const [paymentDates, setPaymentDates] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [tick, setTick] = useState(0);
+  useEffect(() => onDataChange('hr', () => setTick(value => value + 1)), []);
   useEffect(() => {
     if (!agencyId) return;
     setLoading(true);

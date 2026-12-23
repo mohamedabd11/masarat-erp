@@ -1,5 +1,6 @@
 'use client';
 
+import { AgencyLogo } from '@/components/ui/AgencyLogo';
 import { useLocale } from 'next-intl';
 import { cn } from '@/lib/utils';
 
@@ -146,18 +147,7 @@ export function PrintableReceiptVoucher({ data }: { data: ReceiptVoucherData }) 
 
           {/* Document title (center) — logo replaces "ق" when available */}
           <div className="text-center flex flex-col items-center gap-1">
-            {data.agency.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={data.agency.logoUrl}
-                alt={agencyName}
-                style={{ height: 56, width: 'auto', objectFit: 'contain', maxWidth: 120 }}
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-xl bg-brand-50 border border-brand-200 flex items-center justify-center text-xl font-black text-brand-600 select-none">
-                {isAr ? 'ق' : 'R'}
-              </div>
-            )}
+            <AgencyLogo logoUrl={data.agency.logoUrl} name={agencyName} />
             <p className="text-base font-black text-slate-900 tracking-tight mt-1">{title}</p>
           </div>
         </div>

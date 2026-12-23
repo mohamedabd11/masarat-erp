@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { createHash } from 'node:crypto';
 import { reversalBasis } from '@/lib/recognition-reversal';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
@@ -133,9 +135,9 @@ export async function POST(request: Request) {
 
       // ── 4. Counters + IDs ───────────────────────────────────────────────
       const now  = new Date();
-      const year = now.getFullYear();
+      const year = Number(todayIsoDate(now).slice(0, 4));
 
-      const today            = now.toISOString().split('T')[0]!;
+      const today            = todayIsoDate(now);
 
       // Block posting into a closed accounting period.
       await assertPeriodOpen(agencyId, today, tx);

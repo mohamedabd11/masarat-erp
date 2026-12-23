@@ -6,6 +6,7 @@ import { useFirestoreBookings, type BookingListItem } from '@/hooks/useFirestore
 import { useAuth } from '@masarat/firebase';
 import { onDataChange } from '@/lib/data-refresh';
 import { apiFetch } from '@/lib/api-client';
+import type { AgingBuckets } from '@/lib/ar-aging';
 import { collectibleBalance, invoiceSettlementStatus } from '@/lib/invoice-presentation';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
@@ -20,7 +21,8 @@ import {
 import Link from 'next/link';
 
 interface PaymentsClientProps { locale: string }
-type PaymentFilter = 'all' | 'unpaid' | 'partial' | 'paid' | 'refunded';
+type PaymentFilter = 'all' | 'unpaid' | 'partial' | 'paid' | 'settled' | 'refunded';
+interface CollectionSummary { netCollected: number; invoiceCollected?: number; unallocatedCollected?: number; outstanding: number; aging: AgingBuckets; asOf: string }
 
 function paymentAmounts(b: BookingListItem) {
   const total = b.invoiceTotalHalalas ?? b.totalPriceHalalas;
@@ -62,13 +64,16 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
-  const { bookings, loading, error, refresh } = useFirestoreBookings({ pageSize: 200 });
+  const { canAccess, isLoading } = useSubscription();
+  const showBookingList = !isLoading && canAccess('bookings');
+  const { bookings, loading, error, refresh } = useFirestoreBookings({ pageSize: 200, enabled: showBookingList });
   const { user } = useAuth();
   const [filter, setFilter] = useState<PaymentFilter>('all');
   const [search, setSearch] = useState('');
-  const [summary, setSummary] = useState<{ netCollected: number; outstanding: number } | null>(null);
+  const [financial, setFinancial] = useState<{ agencyId: string; summary: CollectionSummary | null; failed: boolean } | null>(null);
+  const current = financial?.agencyId === user?.agencyId ? financial : null;
+  const summary = current?.summary ?? null;
 
-  const { canAccess, isLoading } = useSubscription();
   const maySeeVouchers = !isLoading && canAccess('receipt_vouchers');
   const [vouchers, setVouchers] = useState<{ id: string; voucherNumber: string; customerName: string; amountHalalas: number; isRefund: boolean }[]>([]);
   const [reload, setReload] = useState(0);
@@ -81,9 +86,20 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
   useEffect(() => {
     if (!user?.agencyId) return;
     let cancelled = false;
-    apiFetch<{ summary?: { netCollected: number; outstanding: number } }>('/api/payments?limit=1', { cache: 'no-store' })
-      .then((data) => { if (!cancelled) setSummary(data.summary ?? null); })
-      .catch(() => { if (!cancelled) setSummary(null); });
+    const agencyId = user.agencyId;
+    setFinancial(null);
+    apiFetch<{ summary: CollectionSummary }>('/api/payments?limit=1', { cache: 'no-store' })
+      .then(({ summary: next }) => {
+        const buckets = next?.aging && [next.aging.current,next.aging.days1to30,next.aging.days31to60,next.aging.days61to90,next.aging.days91plus];
+        if (!buckets || !Number.isSafeInteger(next.netCollected) || !Number.isSafeInteger(next.outstanding) ||
+            buckets.some(value => !Number.isSafeInteger(value) || value < 0) ||
+            buckets.reduce((sum,value) => sum + value,0) !== next.outstanding ||
+            next.aging.totalOutstanding !== next.outstanding || !/^\d{4}-\d{2}-\d{2}$/.test(next.asOf)) {
+          throw new Error('Invalid collection summary');
+        }
+        if (!cancelled) setFinancial({ agencyId, summary: next, failed: false });
+      })
+      .catch(() => { if (!cancelled) setFinancial({ agencyId, summary: null, failed: true }); });
     return () => { cancelled = true; };
   }, [user?.agencyId, reload]);
 
@@ -96,28 +112,12 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
     return () => controller.abort();
   }, [user?.agencyId, maySeeVouchers, reload]);
 
-  const activeBookings = bookings.filter(b => b.status !== 'cancelled' && b.status !== 'refunded');
-  const totalPaid = summary?.netCollected ?? activeBookings.reduce((s, b) => s + paymentAmounts(b).paid, 0);
-  const totalDue  = summary?.outstanding  ?? activeBookings.reduce((s, b) => s + paymentAmounts(b).due, 0);
-  const collectionRate = (totalPaid + totalDue) > 0 ? Math.round((totalPaid / (totalPaid + totalDue)) * 100) : 0;
+  const totalPaid = summary?.netCollected ?? 0;
+  const totalDue = summary?.outstanding ?? 0;
+  const invoiceCollected = summary?.invoiceCollected ?? totalPaid;
+  const collectionRate = (invoiceCollected + totalDue) > 0 ? Math.round((invoiceCollected / (invoiceCollected + totalDue)) * 100) : 0;
 
-  const now   = Date.now();
-  const aging = useMemo(() => {
-    const buckets: number[] = [0, 0, 0, 0, 0];
-    bookings.forEach(b => {
-      if (b.status === 'cancelled' || b.status === 'refunded') return;
-      const outstanding = paymentAmounts(b).due;
-      if (outstanding <= 0) return;
-      const created = new Date(b.createdAt as unknown as string).getTime();
-      const ageDays = Math.floor((now - created) / 86_400_000);
-      if      (ageDays <= 0)  buckets[0] += outstanding;
-      else if (ageDays <= 30) buckets[1] += outstanding;
-      else if (ageDays <= 60) buckets[2] += outstanding;
-      else if (ageDays <= 90) buckets[3] += outstanding;
-      else                    buckets[4] += outstanding;
-    });
-    return buckets;
-  }, [bookings, now]);
+  const aging = summary ? [summary.aging.current,summary.aging.days1to30,summary.aging.days31to60,summary.aging.days61to90,summary.aging.days91plus] : [];
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -135,6 +135,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
     { key: 'unpaid',  ar: 'غير مدفوع', en: 'Unpaid' },
     { key: 'partial', ar: 'دفع جزئي',  en: 'Partial' },
     { key: 'paid',    ar: 'مكتمل',     en: 'Paid' },
+    { key: 'settled', ar: 'تمت التسوية', en: 'Settled' },
     { key: 'refunded',ar: 'مسترد',     en: 'Refunded' },
   ];
 
@@ -147,15 +148,23 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'المدفوعات والتحصيل' : 'Payments & Collections'}</h1>
         <p className="text-slate-500 text-sm mt-0.5">{isAr ? 'متابعة المدفوعات والمستحقات وتقرير التقادم' : 'Track payments, outstanding balances, and aging report'}</p>
+        {canAccess('invoices') && <Link href={`/${locale}/invoices`} className="mt-2 inline-block text-sm text-brand-700 underline">{isAr ? 'عرض الفواتير وتسجيل تحصيل' : 'View invoices and record collection'}</Link>}
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+      {!summary && <Card>
+        <p role={current?.failed ? 'alert' : 'status'} className="text-sm">
+          {current?.failed ? (isAr ? 'تعذر تحميل أرصدة الفواتير والتقادم. أعد المحاولة.' : 'Could not load invoice balances and aging. Try again.')
+            : (isAr ? 'جارٍ تحميل أرصدة الفواتير والتقادم…' : 'Loading invoice balances and aging…')}
+        </p>
+        {current?.failed && <button type="button" className="mt-2 text-sm text-brand-700 underline" onClick={() => setReload(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</button>}
+      </Card>}
+      {summary && <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
         {[
           { icon: Wallet,     bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'إجمالي المحصّل' : 'Total Collected',   value: formatCurrency(totalPaid,  fmtLocale) },
           { icon: AlertCircle,bg: 'bg-red-50',     color: 'text-red-600',     accent: 'border-red-500',     label: isAr ? 'إجمالي المستحق' : 'Total Outstanding', value: formatCurrency(totalDue,   fmtLocale) },
           { icon: TrendingUp, bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'نسبة التحصيل' : 'Collection Rate',    value: `${collectionRate}%` },
           { icon: BarChart3,  bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'دفع جزئي' : 'Partial Payments',       value: formatCount(bookings.filter(b => paymentStatus(b) === 'partial').length, fmtLocale) },
-        ].map(k => (
+        ].filter(k => showBookingList || k.icon !== BarChart3).map(k => (
           <div key={k.label} className={cn('bg-white rounded-xl border border-slate-200 shadow-sm p-4 border-s-4', k.accent)}>
             <div className="flex items-center justify-between">
               <div>
@@ -168,7 +177,19 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
             </div>
           </div>
         ))}
-      </div>
+      </div>}
+
+      {summary && Number.isFinite(summary.invoiceCollected) && Number.isFinite(summary.unallocatedCollected) && <Card>
+        <h2 className="text-sm font-bold">{isAr ? 'مطابقة المحصّل' : 'Collection reconciliation'}</h2>
+        <p className="mt-2 text-sm text-slate-600">
+          {isAr ? 'صافي تحصيل الفواتير بعد الاستردادات' : 'Net invoice collections after refunds'}: {formatCurrency(summary.invoiceCollected!, fmtLocale)}
+          {' · '}{isAr ? 'سندات ودفعات غير مرتبطة بفواتير' : 'Receipts and payments not allocated to invoices'}: {formatCurrency(summary.unallocatedCollected!, fmtLocale)}
+          {' · '}{isAr ? 'الإجمالي' : 'Total'}: {formatCurrency(totalPaid, fmtLocale)}
+        </p>
+        <p className="mt-1 text-xs text-slate-500">{isAr
+          ? 'صفحة الفواتير تعرض الجزء المرتبط بالفواتير فقط. الأرصدة الافتتاحية ليست تحصيلاً نقدياً ولا تدخل هذه المطابقة.'
+          : 'The invoices page shows only the invoice allocation. Opening balances are not cash collections and are excluded from this reconciliation.'}</p>
+      </Card>}
 
       {maySeeVouchers && vouchers.length > 0 && <Card>
         <div className="mb-3 flex justify-between gap-2">
@@ -187,10 +208,10 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
         </ul>
       </Card>}
 
-      <Card>
+      {summary && <Card>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-sm font-bold text-slate-900">{isAr ? 'تقرير تقادم الديون' : 'Aging Report — Outstanding by Age'}</h2>
-          <span className="text-xs text-slate-400">{isAr ? 'المبالغ المستحقة حسب عمر الدين' : 'Outstanding balances by age'}</span>
+          <span className="text-xs text-slate-500">{isAr ? 'الفواتير المستحقة فقط · كما في ' : 'Outstanding invoices only · as of '}{summary.asOf}</span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           {[
@@ -212,8 +233,9 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
             </div>
           ))}
         </div>
-      </Card>
+      </Card>}
 
+      {showBookingList && <>
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex gap-1 flex-1">
           {FILTERS.map(f => {
@@ -361,6 +383,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
           </div>
         </Card>
       )}
+      </>}
     </div>
   );
 }

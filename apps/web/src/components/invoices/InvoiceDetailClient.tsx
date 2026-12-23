@@ -19,7 +19,9 @@ import { ProcessPaymentModal } from '@/components/bookings/ProcessPaymentModal';
 import { InvoiceSupplier } from '@/components/invoices/InvoiceSupplier';
 import { RefundCustomerCreditModal } from '@/components/invoices/RefundCustomerCreditModal';
 import { invoiceOutstanding, invoiceSettlementStatus, isCreditNote as isCreditNoteDocument, refundableCustomerCredit, vatCategoryLabel } from '@/lib/invoice-presentation';
+import { ROLES_MANAGER_UP } from '@/lib/user-permissions';
 import { useAuth } from '@masarat/firebase';
+import { BookingPaymentPlanSection } from '@/components/bookings/BookingPaymentPlanSection';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -40,7 +42,7 @@ interface InvoiceLine {
 interface FirestoreInvoice {
   id: string;
   agencyId: string;
-  bookingId: string;
+  bookingId: string | null;
   bookingNumber?: string;
   type: string;
   invoiceNumber: string;
@@ -137,6 +139,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
 
   const [zatcaEnvironment, setZatcaEnvironment] = useState<string | null>(null);
   const [invoice, setInvoice] = useState<FirestoreInvoice | null>(null);
+  const [planRefresh, setPlanRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [isVatRegistered, setIsVatRegistered] = useState(false);
@@ -197,7 +200,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
 
     void load();
     return () => { cancelled = true; };
-  }, [invoiceId]);
+  }, [invoiceId, planRefresh]);
 
   if (loading) {
     return <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
@@ -235,6 +238,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
   const creditedTotal = invoice.creditedHalalas ?? 0;
   const creditNoteLimit = Math.max(0, grandTotal - Math.max(creditedTotal, invoice.cancelledHalalas ?? 0));
   const refundableCredit = refundableCustomerCredit(invoice);
+  const canIssueCreditNote = ROLES_MANAGER_UP.some(role => role === user?.claims?.role);
   const canRefund = ['owner', 'admin', 'manager', 'accountant'].includes(user?.claims.role ?? '');
   const subtotalExclVat = invoice.subtotalHalalas ?? Math.round(grandTotal / 1.15);
   const totalVat = invoice.vatHalalas ?? (grandTotal - subtotalExclVat);
@@ -271,12 +275,12 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               {invoice.invoiceNumber}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              <Link
+              {invoice.bookingId ? (<Link
                 href={`/${locale}/bookings/${invoice.bookingId}`}
                 className="hover:text-brand-600 hover:underline font-mono"
               >
                 {resolvedBookingNumber ?? invoice.bookingId}
-              </Link>
+              </Link>) : <span>{isAr?'غير مرتبط':'Not linked'}</span>}
             </p>
           </div>
         </div>
@@ -292,7 +296,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               {isAr ? 'إلغاء الفاتورة' : 'Cancel Invoice'}
             </button>
           )}
-          {['380', '388'].includes(invoice.type) && ['issued', 'partial', 'paid', 'overdue'].includes(invoice.status)
+          {canIssueCreditNote && ['380', '388'].includes(invoice.type) && ['issued', 'partial', 'paid', 'overdue'].includes(invoice.status)
             && creditNoteLimit > 0 && (
             <button
               onClick={() => {
@@ -319,6 +323,11 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
         </div>
       </div>
       {!!invoice.bookingId && !isCreditNote && <InvoiceSupplier key={invoice.id} invoiceId={invoiceId} locale={locale} />}
+      {!isCreditNote && <BookingPaymentPlanSection invoiceId={invoiceId} bookingId={invoice.bookingId || undefined}
+        bookingNumber={invoice.bookingNumber ?? invoice.invoiceNumber} locale={locale} hasInvoice
+        isCancelled={['cancelled', 'refunded', 'credit_noted', 'draft'].includes(invoice.status)}
+        totalHalalas={invoice.totalHalalas} paidHalalas={invoice.paidHalalas}
+        onChanged={() => setPlanRefresh(value => value + 1)} />}
 
       {/* ── Invoice meta card ────────────────────────────────────────────────── */}
       <Card>
@@ -493,12 +502,12 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
             <div>
               <dt className="text-xs text-slate-400">{isAr ? 'رقم الحجز' : 'Booking Ref'}</dt>
               <dd className="mt-0.5" dir="rtl">
-                <Link
+                {invoice.bookingId ? (<Link
                   href={`/${locale}/bookings/${invoice.bookingId}`}
                   className="text-brand-700 font-mono hover:underline text-sm"
                 >
                   {resolvedBookingNumber ?? invoice.bookingId}
-                </Link>
+                </Link>) : <span>{isAr?'غير مرتبط':'Not linked'}</span>}
               </dd>
             </div>
           </dl>
@@ -722,7 +731,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
       )}
 
       {/* ── Credit note modal ─────────────────────────────────────────────────── */}
-      {showCreditNote && invoice && (
+      {canIssueCreditNote && showCreditNote && invoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-5">
             <div className="flex items-center gap-3">

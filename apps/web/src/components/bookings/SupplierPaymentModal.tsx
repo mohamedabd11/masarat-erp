@@ -15,15 +15,18 @@ import { Card } from '@/components/ui/Card';
 import { formatCurrency } from '@/lib/utils';
 import { apiFetch } from '@/lib/api-client';
 import { SUPPLIER_PAYMENT_EXPENSE_ACCOUNT } from '@/lib/gl-accounts';
+import { SupplierPicker, type SupplierOption } from '@/components/suppliers/SupplierPicker';
 import { X, CheckCircle2, AlertCircle, Printer, Banknote } from 'lucide-react';
 
 const schema = z.object({
-  payeeName:       z.string().min(1, 'مطلوب'),
+  payeeName:       z.string().trim(),
   expenseCategory: z.enum(['supplier', 'operational', 'salaries', 'office', 'other']),
   amountSAR:       z.coerce.number().min(0.01),
   paymentMethod:   z.enum(['cash', 'bank_transfer', 'card', 'online', 'check']),
   reference:       z.string().optional(),
   notes:           z.string().optional(),
+}).refine(data => data.expenseCategory === 'supplier' || data.payeeName.length > 0, {
+  path: ['payeeName'], message: 'مطلوب',
 });
 
 type FormData = z.infer<typeof schema>;
@@ -44,7 +47,11 @@ export function SupplierPaymentModal({
   const locale = useLocale();
   const isAr   = locale === 'ar';
 
-  const [defaultPayeeName,  setDefaultPayeeName]  = useState('');
+  const [preview, setPreview] = useState<{ supplierId: string; payableHalalas: number; suggestedHalalas: number; bookingRemainingHalalas?: number } | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [advanceAcknowledged, setAdvanceAcknowledged] = useState(false);
+  const [bookingSupplierName, setBookingSupplierName] = useState('');
+  const [supplierOption, setSupplierOption] = useState<SupplierOption | null>(null);
   const [defaultAmountSAR,  setDefaultAmountSAR]  = useState(0);
   const [bookingNumber,     setBookingNumber]      = useState('');
   const [loadingBooking,    setLoadingBooking]     = useState(!!bookingId);
@@ -53,7 +60,7 @@ export function SupplierPaymentModal({
   const [recordId,          setRecordId]           = useState<string | null>(null);
   const [voucherNumber,     setVoucherNumber]      = useState('');
 
-  // Load booking data to pre-fill payee name + amount (only when bookingId provided)
+  // Default the full booking cost only when its cost lines belong to one supplier.
   useEffect(() => {
     if (!bookingId) return;
     let cancelled = false;
@@ -62,9 +69,16 @@ export function SupplierPaymentModal({
         const data = await apiFetch<{ booking: Record<string, unknown> }>(`/api/bookings/${bookingId}`);
         if (cancelled) return;
         const b = data.booking;
-        setDefaultPayeeName((b['supplierName'] as string) ?? '');
-        setDefaultAmountSAR(((b['costPriceHalalas'] as number) ?? 0) / 100);
+        const supplierId = typeof b['supplierId'] === 'string' ? b['supplierId'] : null;
+        const supplierName = typeof b['supplierName'] === 'string' ? b['supplierName'] : '';
+        setBookingSupplierName(supplierName);
+        if (supplierId) {
+          setSupplierOption({ id: supplierId, nameAr: supplierName || supplierId });
+
+        }
         setBookingNumber((b['bookingNumber'] as string) ?? '');
+      } catch (err) {
+        if (!cancelled) setSaveError(err instanceof Error ? err.message : String(err));
       } finally {
         if (!cancelled) setLoadingBooking(false);
       }
@@ -78,6 +92,7 @@ export function SupplierPaymentModal({
     handleSubmit,
     watch,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -90,14 +105,10 @@ export function SupplierPaymentModal({
   });
 
   useEffect(() => {
-    if (defaultPayeeName || defaultAmountSAR) {
-      reset((prev) => ({
-        ...prev,
-        payeeName: defaultPayeeName || prev.payeeName,
-        amountSAR: defaultAmountSAR || prev.amountSAR,
-      }));
+    if (defaultAmountSAR) {
+      reset(prev => ({ ...prev, amountSAR: defaultAmountSAR }));
     }
-  }, [defaultPayeeName, defaultAmountSAR, reset]);
+  }, [defaultAmountSAR, reset]);
 
   const category = watch('expenseCategory');
   const supplier = category === 'supplier';
@@ -106,17 +117,42 @@ export function SupplierPaymentModal({
   const amountSAR     = watch('amountSAR') || 0;
   const amountHalalas = Math.round(amountSAR * 100);
 
+  const bookingRemaining = preview?.bookingRemainingHalalas;
+  const exceedsBooking = supplier && bookingRemaining != null && amountHalalas > bookingRemaining;
+  const advanceHalalas = supplier && preview && preview.supplierId === supplierOption?.id ? Math.max(0, amountHalalas - preview.payableHalalas) : 0;
+  useEffect(() => {
+    setAdvanceAcknowledged(false);
+  }, [supplierOption?.id, amountHalalas]);
+  useEffect(() => {
+    setPreview(null);
+    if (!supplier || !supplierOption?.id) return;
+    const controller = new AbortController();
+    setLoadingPreview(true);
+    setSaveError('');
+    const id = supplierOption.id;
+    void apiFetch<{ payableHalalas: number; suggestedHalalas: number; bookingRemainingHalalas?: number }>(`/api/supplier-payments/preview?supplierId=${encodeURIComponent(id)}${bookingId ? '&bookingId=' + encodeURIComponent(bookingId) : ''}`, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) { setPreview({ ...result, supplierId: id }); setDefaultAmountSAR(result.suggestedHalalas / 100); setValue('amountSAR', result.suggestedHalalas / 100); } })
+      .catch(error => { if (!controller.signal.aborted) setSaveError(error instanceof Error ? error.message : String(error)); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingPreview(false); });
+    return () => controller.abort();
+  }, [supplier, supplierOption?.id, bookingId, agencyId, setValue]);
+
   const attempt = useRef(crypto.randomUUID());
   const treasury = useTreasuryAccount(watch('paymentMethod'), isAr);
 
   async function onSubmit(data: FormData) {
+    const selectedSupplier = data.expenseCategory === 'supplier' ? supplierOption : null;
+    if (data.expenseCategory === 'supplier' && !selectedSupplier) return;
+    if (selectedSupplier && (preview?.supplierId !== selectedSupplier.id || loadingPreview || exceedsBooking || (advanceHalalas > 0 && !advanceAcknowledged))) return;
     setSaving(true);
     setSaveError('');
     try {
       const result = await apiFetch<{ id: string; voucherNumber: string }>('/api/supplier-payments/create', {
         method: 'POST',
         body: JSON.stringify({
-          payeeName:       data.payeeName,
+          payeeName:       selectedSupplier ? undefined : data.payeeName,
+          supplierId:      selectedSupplier?.id,
+          ...(advanceHalalas > 0 && advanceAcknowledged ? { supplierAdvanceAcknowledgedHalalas: advanceHalalas } : {}),
           expenseCategory: data.expenseCategory,
           amountHalalas:   Math.round(data.amountSAR * 100),
           idempotencyKey: attempt.current,
@@ -216,19 +252,27 @@ export function SupplierPaymentModal({
         ) : (
           /* ── Form ──────────────────────────────────────────────────────── */
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <Input
+            {supplier ? (
+              <>
+                <SupplierPicker isAr={isAr} scope="supplier-payments" value={supplierOption}
+                  required disabled={loadingBooking || saving} onChange={option => {
+                    if (option?.id !== supplierOption?.id && amountSAR === defaultAmountSAR) {
+                      setValue('amountSAR', 0);
+                    }
+                    setSupplierOption(option);
+                  }} />
+                {!supplierOption && bookingSupplierName && (
+                  <p className="text-xs text-slate-500">{isAr ? 'اسم المورد في الحجز' : 'Supplier name on booking'} · {bookingSupplierName}</p>
+                )}
+              </>
+            ) : <Input
               label={isAr ? 'صُرف لـ (الجهة المستفيدة)' : 'Paid To (Payee)'}
-              placeholder={
-                loadingBooking
-                  ? (isAr ? 'جارٍ التحميل...' : 'Loading...')
-                  : (isAr ? 'اسم المورد أو الجهة' : 'Supplier or payee name')
-              }
+              placeholder={isAr ? 'اسم الجهة المستفيدة' : 'Payee name'}
               required
-              defaultValue={defaultPayeeName || undefined}
               error={errors.payeeName?.message}
               disabled={loadingBooking}
               {...register('payeeName')}
-            />
+            />}
 
             <Select
               label={isAr ? 'نوع المصروف' : 'Expense Category'}
@@ -273,6 +317,14 @@ export function SupplierPaymentModal({
               {...register('notes')}
             />
 
+            {supplier && preview && <p className="text-sm text-slate-600">{isAr ? 'المستحق للمورد: ' : 'Supplier payable: '}{formatCurrency(preview.payableHalalas, locale)} SAR</p>}
+            {supplier && bookingRemaining != null && <p className="text-sm text-slate-600">{isAr ? 'متبقي هذا الحجز لدى المورد: ' : 'Remaining for this booking and supplier: '}{formatCurrency(bookingRemaining, locale)} SAR</p>}
+            {exceedsBooking && <p role="alert" className="text-sm text-red-700">{isAr ? 'المبلغ يتجاوز متبقي الحجز. سجّل الدفعة المقدمة من سند صرف مستقل.' : 'The amount exceeds the booking balance. Use a standalone voucher for an advance.'}</p>}
+            {supplier && !exceedsBooking && advanceHalalas > 0 && <label className="flex items-start gap-2 rounded bg-amber-50 p-3 text-sm">
+              <input type="checkbox" checked={advanceAcknowledged} onChange={e => setAdvanceAcknowledged(e.target.checked)} />
+              <span>{isAr ? 'أقرّ تسجيل الزيادة على حساب المورد (رصيد مدين): ' : 'Record the excess on the supplier account (debit balance): '}{formatCurrency(advanceHalalas, locale)} SAR</span>
+            </label>}
+            {loadingPreview && <p role="status">{isAr ? 'جارٍ حساب المستحق…' : 'Calculating payable…'}</p>}
             {saveError && (
               <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
                 <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
@@ -284,7 +336,7 @@ export function SupplierPaymentModal({
               <Button type="button" variant="outline" fullWidth onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" disabled={supplier && method === 'check'} fullWidth loading={saving}>
+              <Button type="submit" disabled={loadingBooking || loadingPreview || (supplier && (method === 'check' || !supplierOption || preview?.supplierId !== supplierOption.id || exceedsBooking || (advanceHalalas > 0 && !advanceAcknowledged)))} fullWidth loading={saving}>
                 {saving
                   ? (isAr ? 'جارٍ التسجيل...' : 'Processing...')
                   : (isAr ? 'تسجيل السند' : 'Record Voucher')}

@@ -1,7 +1,7 @@
 # Database migration chain
 
 `meta/_journal.json` is the only authoritative execution order. The active
-chain is deliberately contiguous from journal index 0 through 10:
+chain is deliberately contiguous from journal index 0 through 15:
 
 1. `0000_safe_puff_adder`
 2. `0001_quotes_conversion_tracking`
@@ -14,6 +14,15 @@ chain is deliberately contiguous from journal index 0 through 10:
 9. `0008_normalize_credited_invoice_status`
 10. `0009_phase_1322_financial_guards`
 11. `0010_exchange_rate_display_fields`
+12. `0011_buyer_address_and_audit_backfill`
+13. `0012_customer_national_address`
+14. `0013_zatca_environment_profiles`
+15. `0014_invoice_installment_plans` — optional booking links for direct invoice
+    plans, plus one active plan per agency/invoice. No business amounts change.
+
+16. `0015_group_member_billing` — explicit group VAT basis and fixed member
+    pricing with a unique canonical booking link. Legacy group prices remain
+    undecided; no historical amounts change.
 
 Files under `archive/legacy-unregistered` are retained for audit history only.
 They were never registered in the Drizzle journal and must not be executed.

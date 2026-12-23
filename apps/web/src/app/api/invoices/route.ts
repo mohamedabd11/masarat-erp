@@ -1,11 +1,12 @@
-import { customerDocument, refundableCreditAmount, unreversedReceipt } from '@/lib/customer-deposits';
+import { customerDocument, refundableCreditAmount } from '@/lib/customer-deposits';
 import { NextResponse } from 'next/server';
-import { eq, and, desc, count, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { eq, and, desc, count, sql } from 'drizzle-orm';
 import { db, type Tx } from '@/lib/db';
 import { readForAgency } from '@/lib/db-context';
-import { invoices, payments, receiptVouchers } from '@/lib/schema';
+import { invoices } from '@/lib/schema';
 import { verifyAuth, ApiAuthError, BusinessError } from '@/lib/api-auth';
 import { requireFeature } from '@/lib/feature-access';
+import { getCollectionSummary } from '@/lib/collection-summary';
 
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE     = 200;
@@ -64,37 +65,13 @@ async function listInvoices(db: Tx, agencyId: string, url: URL) {
       .from(invoices)
       .where(and(...conditions));
 
-    const paymentConditions = [
-      eq(payments.agencyId, agencyId),
-      isNotNull(payments.invoiceId),
-    ];
-    const receiptConditions = [
-      eq(receiptVouchers.agencyId, agencyId), isNotNull(receiptVouchers.invoiceId), unreversedReceipt(agencyId),
-    ];
-    if (customerId || status) {
-      const customerInvoiceIds = db
-        .select({ id: invoices.id })
-        .from(invoices)
-        .where(and(...conditions));
-      receiptConditions.push(inArray(receiptVouchers.invoiceId, customerInvoiceIds));
-      const linkedPayment = inArray(payments.invoiceId, customerInvoiceIds);
-      paymentConditions.push(customerId && !status ? or(eq(payments.customerId, customerId), linkedPayment)! : linkedPayment);
-    }
-    const [paymentSummary] = await db
-      .select({
-        totalCollected: sql<number>`cast(coalesce(sum(${payments.amountHalalas}), 0) as double precision)`,
-      })
-      .from(payments)
-      .where(and(...paymentConditions));
-
-    const [receiptSummary] = await db.select({ total: sql<string>`sum(${receiptVouchers.amountHalalas})` })
-      .from(receiptVouchers).where(and(...receiptConditions));
+    const collection = await getCollectionSummary(db, agencyId, customerId, status);
 
     return NextResponse.json({
       invoices: rows,
       summary: {
         totalInvoiced:    Number(invoiceSummary?.totalInvoiced    ?? 0),
-        totalCollected:   Number(paymentSummary?.totalCollected ?? 0) + Number(receiptSummary?.total ?? 0),
+        totalCollected:   collection.invoiceCollected,
         totalOutstanding: Number(invoiceSummary?.totalOutstanding ?? 0),
         refundableCreditHalalas: Number(invoiceSummary?.refundableCreditHalalas ?? 0),
       },

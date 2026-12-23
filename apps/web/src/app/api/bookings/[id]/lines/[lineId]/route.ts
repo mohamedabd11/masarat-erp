@@ -4,6 +4,9 @@ import { db } from '@/lib/db';
 import { auditLog, bookings, bookingLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { lockBookingForLineChange, syncBookingTotalsFromLines } from '@/lib/booking-financials';
+import { lockActiveSupplier, parseSupplierId } from '@/lib/supplier-link';
+import { bookingVisibility, presentBookingData } from '@/lib/booking-visibility';
+import { userHasFeature } from '@/lib/user-permissions';
 
 type RouteCtx = { params: { id: string; lineId: string } };
 
@@ -11,7 +14,7 @@ const VALID_OP_STATUSES = new Set(['pending', 'confirmed', 'ticketed', 'issued',
 
 export async function PATCH(req: Request, { params }: RouteCtx) {
   try {
-    const { agencyId, role, uid } = await verifyAuth(req);
+    const { agencyId, role, uid, permissions } = await verifyAuth(req);
     const { id: bookingId, lineId } = params;
 
     const body = await req.json() as Record<string, unknown>;
@@ -48,6 +51,29 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
         });
       });
       return NextResponse.json({ success: true });
+    }
+
+    if (action === 'linkSupplier') {
+      assertRole(role, [...ROLES_AGENT_UP]);
+      if (!userHasFeature(role, permissions ?? null, 'suppliers') && !userHasFeature(role, permissions ?? null, 'supplier_payments')) throw new BusinessError('ليس لديك صلاحية لربط الموردين', 403);
+      const supplierId = parseSupplierId(body['supplierId']);
+      if (!supplierId) throw new BusinessError('اختر مورداً من سجل الموردين', 422);
+      const line = await db.transaction(async tx => {
+        await lockBookingForLineChange(tx, bookingId, agencyId, 'supplier');
+        const supplier = await lockActiveSupplier(tx, agencyId, supplierId);
+        const [updated] = await tx.update(bookingLines)
+          .set({ supplierId, supplierName: supplier.nameAr, updatedAt: new Date() })
+          .where(and(eq(bookingLines.id, lineId), eq(bookingLines.bookingId, bookingId),
+            eq(bookingLines.agencyId, agencyId), eq(bookingLines.status, 'active'), eq(bookingLines.isLegacy, false)))
+          .returning();
+        if (!updated) throw new BusinessError('بند الحجز النشط غير موجود', 404);
+        await tx.insert(auditLog).values({
+          id: crypto.randomUUID(), agencyId, userId: uid, action: 'update', resource: 'booking_line', resourceId: lineId,
+          after: { bookingId, supplierId, supplierName: supplier.nameAr },
+        });
+        return updated;
+      });
+      return NextResponse.json({ line: presentBookingData(line, bookingVisibility(role, permissions)) });
     }
 
     const [booking] = await db.select({ id: bookings.id, status: bookings.status })
@@ -106,7 +132,7 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
       ))
       .returning());
 
-    return NextResponse.json({ line: updated });
+    return NextResponse.json({ line: presentBookingData(updated, bookingVisibility(role, permissions)) });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     if (err instanceof BusinessError)  return NextResponse.json({ error: err.message }, { status: err.status });

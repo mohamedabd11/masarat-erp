@@ -1,7 +1,7 @@
 import { chequeVoucherId, reverseChequeVoucher } from '@/lib/cheque-allocation';
 import { moveFunds, reverseFunds, treasuryAccount } from '@/lib/treasury';
 import { GL } from '@/lib/gl-accounts';
-import { isStrictIsoDate } from '@/lib/report-dates';
+import { todayIsoDate, isStrictIsoDate } from '@/lib/report-dates';
 import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -30,13 +30,14 @@ export async function PATCH(request: Request, { params }: { params: { id: string
         .some(key => key in body)) throw new BusinessError('لا يمكن تغيير تخصيص الشيك بعد ترحيله', 422);
       const status = body.status;
       const returned = existing.status === 'cleared' && status === 'bounced';
+      const depositing = status === 'deposited' && existing.type === 'incoming' && existing.status === 'pending';
       const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
       if (returned) {
         assertRole(role, [...ROLES_ADMIN_ONLY]);
         if (!linked || !existing.bankAccountId) throw new BusinessError('راجع ربط الشيك القديم بحسابه وسنده أولاً', 409);
         if (!reason || reason.length > 250) throw new BusinessError('أدخل سبب الارتجاع في 250 حرفًا أو أقل', 422);
       }
-      if (status !== undefined && !returned && (existing.status !== 'pending' ||
+      if (status !== undefined && !returned && !depositing && (!['pending','deposited'].includes(existing.status) ||
           !['cleared','bounced','cancelled'].some(s => s === status))) {
         throw new BusinessError('انتقال حالة الشيك غير مسموح', 422);
       }
@@ -51,10 +52,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
         const value = body[field];
         if (value === null || typeof value === 'string') patch[field] = value;
       }
-      if (typeof status === 'string') {
+      if (depositing) patch.status = 'deposited';
+      // Deposit changes custody only. The bank balance changes on clearance.
+      if (typeof status === 'string' && !depositing) {
         if (!['incoming','outgoing'].includes(existing.type)) throw new BusinessError('نوع الشيك غير صالح', 422);
         patch.status = status;
-        const date = now.toISOString().slice(0,10);
+        const date = todayIsoDate(now);
         const incoming = existing.type === 'incoming', cleared = status === 'cleared';
         if (linked && !cleared) assertRole(role, [...ROLES_ADMIN_ONLY]);
         const amount = existing.amountHalalas;

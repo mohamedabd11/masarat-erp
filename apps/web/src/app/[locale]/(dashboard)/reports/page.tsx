@@ -1,6 +1,7 @@
 'use client';
+import { bookingServiceName } from '@/lib/booking-voucher';
 
-import { useState, useEffect, useMemo, type ReactNode } from 'react';
+import { Fragment, useState, useEffect, useMemo, type ReactNode } from 'react';
 import { useLocale } from 'next-intl';
 import { useAuth } from '@masarat/firebase';
 import { Card } from '@/components/ui/Card';
@@ -12,7 +13,7 @@ import { useReportOutput } from '@/hooks/useReportOutput';
 import { downloadCSV as saveCSV } from '@/lib/csv-download';
 import { useReportsData, type MonthlyRow, type TypeMixRow } from '@/hooks/useReportsData';
 import { dashboardCsvRows, type ReportPeriod } from '@/lib/reports-dashboard-model';
-import { validateReportRange } from '@/lib/report-dates';
+import { todayIsoDate, validateReportRange } from '@/lib/report-dates';
 import { useChartOfAccounts, type ChartAccountWithBalance as ChartAccount } from '@/hooks/useChartOfAccounts';
 import { useIncomeStatement } from '@/hooks/useIncomeStatement';
 import { ArAgingTab } from '@/components/reports/ArAgingTab';
@@ -76,7 +77,7 @@ interface TrialAccount {
 
 
 
-const VAT_REPORT_YEAR = new Date().getUTCFullYear();
+const VAT_REPORT_YEAR = Number(todayIsoDate().slice(0, 4));
 const VAT_QUICK_PERIODS: { id: string; labelAr: string; labelEn: string; from: string; to: string }[] = [
   { id: 'q1', labelAr: `ر١ ${VAT_REPORT_YEAR}`, labelEn: `Q1 ${VAT_REPORT_YEAR}`, from: `${VAT_REPORT_YEAR}-01-01`, to: `${VAT_REPORT_YEAR}-03-31` },
   { id: 'q2', labelAr: `ر٢ ${VAT_REPORT_YEAR}`, labelEn: `Q2 ${VAT_REPORT_YEAR}`, from: `${VAT_REPORT_YEAR}-04-01`, to: `${VAT_REPORT_YEAR}-06-30` },
@@ -149,7 +150,7 @@ function LoadingPane() {
 }
 
 function YearNav({ year, setYear, isAr }: { year: number; setYear: (y: number) => void; isAr: boolean }) {
-  const currentYear = new Date().getFullYear();
+  const currentYear = Number(todayIsoDate().slice(0, 4));
   return (
     <div className="flex items-center gap-1">
       <button onClick={() => setYear(year - 1)} aria-label={isAr ? 'السنة السابقة' : 'Previous year'}
@@ -191,7 +192,7 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
   return (
     <div className="space-y-6">
       {period && <p className="text-xs text-slate-500">
-        {isAr ? `الفترة حتى ${period.to} · الحجوزات بتاريخ إنشائها، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
+        {isAr ? `الفترة حتى ${period.to} · عدد الحجوزات يشمل الملغى وبتوقيت الرياض، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
           : `Through ${period.to} · booking creation, invoice issue, and journal dates`}
       </p>}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
@@ -877,7 +878,7 @@ interface SheetData {
 function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
   const { downloadCSV } = useReportOutput('standard', isAr);
   const [reportDepth, setReportDepth] = useState<CoaReportDepth>(3);
-  const [asOf, setAsOf] = useState(() => new Date().toISOString().slice(0, 10));
+  const [asOf, setAsOf] = useState(() => todayIsoDate());
   const [result, setResult] = useState<{ date: string; data: SheetData | null } | null>(null);
   useEffect(() => {
     if (!asOf) return;
@@ -1229,7 +1230,7 @@ function BookingProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale
               <tbody className="divide-y divide-slate-50">
                 {rows.map(r => (
                   <tr key={r.groupKey} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3 pe-4 font-medium text-slate-800">{r.label || r.groupKey}</td>
+                    <td className="py-3 pe-4 font-medium text-slate-800">{groupBy === 'serviceType' ? bookingServiceName({ serviceType: r.groupKey }, isAr) : r.label || r.groupKey}</td>
                     <td className="py-3 px-3 text-end text-slate-600 tabular-nums">{r.bookingCount}</td>
                     <td className="py-3 px-3 text-end text-slate-700 tabular-nums font-medium">{formatCurrency(r.totalRevenue, fmtLocale)}</td>
                     <td className="py-3 px-3 text-end text-slate-500 tabular-nums">{formatCurrency(r.totalCost, fmtLocale)}</td>
@@ -1325,7 +1326,7 @@ function SupplierProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocal
         </Card>
       ) : (
         <Card>
-          <div className="overflow-x-auto">
+          <p className="mb-3 text-xs text-slate-500">{isAr?'هذا العرض يقارن قيمة الحجوزات المرتبطة بصافي حركات الصرف بما فيها المقدم والعكس؛ لا يمثل ربح دفتر الأستاذ أو تكلفة الاستحقاق.':'This view compares linked booking values with net supplier cash movements, including advances and reversals; it is not accrual profit.'}</p><div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-400">
@@ -1333,8 +1334,8 @@ function SupplierProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocal
                   <th className="py-3 px-3 text-end">{isAr ? 'الدفعات' : 'Payments'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'الحجوزات' : 'Bookings'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'الإيرادات' : 'Revenue'}</th>
-                  <th className="py-3 px-3 text-end">{isAr ? 'التكلفة' : 'Cost'}</th>
-                  <th className="py-3 px-3 text-end">{isAr ? 'الربح' : 'Profit'}</th>
+                  <th className="py-3 px-3 text-end">{isAr ? 'صافي المدفوع للمورد' : 'Net supplier payments'}</th>
+                  <th className="py-3 px-3 text-end">{isAr ? 'فرق المبيعات والصرف' : 'Sales less net payments'}</th>
                   <th className="py-3 ps-3 text-end">{isAr ? 'الهامش' : 'Margin'}</th>
                 </tr>
               </thead>
@@ -1413,7 +1414,7 @@ interface CashFlowData {
 
 function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
   const { downloadCSV } = useReportOutput('standard', isAr);
-  const currentYear = new Date().getFullYear();
+  const currentYear = Number(todayIsoDate().slice(0, 4));
   const [from, setFrom] = useState(`${currentYear}-01-01`);
   const [to,   setTo]   = useState(`${currentYear}-12-31`);
   const [data,    setData]    = useState<CashFlowData | null>(null);
@@ -1617,16 +1618,20 @@ interface AgingTotals {
 
 interface SupplierAgingReconciliation {
   supplierBalanceTotal: number;
+  grossPayablesHalalas: number;
   recoverableHalalas: number;
+  unlinkedVoucherNetHalalas: number;
+  unassignedInvoiceCostHalalas: number;
+  unassignedCostDocuments: { invoiceId: string; number: string; amountHalalas: number }[];
   apGlBalance: number;
   difference: number | null;
-  reconciled: boolean;
+  unexplainedDifference: number | null;
   balanceSnapshotDate: string;
   historicalSnapshotAvailable: boolean;
 }
 
 function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
-  const today   = new Date().toISOString().slice(0, 10);
+  const today   = todayIsoDate();
   const [asOf,    setAsOf]    = useState(today);
   const [rows,    setRows]    = useState<SupplierAgingRow[]>([]);
   const [totals,  setTotals]  = useState<AgingTotals | null>(null);
@@ -1637,6 +1642,9 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
   function load() {
     setLoading(true);
     setErr('');
+    setRows([]);
+    setTotals(null);
+    setReconciliation(null);
     apiFetch<{ rows: SupplierAgingRow[]; totals: AgingTotals; reconciliation: SupplierAgingReconciliation; error?: string }>(`/api/reports/supplier-aging?asOf=${asOf}`)
       .then((d) => {
         if (d.error) throw new Error(d.error);
@@ -1649,6 +1657,8 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
   }
 
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const explained = reconciliation?.unexplainedDifference === 0;
 
   return (
     <div className="space-y-5">
@@ -1670,36 +1680,53 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
       {loading && <LoadingPane />}
 
       {!loading && reconciliation && (
-        <div className={`flex items-start gap-3 px-4 py-3 rounded-xl border text-sm ${reconciliation.reconciled ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
-          {reconciliation.reconciled ? <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={18} className="mt-0.5 flex-shrink-0" />}
+        <div className={`flex items-start gap-3 px-4 py-3 rounded-xl border text-sm ${explained ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
+          {explained ? <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={18} className="mt-0.5 flex-shrink-0" />}
           <div>
             <p className="font-bold">
               {!reconciliation.historicalSnapshotAvailable
                 ? (isAr ? 'المطابقة التاريخية غير متاحة' : 'Historical reconciliation unavailable')
-                : reconciliation.reconciled
-                ? (isAr ? 'تفاصيل الموردين مطابقة لدفتر الحسابات' : 'Supplier detail reconciles to the general ledger')
+                : explained
+                ? reconciliation.difference === 0
+                  ? (isAr ? 'تمت مطابقة الذمم الدائنة مع دفتر الأستاذ' : 'Trade AP reconciled to the general ledger')
+                  : (isAr ? 'فرق المطابقة موضح بالمستندات أدناه' : 'The reconciliation difference is explained below')
                 : (isAr ? 'يوجد فرق يحتاج مراجعة في ذمم الموردين' : 'Supplier payables require reconciliation review')}
             </p>
-            <p className="text-xs mt-0.5">
-              {isAr ? 'رصيد الحساب 2000: ' : 'GL 2000 balance: '}{formatCurrency(reconciliation.apGlBalance, fmtLocale)}
-              {reconciliation.difference !== null && <>
-                {' · '}{isAr ? 'المسترد من الموردين: ' : 'Recoverable: '}{formatCurrency(reconciliation.recoverableHalalas, fmtLocale)}
-                {' · '}{isAr ? 'صافي الموردين: ' : 'Net suppliers: '}{formatCurrency(reconciliation.supplierBalanceTotal, fmtLocale)}
-                {' · '}{isAr ? 'الفرق: ' : 'Difference: '}{formatCurrency(reconciliation.difference, fmtLocale)}
-              </>}
-            </p>
+            <dl className="text-xs mt-2 grid grid-cols-[auto_auto] gap-x-5 gap-y-1">
+              {(reconciliation.historicalSnapshotAvailable ? [
+                [isAr ? 'إجمالي الذمم في تقرير الأعمار' : 'Gross aged supplier payables', reconciliation.grossPayablesHalalas],
+                [isAr ? 'طرح الأرصدة المستردة من الموردين' : 'Less supplier recoverables', reconciliation.recoverableHalalas],
+                [isAr ? 'صافي أرصدة الموردين' : 'Net supplier balances', reconciliation.supplierBalanceTotal],
+                [isAr ? 'صافي قيود سندات الصرف بلا مورد مرتبط' : 'Net GL postings for vouchers without a supplier', reconciliation.unlinkedVoucherNetHalalas],
+                [isAr ? 'تكاليف فواتير بلا مورد مرتبط بعد الإشعارات الدائنة' : 'Unassigned invoice costs after credit notes', reconciliation.unassignedInvoiceCostHalalas],
+                [isAr ? 'فرق غير مفسر' : 'Unexplained difference', reconciliation.unexplainedDifference ?? 0],
+              ] as const : []).map(([label, amount]) => (
+                <Fragment key={label}>
+                  <dt>{label}</dt><dd className="text-end tabular-nums">{formatCurrency(amount, fmtLocale)}</dd>
+                </Fragment>
+              ))}
+              <dt className="font-semibold">{isAr ? 'صافي الذمم التجارية (حساب 2000)' : 'Net trade AP (GL 2000)'}</dt>
+              <dd className="text-end tabular-nums font-semibold">{formatCurrency(reconciliation.apGlBalance, fmtLocale)}</dd>
+            </dl>
+            {!!reconciliation.unassignedCostDocuments?.length && <ul className="mt-3 space-y-1 text-xs">
+              {reconciliation.unassignedCostDocuments.map(document => <li key={document.invoiceId}>
+                <a className="underline" href={`/${isAr ? 'ar' : 'en'}/invoices/${encodeURIComponent(document.invoiceId)}`}>
+                  <bdi>{document.number}</bdi>
+                </a>{' · '}{formatCurrency(document.amountHalalas, fmtLocale)}
+              </li>)}
+            </ul>}
             {!reconciliation.historicalSnapshotAvailable && (
               <p className="text-xs mt-1 font-semibold">
                 {isAr
-                  ? `أرصدة الموردين التفصيلية محفوظة بتاريخ ${reconciliation.balanceSnapshotDate}؛ التاريخ السابق تقريبي حتى إضافة سجل تاريخي للمورد.`
-                  : `Supplier detail is snapshotted at ${reconciliation.balanceSnapshotDate}; prior-date detail is approximate until supplier history is added.`}
+                  ? `أعمار الذمم التفصيلية متاحة بتاريخ ${reconciliation.balanceSnapshotDate}. يعرض هذا التاريخ رصيد دفتر الأستاذ فقط.`
+                  : `Supplier aging detail is available as of ${reconciliation.balanceSnapshotDate}. The selected date shows the general ledger balance only.`}
               </p>
             )}
           </div>
         </div>
       )}
 
-      {!loading && rows.length === 0 && !err && (
+      {!loading && reconciliation?.historicalSnapshotAvailable && rows.length === 0 && !err && (
         <Card><p className="text-sm text-slate-400 text-center py-10">{isAr ? 'لا توجد ذمم دائنة مستحقة' : 'No outstanding AP balances'}</p></Card>
       )}
 
@@ -1715,7 +1742,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
                   <th className="py-3 px-3 text-end">{isAr ? '61-90 يوم' : '61-90 days'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? '+90 يوم' : '90+ days'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'غير موزع' : 'Unallocated'}</th>
-                  <th className="py-3 ps-3 text-end">{isAr ? 'الإجمالي' : 'Total'}</th>
+                  <th className="py-3 ps-3 text-end">{isAr ? 'إجمالي الذمم' : 'Gross Payable'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -1785,7 +1812,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
   const { accounts } = useChartOfAccounts(canUseAccounting);
 
   const [activeTab, setActiveTab]   = useState<TabId>('overview');
-  const [vatRange, setVatRange]     = useState<VatDateRange>(() => ({ from: `${VAT_REPORT_YEAR}-01-01`, to: new Date().toISOString().slice(0, 10) }));
+  const [vatRange, setVatRange]     = useState<VatDateRange>(() => ({ from: `${VAT_REPORT_YEAR}-01-01`, to: todayIsoDate() }));
   const [showExport, setShowExport] = useState(false);
 
   const scope = activeTab === 'trial' ? 'trial'
@@ -1795,7 +1822,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
 
   function handleExportCSV() {
     setShowExport(false);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = todayIsoDate();
     if (['trial', 'pl', 'ar', 'bs', 'cashflow'].includes(activeTab)) {
       alert(isAr
         ? 'استخدم زر "تصدير CSV" داخل التقرير ليطابق مستوى العرض والفترة المختارين'
@@ -1835,7 +1862,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
           ['من تاريخ', d.from, 'إلى تاريخ', d.to],
           ['الضريبة المستبعدة من الربحية (ر.س)', d.priceBasis.operationalVatHalalas / 100],
           ['البند', 'عدد الحجوزات', 'القيمة دون الضريبة (ر.س)', 'التكلفة (ر.س)', 'الربح (ر.س)', 'الهامش %'],
-          ...(d.rows ?? []).map(r => [r.label ?? r.groupKey ?? '', r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
+          ...(d.rows ?? []).map(r => [bookingServiceName({ serviceType: r.groupKey }, isAr), r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
         ], `ربحية-الحجوزات-${stamp}.csv`);
       } else if (activeTab === 'supplier-profit') {
         const d = await apiFetch<{ rows: { supplierName: string; paymentCount: number; bookingCount: number; totalRevenue: number; totalCost: number; totalProfit: number; marginPct: number }[] }>(`/api/reports/supplier-profitability`, { signal, cache: 'no-store' });

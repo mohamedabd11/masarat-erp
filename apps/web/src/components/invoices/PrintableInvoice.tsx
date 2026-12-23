@@ -4,6 +4,7 @@ import { useLocale } from 'next-intl';
 import { cn, formatCurrency, formatDate } from '@/lib/utils';
 import { Printer, Download } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { AgencyLogo } from '@/components/ui/AgencyLogo';
 import { invoiceDocumentLabel, vatCategoryLabel } from '@/lib/invoice-presentation';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -118,7 +119,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
               {isAr ? 'إغلاق' : 'Close'}
             </Button>
           )}
-          <span className="text-sm font-mono font-medium text-slate-700">{invoice.invoiceNumber}</span>
+          <bdi dir="ltr" className="text-sm font-mono font-medium text-slate-700">{invoice.invoiceNumber}</bdi>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={handlePrint}>
@@ -151,18 +152,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             <div className="text-end">
               <p className="text-white font-bold text-lg leading-tight">{sellerName}</p>
             </div>
-            {invoice.seller.logoUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={invoice.seller.logoUrl}
-                alt={sellerName}
-                style={{ height: 48, width: 'auto', objectFit: 'contain', maxWidth: 120, background: 'white', borderRadius: 8, padding: 4 }}
-              />
-            ) : (
-              <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
-                <span className="text-2xl font-black text-white">{isAr ? 'م' : 'M'}</span>
-              </div>
-            )}
+            <AgencyLogo logoUrl={invoice.seller.logoUrl} name={sellerName} inverse />
           </div>
         </div>
 
@@ -171,7 +161,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
           <p className="text-[10px] text-brand-500 uppercase tracking-widest font-semibold">
             {documentLabel}
           </p>
-          <p className="font-mono font-bold text-brand-700 text-base">{invoice.invoiceNumber}</p>
+          <p className="font-mono font-bold text-brand-700 text-base"><bdi dir="ltr">{invoice.invoiceNumber}</bdi></p>
         </div>
 
         <div className="px-8 py-6 space-y-6">
@@ -429,7 +419,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
 
             {/* Invoice ref + branding */}
             <div className="text-end text-xs text-slate-400 flex-shrink-0">
-              <p className="font-mono font-semibold text-slate-600">{invoice.invoiceNumber}</p>
+              <p className="font-mono font-semibold text-slate-600"><bdi dir="ltr">{invoice.invoiceNumber}</bdi></p>
               <p className="mt-2 text-slate-300">{isAr ? 'نظام مسارات © 2026' : 'Masarat ERP © 2026'}</p>
             </div>
           </div>
@@ -449,6 +439,8 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             width: 100%;
             max-width: 100%;
             box-shadow: none;
+            print-color-adjust: exact;
+            -webkit-print-color-adjust: exact;
           }
           @page { size: A4; margin: 8mm; }
         }

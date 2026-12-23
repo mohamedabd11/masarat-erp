@@ -1,3 +1,5 @@
+import { dateInTimeZone } from './hr-validation';
+
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function isStrictIsoDate(value: string): boolean {
@@ -29,5 +31,5 @@ export function validateReportRange(from: string, to: string): ReportRangeValida
 }
 
 export function todayIsoDate(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+  return dateInTimeZone(now);
 }

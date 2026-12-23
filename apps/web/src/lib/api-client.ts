@@ -2,6 +2,7 @@
 
 import { confirmDelivery, deliveryFetch } from '@/lib/confirm-delivery';
 
+import { AGENCY_BLOCKED_MESSAGE, FEATURE_REVOKED_MESSAGE } from './subscription-state';
 import { REPORT_DENIED, denialScope } from './report-session';
 import { notifyDataChange } from './data-refresh';
 import { getAuth } from 'firebase/auth';
@@ -60,6 +61,22 @@ export class ApiError extends Error {
   }
 }
 
+/** Authenticate through the application before downloading private attachment bytes. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  let token = await getToken();
+  const send = () => fetch(path, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
+  let response = await send();
+  if (response.status === 401) { token = await getToken(true); response = await send(); }
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({})) as { error?: string };
+    throw new ApiError(error.error ?? response.statusText, response.status);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = filename; anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = await getToken();
   const send = (value: string | undefined) => deliveryFetch(path, {
@@ -82,6 +99,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       window.dispatchEvent(new CustomEvent(REPORT_DENIED, { detail: scope }));
     }
     const body = await res.json().catch(() => ({})) as { error?: string; code?: string };
+    if (res.status === 403 && [AGENCY_BLOCKED_MESSAGE, FEATURE_REVOKED_MESSAGE].includes(body.error ?? '') &&
+        !/^\/api\/(settings|agencies\/my-features|auth\/account-status)(?:[?\/]|$)/.test(path)) notifyDataChange('/api/settings', 'PATCH');
     throw new ApiError(body.error ?? res.statusText, res.status, body.code);
   }
   const result = await res.json() as T;

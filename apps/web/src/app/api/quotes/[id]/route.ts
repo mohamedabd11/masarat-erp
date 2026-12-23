@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, ne, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { quotes } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
+import { isQuoteExpired } from '@/lib/quote-presentation';
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {
@@ -12,14 +13,14 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const now  = new Date();
 
     const [existing] = await db
-      .select({ id: quotes.id, status: quotes.status })
+      .select({ status: quotes.status, convertedToBookingId: quotes.convertedToBookingId, validUntil: quotes.validUntil })
       .from(quotes)
       .where(and(eq(quotes.id, params.id), eq(quotes.agencyId, agencyId)));
     if (!existing) return NextResponse.json({ error: 'عرض السعر غير موجود' }, { status: 404 });
 
     const status = typeof body['status'] === 'string' ? body['status'] : '';
     const allowedStatuses = new Set(['draft', 'sent', 'accepted', 'rejected', 'expired']);
-    if (existing.status === 'converted') {
+    if (existing.status === 'converted' || existing.convertedToBookingId) {
       return NextResponse.json({ error: 'لا يمكن تعديل عرض سعر تم تحويله إلى حجز' }, { status: 422 });
     }
     if (status === 'converted') {
@@ -28,11 +29,20 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     if (!allowedStatuses.has(status)) {
       return NextResponse.json({ error: 'حالة عرض السعر غير صالحة' }, { status: 400 });
     }
+    if (['accepted', 'sent'].includes(status) && (existing.status === 'expired' || isQuoteExpired(existing.validUntil, now))) {
+      return NextResponse.json({ error: 'انتهت صلاحية عرض السعر. أنشئ عرضًا جديدًا قبل القبول أو الإرسال' }, { status: 422 });
+    }
 
-    await db
+    // Recheck after any concurrent conversion releases its quote row lock.
+    const [updated] = await db
       .update(quotes)
       .set({ status, updatedAt: now })
-      .where(and(eq(quotes.id, params.id), eq(quotes.agencyId, agencyId)));
+      .where(and(eq(quotes.id, params.id), eq(quotes.agencyId, agencyId),
+        ne(quotes.status, 'converted'), isNull(quotes.convertedToBookingId)))
+      .returning({ id: quotes.id });
+    if (!updated) {
+      return NextResponse.json({ error: 'لا يمكن تعديل عرض سعر تم تحويله إلى حجز' }, { status: 422 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (err) {

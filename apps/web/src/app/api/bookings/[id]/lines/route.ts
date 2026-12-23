@@ -6,6 +6,8 @@ import { bookings, bookingLines } from '@/lib/schema';
 import type { VatCategory } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { lockBookingForLineChange, syncBookingTotalsFromLines } from '@/lib/booking-financials';
+import { lockActiveSupplier, parseSupplierId } from '@/lib/supplier-link';
+import { bookingVisibility, presentBookingData } from '@/lib/booking-visibility';
 
 const VALID_SERVICE_TYPES = new Set([
   'flight', 'hotel', 'package', 'umrah', 'hajj',
@@ -20,7 +22,7 @@ export async function GET(
   { params }: { params: { id: string } },
 ) {
   try {
-    const { agencyId } = await verifyAuth(request);
+    const { agencyId, role, permissions } = await verifyAuth(request);
 
     const [booking] = await db.select({ id: bookings.id })
       .from(bookings)
@@ -32,7 +34,7 @@ export async function GET(
       .where(and(eq(bookingLines.bookingId, params.id), eq(bookingLines.agencyId, agencyId)))
       .orderBy(asc(bookingLines.sortOrder), asc(bookingLines.createdAt));
 
-    return NextResponse.json({ lines });
+    return NextResponse.json({ lines: presentBookingData(lines, bookingVisibility(role, permissions)) });
   } catch (err) {
     if (err instanceof ApiAuthError || err instanceof BusinessError)
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -122,14 +124,16 @@ export async function POST(
       }
 
       const id = crypto.randomUUID();
+      const supplierId = parseSupplierId(body.supplierId);
+      const supplier = supplierId ? await lockActiveSupplier(tx, agencyId, supplierId) : null;
       await tx.insert(bookingLines).values({
         id,
         bookingId:                 params.id,
         agencyId,
         serviceType:               body.serviceType,
         description:               body.description.trim(),
-        supplierId:                body.supplierId   ?? null,
-        supplierName:              body.supplierName ?? null,
+        supplierId,
+        supplierName:              supplier?.nameAr ?? body.supplierName ?? null,
         quantity,
         unitCostHalalas:           unitCost,
         totalCostHalalas:          totalCost,

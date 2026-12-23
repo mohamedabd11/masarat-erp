@@ -10,7 +10,7 @@ interface CardProps {
 const paddings = {
   none: '',
   sm: 'p-4',
-  md: 'p-6',
+  md: 'p-4 sm:p-6',
   lg: 'p-8',
 };
 
@@ -18,7 +18,7 @@ export function Card({ children, className, padding = 'md', shadow = true }: Car
   return (
     <div
       className={cn(
-        'bg-white rounded-xl border border-surface-border',
+        'min-w-0 max-w-full bg-white rounded-xl border border-surface-border',
         shadow && 'shadow-card',
         paddings[padding],
         className
@@ -31,7 +31,7 @@ export function Card({ children, className, padding = 'md', shadow = true }: Car
 
 export function CardHeader({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('flex items-center justify-between mb-4', className)}>
+    <div className={cn('flex flex-wrap items-center justify-between gap-3 mb-4', className)}>
       {children}
     </div>
   );

@@ -5,7 +5,7 @@ import { Paperclip, Upload, Trash2, FileText, FileImage, File, ExternalLink } fr
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
-import { apiFetch, apiUpload } from '@/lib/api-client';
+import { apiFetch, apiUpload, apiDownload } from '@/lib/api-client';
 import { formatDate } from '@/lib/utils';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -54,15 +54,17 @@ export function DocumentsSection({ entityType, entityId, locale, readOnly = fals
   const [deletingId,  setDeletingId]  = useState<string | null>(null);
   const [error,       setError]       = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadAvailable, setUploadAvailable] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiFetch<{ documents: DocItem[] }>(
+      const data = await apiFetch<{ documents: DocItem[]; uploadAvailable?: boolean }>(
         `/api/documents?entityType=${encodeURIComponent(entityType)}&entityId=${encodeURIComponent(entityId)}`,
       );
       setDocs(data.documents);
+      setUploadAvailable(data.uploadAvailable ?? false);
     } catch {
       setError(isAr ? 'تعذّر تحميل المستندات' : 'Failed to load documents');
     } finally {
@@ -98,7 +100,7 @@ export function DocumentsSection({ entityType, entityId, locale, readOnly = fals
     setDeletingId(doc.id);
     try {
       await apiFetch(`/api/documents/${doc.id}`, { method: 'DELETE' });
-    } catch { /* silently reload */ }
+    } catch (err) { setUploadError(err instanceof Error ? err.message : (isAr ? 'تعذر حذف المستند' : 'Could not delete the document')); }
     finally {
       setDeletingId(null);
       void load();
@@ -116,7 +118,7 @@ export function DocumentsSection({ entityType, entityId, locale, readOnly = fals
                 ? `المستندات والمرفقات${docs.length > 0 ? ` (${docs.length})` : ''}`
                 : `Documents & Attachments${docs.length > 0 ? ` (${docs.length})` : ''}`}
             </div>
-            {!readOnly && (
+            {!readOnly && uploadAvailable && (
               <>
                 <input
                   ref={fileInputRef}
@@ -141,6 +143,9 @@ export function DocumentsSection({ entityType, entityId, locale, readOnly = fals
         </CardTitle>
       </CardHeader>
 
+      {!readOnly && uploadAvailable === false && <p role="status" className="mb-3 text-sm text-amber-800">{isAr ? 'رفع المستندات غير متاح حتى تهيئة تخزين الملفات لهذه البيئة.' : 'Document uploads are unavailable until storage is configured for this environment.'}</p>}
+      {!readOnly && uploadAvailable && <p className="mb-3 text-xs text-slate-500">{isAr ? 'المرفقات خاصة وتتطلب تسجيل الدخول · حد الملف 4MB' : 'Attachments require sign-in · 4MB file limit'}</p>}
+
       {uploadError && (
         <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2 mb-3">{uploadError}</p>
       )}
@@ -153,7 +158,7 @@ export function DocumentsSection({ entityType, entityId, locale, readOnly = fals
         <div className="py-8 text-center text-slate-400 text-sm space-y-2">
           <Paperclip size={28} className="mx-auto opacity-30" />
           <p>{isAr ? 'لا توجد مستندات مرفقة' : 'No documents attached'}</p>
-          {!readOnly && (
+          {!readOnly && uploadAvailable && (
             <button
               className="text-brand-500 hover:text-brand-700 text-xs underline"
               onClick={() => fileInputRef.current?.click()}
@@ -179,15 +184,14 @@ export function DocumentsSection({ entityType, entityId, locale, readOnly = fals
                 </p>
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
-                <a
-                  href={doc.fileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => void apiDownload(`/api/documents/${encodeURIComponent(doc.id)}/download`, doc.fileName).catch(err => setUploadError(err instanceof Error ? err.message : String(err)))}
                   className="p-1.5 text-slate-400 hover:text-brand-600 rounded-lg hover:bg-white transition-colors"
-                  title={isAr ? 'فتح' : 'Open'}
+                  title={isAr ? 'تنزيل' : 'Download'}
                 >
                   <ExternalLink size={14} />
-                </a>
+                </button>
                 {!readOnly && (
                   <button
                     className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg hover:bg-white transition-colors"

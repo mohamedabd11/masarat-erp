@@ -146,7 +146,7 @@ export function InvoicesClient({ locale }: InvoicesClientProps) {
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'الفواتير' : 'Invoices'}</h1>
+          <h2 className="text-2xl font-bold text-slate-900">{isAr ? 'الفواتير' : 'Invoices'}</h2>
           <p className="text-slate-500 text-sm mt-0.5">{isAr ? 'إدارة فواتير العملاء وتتبع المدفوعات' : 'Manage customer invoices and track payments'}</p>
         </div>
         <button

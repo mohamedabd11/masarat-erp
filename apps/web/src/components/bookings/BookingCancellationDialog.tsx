@@ -19,7 +19,8 @@ export function BookingCancellationDialog({ isAr, line, onClose, onConfirm }: {
       await onConfirm(reason.trim());
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : (isAr ? 'تعذّر تسجيل الإلغاء' : 'Could not record the cancellation'));
+      const message = err instanceof Error ? err.message : '';
+      setError(isAr ? (/\p{Script=Arabic}/u.test(message) ? message : 'تعذّر تسجيل الإلغاء') : message || 'Could not record the cancellation');
     } finally {
       setBusy(false);
     }

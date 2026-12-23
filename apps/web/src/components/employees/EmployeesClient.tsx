@@ -5,6 +5,9 @@ import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
+import { onDataChange } from '@/lib/data-refresh';
+import { downloadCSV } from '@/lib/csv-download';
+import { todayIsoDate } from '@/lib/report-dates';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -148,8 +151,7 @@ const LEAVE_TYPE_LABELS: Record<LeaveType, { ar: string; en: string }> = {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function currentMonth(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return todayIsoDate().slice(0, 7);
 }
 
 function monthLabel(month: string, locale: string): string {
@@ -407,6 +409,7 @@ function EmployeesTab({ isAr, agencyId, locale, recordId }: { isAr: boolean; age
   }
 
   async function toggleActive(emp: Employee) {
+    if (!window.confirm(isAr ? `تأكيد ${emp.isActive ? 'تعطيل' : 'تفعيل'} الموظف «${emp.nameAr}»؟` : `${emp.isActive ? 'Deactivate' : 'Activate'} employee “${emp.nameEn || emp.nameAr}”?`)) return;
     await apiFetch(`/api/employees/${emp.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !emp.isActive }) });
     setTick(t => t + 1);
   }
@@ -564,16 +567,17 @@ function EmployeesTab({ isAr, agencyId, locale, recordId }: { isAr: boolean; age
                     <option value="exempt">{isAr ? 'غير مشمول' : 'Exempt'}</option>
                   </select>
                 </div>
-                <div>
-                  <label className={labelCls}>{isAr ? 'تاريخ بدء التأمينات' : 'GOSI enrollment date'}</label>
-                  <input value={form.gosiEnrollmentDate} onChange={e => setForm(p => ({ ...p, gosiEnrollmentDate: e.target.value }))} className={inputCls} type="date" dir="ltr" />
-                </div>
+
                 <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
                   <input type="checkbox" checked={form.sanedApplicable} onChange={e => setForm(p => ({ ...p, sanedApplicable: e.target.checked }))} />
                   {isAr ? 'الموظف مشمول باشتراك ساند' : 'Employee is covered by SANED'}
                 </label>
               </>
             ) : null}
+                <div>
+                  <label className={labelCls}>{isAr ? 'تاريخ بدء التأمينات' : 'GOSI enrollment date'}</label>
+                  <input value={form.gosiEnrollmentDate} onChange={e => setForm(p => ({ ...p, gosiEnrollmentDate: e.target.value }))} className={inputCls} type="date" dir="ltr" />
+                </div>
             <div>
               <label className={labelCls}>{isAr ? 'تاريخ الالتحاق' : 'Join Date'}</label>
               <input value={form.joinDate} onChange={e => setForm(p => ({ ...p, joinDate: e.target.value }))}
@@ -813,11 +817,14 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
   const [paymentError, setPaymentError] = useState('');
   const [paymentSuccess, setPaymentSuccess] = useState('');
   const [reload, setReload] = useState(0);
+  useEffect(() => onDataChange('hr', () => setReload(value => value + 1)), []);
   const [loading, setLoading]       = useState(true);
   const [actionId, setActionId]     = useState<string | null>(null);
   const [showEditId, setShowEditId] = useState<string | null>(null);
   const [editBonus, setEditBonus]   = useState('');
   const [editDeduct, setEditDeduct] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, { bonus: number; deductions: number }>>({});
+  const draftKey = (employeeId: string) => `${agencyId}:${month}:${employeeId}`;
   const [saving, setSaving]         = useState(false);
   const isFutureMonth               = month > currentMonth();
 
@@ -887,10 +894,20 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
       netSalary: compensation.baseSalaryHalalas + compensation.recurringAllowancesHalalas - advanceDeduction,
       status: 'unpaid', agencyId,
     };
+    const draft = drafts[draftKey(emp.id)];
+    if (draft) Object.assign(virtual, draft, {
+      netSalary: virtual.baseSalary + virtual.recurringAllowances + draft.bonus - draft.deductions - advanceDeduction,
+    });
     return { emp, pay: virtual };
   });
 
   async function markPaid(emp: Employee, pay: SalaryPayment) {
+    const confirmation = pay.id
+      ? (isAr ? `صرف صافي القسيمة المعتمدة ${formatCurrency(pay.netSalary, 'ar-SA')}؟` : `Pay the approved net salary ${formatCurrency(pay.netSalary, 'en-SA')}?`)
+      : (isAr
+        ? `اعتماد القسيمة وصرفها؟ المكافأة ${formatCurrency(pay.bonus ?? 0, 'ar-SA')}، الخصم اليدوي ${formatCurrency(pay.deductions, 'ar-SA')}، الصافي التقديري قبل التأمينات ${formatCurrency(pay.netSalary, 'ar-SA')}.`
+        : `Approve and pay this payslip? Bonus ${formatCurrency(pay.bonus ?? 0, 'en-SA')}, manual deduction ${formatCurrency(pay.deductions, 'en-SA')}, estimated net before GOSI ${formatCurrency(pay.netSalary, 'en-SA')}.`);
+    if (!window.confirm(confirmation)) return;
     setActionId(emp.id);
     setPaymentError('');
     setPaymentSuccess('');
@@ -961,27 +978,41 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
     setEditDeduct(salaryDisplayValue(pay.deductions));
   }
 
+  function saveDraft(emp: Employee, pay: SalaryPayment) {
+    if (![editBonus, editDeduct].every(value => value.trim() === '' || /^\d+(?:\.\d{1,2})?$/.test(value.trim()))) {
+      throw new Error(isAr ? 'أدخل مكافأة وخصمًا صالحين بحد أقصى منزلتين عشريتين' : 'Enter valid bonus and deduction amounts with up to two decimals');
+    }
+    const bonus = salaryToHalalas(editBonus), deductions = salaryToHalalas(editDeduct);
+    const net = pay.baseSalary + pay.recurringAllowances + bonus - deductions - pay.advanceDeduction;
+    if (![bonus, deductions, net].every(Number.isSafeInteger) || net < 0) {
+      throw new Error(isAr ? 'الخصومات تتجاوز الاستحقاق أو المبلغ غير صالح' : 'Deductions exceed earnings or the amount is invalid');
+    }
+    setDrafts(previous => ({ ...previous, [draftKey(emp.id)]: { bonus, deductions } }));
+    return { bonus, deductions };
+  }
+
+  function closeDraft(emp: Employee, pay: SalaryPayment) {
+    try { saveDraft(emp, pay); setShowEditId(null); setPaymentError(''); }
+    catch (err) { setPaymentError(err instanceof Error ? err.message : String(err)); }
+  }
+
   async function saveAdjustments(emp: Employee, pay: SalaryPayment) {
+    if (pay.id || saving || isFutureMonth) return;
     setSaving(true);
+    setPaymentError('');
     try {
-      const bonus      = salaryToHalalas(editBonus);
-      const deductions = salaryToHalalas(editDeduct);
-      const netSalary  = pay.baseSalary + pay.recurringAllowances + bonus - deductions - pay.advanceDeduction;
-      if (netSalary < 0) {
-        alert(
-          isAr
-            ? `الراتب الصافي سالب (${(netSalary / 100).toFixed(2)} ر.س) — يرجى مراجعة الخصومات`
-            : `Net salary is negative (${(netSalary / 100).toFixed(2)} SAR) — please review deductions`
-        );
-        return;
-      }
-      setPayments(prev => upsertEmployeePayment(prev, {
-        ...pay,
-        bonus,
-        deductions,
-        netSalary,
-      }));
+      const { bonus, deductions } = saveDraft(emp, pay);
+      if (!window.confirm(isAr
+        ? 'اعتماد قسيمة الراتب بهذه المكافأة والخصم؟ ستُحفظ القسيمة ويُرحّل استحقاقها، دون صرف نقدي.'
+        : 'Approve this payslip with these adjustments? It will be saved and accrued, without a cash payment.')) return;
+      await apiFetch('/api/employees/payslips', { method: 'POST', body: JSON.stringify({
+        employeeId: emp.id, month, baseSalaryHalalas: pay.baseSalary,
+        otherAllowancesHalalas: bonus, deductionsHalalas: deductions,
+      }) });
       setShowEditId(null);
+      setReload(value => value + 1);
+    } catch (err) {
+      setPaymentError(err instanceof Error ? err.message : (isAr ? 'تعذر اعتماد القسيمة' : 'Could not approve payslip'));
     } finally {
       setSaving(false);
     }
@@ -1017,7 +1048,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
       </div>}
       {paymentSuccess && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{paymentSuccess}</p>}
       {/* Month selector */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
           <ChevronRight size={18} />
         </button>
@@ -1027,6 +1058,12 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
         <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
           <ChevronLeft size={18} />
         </button>
+        <Button size="sm" variant="outline" disabled={loading || loadError} onClick={() => downloadCSV([
+          [isAr ? 'الشهر' : 'Month', isAr ? 'الموظف' : 'Employee', isAr ? 'الأساسي' : 'Base', isAr ? 'البدلات والمكافآت' : 'Allowances and bonus', isAr ? 'الخصومات' : 'Deductions', isAr ? 'الصافي' : 'Net', isAr ? 'القسيمة' : 'Payslip', isAr ? 'السداد' : 'Payment'],
+          ...rows.map(({emp,pay}) => [month, isAr ? emp.nameAr : emp.nameEn || emp.nameAr, pay.baseSalary / 100,
+            (pay.recurringAllowances + pay.bonus) / 100, (pay.deductions + (pay.id ? 0 : pay.advanceDeduction)) / 100,
+            pay.netSalary / 100, pay.id || (isAr ? 'تقديري قبل الاعتماد' : 'Estimate before approval'), pay.status]),
+        ], `payroll-${month}.csv`)}>{isAr ? 'تصدير الرواتب CSV' : 'Export payroll CSV'}</Button>
       </div>
 
       {isFutureMonth && (
@@ -1036,6 +1073,10 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
             : 'This future month is view-only; payslips and salary payments cannot be posted before the month begins.'}
         </p>
       )}
+
+      <p className="text-xs text-slate-600">{isAr
+        ? 'عند اعتماد القسيمة: يُرحّل الخصم اليدوي إلى حساب 2390 «استقطاعات رواتب مستحقة»، وقسط السلفة إلى 1140، والتأمينات إلى 2400. المسودة غير المعتمدة لا تُرحّل قيدًا.'
+        : 'On payslip approval, manual deductions post to 2390 Payroll Deductions Payable, advances to 1140 and GOSI to 2400. Unapproved drafts do not post a journal.'}</p>
 
       {loadError ? (
         <div role="alert" className="rounded-lg border border-red-200 p-4 text-sm text-red-700">
@@ -1124,6 +1165,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
                     <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
                       {fmt(net)}
                       {!pay.id && <p className="mt-1 text-xs font-normal text-slate-600">{isAr ? 'تقديري قبل التأمينات' : 'Estimated before GOSI'}</p>}
+                      {!pay.id && drafts[draftKey(emp.id)] && <p className="mt-1 text-xs font-normal text-amber-700">{isAr ? 'مسودة في هذه الصفحة · لم تُعتمد' : 'Draft on this page · not approved'}</p>}
                     </td>
                     <td className="px-4 py-3">
                       <Badge variant={pay.status === 'paid' ? 'success' : 'warning'}>
@@ -1136,10 +1178,10 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
                       {editing ? (
                         <div className="flex items-center gap-2">
                           <Button size="sm" onClick={() => saveAdjustments(emp, pay)} disabled={saving}>
-                            {saving ? <Spinner size="sm" /> : (isAr ? 'حفظ' : 'Save')}
+                            {saving ? <Spinner size="sm" /> : (isAr ? 'اعتماد وحفظ القسيمة' : 'Approve and save payslip')}
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setShowEditId(null)}>
-                            {isAr ? 'إلغاء' : 'Cancel'}
+                          <Button size="sm" variant="ghost" disabled={saving} onClick={() => closeDraft(emp, pay)}>
+                            {isAr ? 'إغلاق المسودة' : 'Close draft'}
                           </Button>
                         </div>
                       ) : (
@@ -1817,7 +1859,7 @@ function ShiftsTab({ isAr, agencyId }: { isAr: boolean; agencyId: string; locale
 // ─── Attendance Tab ───────────────────────────────────────────────────────────
 
 function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: string; locale: string }) {
-  const today = new Date().toISOString().split('T')[0]!;
+  const today = todayIsoDate();
   const [records, setRecords]         = useState<AttendanceRecord[]>([]);
   const [empList, setEmpList]         = useState<Employee[]>([]);
   const [loading, setLoading]         = useState(true);
@@ -1832,6 +1874,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
   const [fStatus, setFStatus]         = useState('present');
   const [fIn, setFIn]                 = useState('');
   const [fOut, setFOut]               = useState('');
+  const [fNextDay, setFNextDay] = useState(false);
   const [fNotes, setFNotes]           = useState('');
 
   useEffect(() => {
@@ -1872,6 +1915,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
     setFStatus('present');
     setFIn('');
     setFOut('');
+    setFNextDay(false);
     setFNotes('');
     setError('');
     setShowForm(true);
@@ -1884,6 +1928,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
     setFStatus(record.status);
     setFIn(attendanceTimeInput(record.checkIn));
     setFOut(attendanceTimeInput(record.checkOut));
+    setFNextDay(Boolean(record.checkIn && record.checkOut && attendanceTimeInput(record.checkOut) <= attendanceTimeInput(record.checkIn)));
     setFNotes(record.notes ?? '');
     setError('');
     setShowForm(true);
@@ -1914,6 +1959,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
         status: fStatus,
         checkIn: fIn,
         checkOut: fOut,
+        nextDay: fNextDay,
         notes: fNotes,
       }, mode);
       await apiFetch(editRecord ? `/api/employees/attendance/${editRecord.id}` : '/api/employees/attendance', {
@@ -1984,6 +2030,7 @@ function AttendanceTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: st
               <input type="time" value={fIn} onChange={e => setFIn(e.target.value)} disabled={timeDisabled} className={`${inputCls} disabled:bg-slate-50`} /></div>
             <div><label className={labelCls}>{isAr ? 'وقت الخروج' : 'Check-out'}</label>
               <input type="time" value={fOut} onChange={e => setFOut(e.target.value)} disabled={timeDisabled} className={`${inputCls} disabled:bg-slate-50`} /></div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={fNextDay} disabled={timeDisabled} onChange={e => setFNextDay(e.target.checked)} />{isAr ? 'الانصراف في اليوم التالي (وردية ليلية)' : 'Check-out next day (overnight shift)'}</label>
             <div><label className={labelCls}>{isAr ? 'ملاحظات' : 'Notes'}</label>
               <input value={fNotes} onChange={e => setFNotes(e.target.value)} className={inputCls} /></div>
           </div>

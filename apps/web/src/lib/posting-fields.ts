@@ -11,7 +11,7 @@ const fields = new Map<string, readonly string[]>([
     'customerId', 'lines', 'dueDate', 'notes']],
   ['supplierPayment', ['bankAccountId', 'payeeName', 'expenseCategory', 'amountHalalas', 'paymentMethod',
     'reference', 'notes', 'bookingId', 'bookingNumber', 'supplierId', 'foreignCurrency', 'foreignAmountMinor',
-    'fxOriginalHalalas', 'vatAmountHalalas']],
+    'fxOriginalHalalas', 'vatAmountHalalas', 'supplierAdvanceAcknowledgedHalalas']],
 ]);
 
 const lineFields = ['serviceType', 'descriptionAr', 'descriptionEn', 'quantity', 'unitPriceHalalas', 'unitDiscountHalalas'];

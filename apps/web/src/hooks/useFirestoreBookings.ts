@@ -6,71 +6,50 @@ import { apiFetch } from '@/lib/api-client';
 import type { Booking } from '@/lib/schema';
 
 export type BookingListItem = Booking & {
-  invoiceId?: string | null;
-  invoiceNumber?: string | null;
-  invoiceStatus?: string | null;
-  invoiceTotalHalalas?: number | null;
-  invoicePaidHalalas?: number | null;
-  invoiceCreditedHalalas?: number | null;
-  hasInvoice?: boolean;
+  invoiceId?: string | null; invoiceNumber?: string | null; invoiceStatus?: string | null;
+  invoiceTotalHalalas?: number | null; invoicePaidHalalas?: number | null; invoiceCreditedHalalas?: number | null; hasInvoice?: boolean;
 };
-
-interface UseFirestoreBookingsOptions {
-  status?: string;
-  type?: string;
-  customTypeId?: string;
-  pageSize?: number;
-}
-
+export interface BookingSummary { total:number; revenueHalalas:number; paidHalalas?:number; statusCounts:Record<string,number> }
+interface UseFirestoreBookingsOptions { enabled?:boolean; status?:string; type?:string; customTypeId?:string; pageSize?:number; q?:string; from?:string; to?:string }
+interface Pagination { page:number; total:number; totalPages:number; pageSize:number }
+interface Page { bookings:BookingListItem[]; pagination?:Pagination; summary?:BookingSummary }
 export interface BookingsState {
-  bookings: BookingListItem[];
-  loading: boolean;
-  error: string | null;
-  lastDoc: null;
-  hasMore: boolean;
-  loadNextPage: () => Promise<void>;
-  loadingMore: boolean;
-  refresh: () => void;
+  bookings:BookingListItem[]; loading:boolean; error:string|null; lastDoc:null; hasMore:boolean;
+  loadNextPage:()=>Promise<void>; loadingMore:boolean; refresh:()=>void; pagination:Pagination|null; summary:BookingSummary|null;
 }
 
-export function useFirestoreBookings(options: UseFirestoreBookingsOptions = {}): BookingsState {
-  const { user } = useAuth();
-  const [bookings, setBookings] = useState<BookingListItem[]>([]);
-  const [loading, setLoading]   = useState(true);
-  const [error, setError]       = useState<string | null>(null);
-  const refreshRef = useRef(0);
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    if (!user?.agencyId) { setLoading(false); return; }
-    let cancelled = false;
+export function useFirestoreBookings(options:UseFirestoreBookingsOptions={}):BookingsState {
+  const {user}=useAuth();
+  const [bookings,setBookings]=useState<BookingListItem[]>([]),[pagination,setPagination]=useState<Pagination|null>(null),[summary,setSummary]=useState<BookingSummary|null>(null);
+  const [loading,setLoading]=useState(true),[loadingMore,setLoadingMore]=useState(false),[error,setError]=useState<string|null>(null),[tick,setTick]=useState(0),[dataScope,setDataScope]=useState('');
+  const generation=useRef(0),more=useRef<AbortController|null>(null);
+  const scope=JSON.stringify([user?.uid,user?.agencyId,user?.claims?.role,options.status,options.type,options.customTypeId,options.pageSize,options.q,options.from,options.to,options.enabled,tick]);
+  const params=new URLSearchParams();
+  for(const [key,value] of Object.entries({status:options.status,type:options.type,customTypeId:options.customTypeId,limit:options.pageSize,q:options.q,from:options.from,to:options.to})) if(value)params.set(key,String(value));
+  const query=params.toString();
+  useEffect(()=>{
+    const ticket=++generation.current,controller=new AbortController();more.current?.abort();more.current=null;setLoadingMore(false);setBookings([]);setPagination(null);setSummary(null);setError(null);
+    if(options.enabled===false||!user?.agencyId){setLoading(false);setDataScope(scope);return;}
     setLoading(true);
-
-    const params = new URLSearchParams();
-    if (options.status) params.set('status', options.status);
-    if (options.type)   params.set('type',   options.type);
-
-    if (options.customTypeId) params.set('customTypeId', options.customTypeId);
-    if (options.pageSize) params.set('limit', String(options.pageSize));
-
-    apiFetch<{ bookings: BookingListItem[] }>(`/api/bookings?${params}`)
-      .then(data => {
-        if (!cancelled) { setBookings(data.bookings); setError(null); }
-      })
-      .catch(e => { if (!cancelled) setError(e.message); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.agencyId, options.status, options.type, options.customTypeId, options.pageSize, tick]);
-
-  const refresh = useCallback(() => setTick(t => t + 1), []);
-
-  return {
-    bookings, loading, error,
-    lastDoc: null, hasMore: false,
-    loadNextPage: async () => {},
-    loadingMore: false,
-    refresh,
-  };
+    apiFetch<Page>(`/api/bookings?${query}`,{signal:controller.signal}).then(data=>{
+      if(ticket!==generation.current||controller.signal.aborted)return;
+      setBookings(data.bookings);setPagination(data.pagination??{page:1,total:data.bookings.length,totalPages:1,pageSize:data.bookings.length});setSummary(data.summary??null);setDataScope(scope);
+    }).catch(e=>{if(ticket===generation.current&&!controller.signal.aborted){setError(e.message);setDataScope(scope);}}).finally(()=>{if(ticket===generation.current&&!controller.signal.aborted)setLoading(false);});
+    return()=>{controller.abort();more.current?.abort();generation.current++;};
+  },[scope,query,options.enabled,user?.agencyId]);
+  const loadNextPage=useCallback(async()=>{
+    if(more.current||loading||!pagination||pagination.page>=pagination.totalPages||dataScope!==scope)return;
+    const controller=new AbortController(),ticket=generation.current;more.current=controller;setLoadingMore(true);setError(null);
+    try{
+      const p=new URLSearchParams(query);p.set('page',String(pagination.page+1));
+      const data=await apiFetch<Page>(`/api/bookings?${p}`,{signal:controller.signal});
+      if(ticket!==generation.current||controller.signal.aborted)return;
+      setBookings(previous=>{const seen=new Set(previous.map(row=>row.id));return [...previous,...data.bookings.filter(row=>!seen.has(row.id))];});
+      setPagination(data.pagination??null);setSummary(data.summary??null);
+    }catch(e){if(ticket===generation.current&&!controller.signal.aborted)setError(e instanceof Error?e.message:String(e));}
+    finally{if(more.current===controller){more.current=null;setLoadingMore(false);}}
+  },[loading,pagination,dataScope,scope,query]);
+  const refresh=useCallback(()=>setTick(t=>t+1),[]);
+  const visible=options.enabled!==false&&!!user?.agencyId&&dataScope===scope;
+  return {bookings:visible?bookings:[],pagination:visible?pagination:null,summary:visible?summary:null,loading:options.enabled!==false&&!!user?.agencyId&&(loading||dataScope!==scope),error:visible?error:null,lastDoc:null,hasMore:visible&&!!pagination&&pagination.page<pagination.totalPages,loadNextPage,loadingMore,refresh};
 }

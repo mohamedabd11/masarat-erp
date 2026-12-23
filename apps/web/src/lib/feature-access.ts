@@ -16,12 +16,13 @@ import { eq, and } from 'drizzle-orm';
 import { agencyFeatures, agencies } from '@/lib/schema';
 import { BusinessError } from '@/lib/api-auth';
 import type { db as DbType } from '@/lib/db';
+import { effectiveSubscriptionStatus } from '@/lib/subscription-state';
 import type { FeatureKey } from '@/lib/plan-features';
 
 type AnyDb = typeof DbType | Parameters<Parameters<typeof DbType.transaction>[0]>[0];
 
 /** Statuses that block all feature access. */
-const BLOCKED_STATUSES = new Set(['expired', 'suspended', 'past_due', 'cancelled']);
+const BLOCKED_STATUSES = new Set(['expired', 'suspended']);
 
 // ─── Core check ───────────────────────────────────────────────────────────────
 
@@ -32,7 +33,8 @@ export async function checkFeature(
 ): Promise<boolean> {
   const [agencyResult, overrideResult] = await Promise.allSettled([
     (db as typeof DbType)
-      .select({ subscriptionStatus: agencies.subscriptionStatus })
+      .select({ subscriptionStatus: agencies.subscriptionStatus, isActive: agencies.isActive,
+        trialEndDate: agencies.trialEndDate, subscriptionEndDate: agencies.subscriptionEndDate })
       .from(agencies)
       .where(eq(agencies.id, agencyId))
       .limit(1)
@@ -52,12 +54,10 @@ export async function checkFeature(
   const agencyRow   = agencyResult.status   === 'fulfilled' ? agencyResult.value   : null;
   const overrideRow = overrideResult.status === 'fulfilled' ? overrideResult.value : null;
 
-  if (!agencyRow) return false;
-
-  const { subscriptionStatus } = agencyRow;
+  if (!agencyRow || overrideResult.status === 'rejected') return false;
 
   // Blocked subscription → deny everything
-  if (BLOCKED_STATUSES.has(subscriptionStatus ?? '')) return false;
+  if (BLOCKED_STATUSES.has(effectiveSubscriptionStatus(agencyRow))) return false;
 
   // Explicit revoke by admin → deny this specific feature
   if (overrideRow?.overrideType === 'revoke') return false;

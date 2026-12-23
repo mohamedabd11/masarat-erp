@@ -75,10 +75,11 @@ describe.skipIf(SKIP_IF_NO_DB)('dashboard and P&L — real multi-month SQL', () 
     expect(report.monthly.map(row => row.month)).toEqual([1, 2, 3, 4]);
     const [jan, feb, mar, apr] = report.monthly;
     expect(jan).toMatchObject({ bookings: 2, documents: 2, rev: 150_000, vat: 15_000, grandTotal: 165_000 });
-    expect(feb).toMatchObject({ bookings: 0, documents: 1, rev: -20_000, vat: -3_000, grandTotal: -23_000 });
+    expect(feb).toMatchObject({ bookings: 1, documents: 1, rev: -20_000, vat: -3_000, grandTotal: -23_000 });
     expect(mar).toMatchObject({ bookings: 0, documents: 1, rev: 5_000, vat: 750, grandTotal: 5_750 });
     expect(apr).toMatchObject({ bookings: 1, documents: 0 });
-    expect(report.typeMix.map(row => [row.type, row.count])).toEqual([['flight', 1], ['hotel', 1], ['umrah', 1]]);
+    expect(report.typeMix.map(row => [row.type, row.count])).toEqual([['flight', 1], ['hotel', 1], ['umrah', 1], ['visa', 1]]);
+    expect(report.typeMix.find(row => row.type === 'visa')?.rev).toBe(0);
   });
 
   it('uses posted journal dates, custom account types, reversals and values beyond 32-bit integers', async () => {

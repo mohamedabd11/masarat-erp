@@ -19,7 +19,7 @@ export interface DashboardReport {
   year: number;
   period: ReportPeriod;
   monthly: DashboardMonth[];
-  typeMix: { type: string; count: number; rev: number }[];
+  typeMix: { type: string; customTypeName?: string; count: number; rev: number }[];
 }
 
 /** One explicit cutoff for all dashboard measures; never include future activity. */
@@ -58,7 +58,7 @@ export function dashboardCsvRows(rows: readonly DashboardMonth[], period: Report
     row.rev / 100, row.vat / 100, row.grandTotal / 100, row.revenue / 100, row.expenses / 100, row.netIncome / 100];
   return [
     [isAr ? 'من' : 'From', period.from, isAr ? 'إلى' : 'To', period.to],
-    [isAr ? 'أساس الفترة: إنشاء الحجز، إصدار الفاتورة، تاريخ القيد المحاسبي' : 'Period basis: booking creation, invoice issue date, journal date'],
+    [isAr ? 'أساس الفترة: إنشاء الحجز بتوقيت الرياض شامل الملغى في العدد، إصدار الفاتورة، تاريخ القيد المحاسبي' : 'Period basis: Riyadh booking creation (count includes cancellations), invoice issue date, journal date'],
     [isAr ? 'المبالغ بالريال السعودي؛ الفواتير بعد الإشعارات، والربح من القيود المرحلة دون قيود الإقفال' : 'Amounts in SAR; invoices net of notes; profit from posted journals excluding closing entries'],
     isAr
       ? ['الشهر', 'الحجوزات', 'مستندات الفوترة', 'صافي الفواتير دون الضريبة', 'ضريبة الفواتير', 'صافي الفواتير شامل الضريبة', 'الإيرادات المحاسبية', 'المصروفات المحاسبية', 'صافي الربح / الخسارة']

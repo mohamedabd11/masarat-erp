@@ -3,14 +3,14 @@ import { and, desc, eq, ilike, or } from 'drizzle-orm';
 import { verifyAuth, handleApiError } from '@/lib/api-auth';
 import { readForAgency } from '@/lib/db-context';
 import { checkFeature } from '@/lib/feature-access';
-import { userHasFeature } from '@/lib/user-permissions';
+import { agencyModuleAllowsFeature, userHasFeature } from '@/lib/user-permissions';
 import { bookings, customers, employees, invoices, journalEntries, suppliers } from '@/lib/schema';
 
 const LIMIT = 6;
 
 export async function GET(request: Request) {
   try {
-    const { agencyId, role, permissions } = await verifyAuth(request);
+    const { agencyId, role, permissions, enabledModules = null } = await verifyAuth(request);
     const q = new URL(request.url).searchParams.get('q')?.trim() ?? '';
     if (q.length < 2 || q.length > 100) return NextResponse.json({ results: [] });
     const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
@@ -40,7 +40,8 @@ export async function GET(request: Request) {
           .orderBy(desc(employees.createdAt)).limit(LIMIT),
       };
       const groups = await Promise.all((Object.keys(sections) as (keyof typeof sections)[]).map(async section => {
-        if (!userHasFeature(role, permissions, section) || !await checkFeature(agencyId, section, tx)) return [];
+        if (!agencyModuleAllowsFeature(enabledModules, section) || !userHasFeature(role, permissions, section) ||
+            !await checkFeature(agencyId, section, tx)) return [];
         const rows = await sections[section]();
         return rows.map(row => ({ ...row, section }));
       }));

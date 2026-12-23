@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { reverseFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { eq, and, ne, sql } from 'drizzle-orm';
@@ -35,14 +37,14 @@ export async function POST(request: Request) {
       if (orig.id.startsWith('cq-') && orig.method === 'check') {
         throw new BusinessError('تُعكس حركة الشيك من سجل الشيكات فقط', 409);
       }
-      if (orig.isRefund === 'true') throw new BusinessError('لا يمكن عكس سند استرداد', 400);
+      if (orig.isRefund === 'true' || orig.originalPaymentId || orig.status === 'reversal') throw new BusinessError('لا يمكن عكس سند استرداد', 400);
       if (orig.status === 'reversed') throw new BusinessError('سند الصرف مُعكوس بالفعل', 409);
       if (await findVoucherReclassification(tx, agencyId, orig.id)) {
         throw new BusinessError('السند له قيد تصحيح. راجع القيد قبل معالجة الإلغاء', 409);
       }
 
       const now  = new Date();
-      const year = now.getFullYear();
+      const year = Number(todayIsoDate(now).slice(0, 4));
 
       const amountHalalas       = orig.amountHalalas;
       const paymentMethod       = orig.method;
@@ -52,7 +54,7 @@ export async function POST(request: Request) {
 
       const jeId                = crypto.randomUUID();
       const reversalVoucherNumber = `${originalVoucherNumber}-REV`;
-      const today               = now.toISOString().split('T')[0]!;
+      const today               = todayIsoDate(now);
 
       await assertPeriodOpen(agencyId, today, tx);
       const reversalId          = crypto.randomUUID();

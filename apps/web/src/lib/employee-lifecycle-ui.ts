@@ -12,6 +12,7 @@ export interface AttendanceEditorValues {
   checkIn: string;
   checkOut: string;
   notes: string;
+  nextDay?: boolean;
 }
 
 export function isNoAttendanceStatus(status: string): boolean {
@@ -60,10 +61,13 @@ export function buildAttendanceMutation(
   }
 
   if (values.checkOut) {
+    if (values.checkIn && values.checkOut <= values.checkIn && !values.nextDay) {
+      throw new Error('وقت الانصراف قبل الحضور؛ اختر الانصراف في اليوم التالي للوردية الليلية أو صحح الوقت');
+    }
     payload.checkOut = localAttendanceTimestamp(
       values.date,
       values.checkOut,
-      Boolean(values.checkIn) && values.checkOut <= values.checkIn,
+      values.nextDay === true,
     );
   } else if (mode === 'edit') {
     payload.checkOut = null;

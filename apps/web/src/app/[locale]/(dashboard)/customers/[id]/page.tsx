@@ -12,7 +12,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@masarat/firebase';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, ApiError } from '@/lib/api-client';
 import { isCreditNote, signedInvoiceTotal } from '@/lib/invoice-presentation';
 import { NationalAddressInputs } from '@/components/customers/NationalAddressInputs';
 import { BUYER_ADDRESS_ERROR_AR, BUYER_ADDRESS_ERROR_EN, buyerAddressFromForm, buyerAddressText, readBuyerAddress, type BuyerAddress } from '@/lib/buyer-address';
@@ -40,6 +40,7 @@ interface StatementEntry {
 
 interface CustomerData {
   id: string;
+  updatedAt:string;
   nameAr: string;
   nameEn: string;
   phone: string;
@@ -52,6 +53,7 @@ interface CustomerData {
   totalBookings: number;
   totalSpentHalalas: number;
   totalPaid: number;
+  unappliedReceiptHalalas: number;
   truncated: boolean;
   outstandingHalalas: number;
   refundableCreditHalalas: number;
@@ -88,6 +90,7 @@ const METHOD_AR: Record<string, string> = {
 
 interface ApiCustomer {
   id: string;
+  updatedAt:string;
   nameAr: string;
   nameEn: string | null;
   phone: string | null;
@@ -124,6 +127,7 @@ interface ApiPayment {
   voucherNumber: string | null;
   date: string;
   createdAt: string;
+  unapplied?: boolean;
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -147,6 +151,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
   const [error, setError]                     = useState('');
   const [showFullStatement, setShowFullStatement] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [editVersion,setEditVersion]=useState<string|null>(null);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState('');
   const router = useRouter();
@@ -165,8 +170,8 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
         return;
       }
       const isActive = recordAction === 'restore';
-      await apiFetch(`/api/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
-      setCustomer(current => current && { ...current, isActive });
+      const {customer:saved}=await apiFetch<{customer:ApiCustomer}>(`/api/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
+      setCustomer(current => current && { ...current, isActive,updatedAt:saved.updatedAt });
       setRecordAction(null);
     } catch (err) {
       setRecordError(isAr && err instanceof Error ? err.message
@@ -192,13 +197,13 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
     setEditError('');
     try {
       const { customer: saved } = await apiFetch<{ customer: ApiCustomer }>(`/api/customers/${id}`, {
-        method: 'PATCH', body: JSON.stringify({ ...fields, nationalAddress }),
+        method: 'PATCH', body: JSON.stringify({ ...fields, nationalAddress,expectedUpdatedAt:editVersion }),
       });
       setCustomer(current => current && { ...current, nameAr: saved.nameAr, nameEn: saved.nameEn ?? '',
-        phone: saved.phone ?? '', email: saved.email ?? '', vatNumber: saved.vatNumber, nationalAddress: saved.nationalAddress });
+        updatedAt:saved.updatedAt, phone: saved.phone ?? '', email: saved.email ?? '', vatNumber: saved.vatNumber, nationalAddress: saved.nationalAddress });
       setEditing(false);
     } catch (err) {
-      setEditError(isAr && err instanceof Error ? err.message : (isAr ? 'تعذّر حفظ بيانات العميل' : 'Unable to save customer details'));
+      setEditError(err instanceof ApiError&&err.code==='customer_version_conflict'?(isAr?'تغيرت بيانات العميل في نافذة أخرى. أعد تحميل البيانات قبل حفظ التعديل.':'Customer details changed in another tab. Reload before saving your changes.'):err instanceof Error?err.message:(isAr?'تعذّر حفظ بيانات العميل':'Unable to save customer details'));
     } finally {
       setSaving(false);
     }
@@ -211,35 +216,32 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
 
     async function load() {
       try {
-        // 1. Customer
         const custRes = await apiFetch<{
           customer: ApiCustomer;
           statement?: {
             totalInvoiced: number; totalPaid: number; outstanding: number; openingBalanceHalalas: number;
             netBalanceHalalas: number; refundableCreditHalalas: number;
+            unappliedReceiptHalalas: number;
           };
-          appliedReceipts?: ApiPayment[];
-          receiptsTruncated: boolean;
+          recentInvoices?: ApiInvoice[];
+          recentPayments?: ApiPayment[];
+          recentReceipts?: ApiPayment[];
+          statementTruncated?: boolean;
         }>(`/api/customers/${id}`);
         if (cancelled) return;
         const cust = custRes.customer;
 
-        // 2. Bookings, invoices, and payments in parallel
-        const [bookingsRes, invoicesRes, paymentsRes] = await Promise.all([
-          canReadBookings ? apiFetch<{ bookings: ApiBooking[]; pagination?: { total: number } }>(`/api/bookings?customerId=${id}`)
-            : { bookings: [], pagination: { total: 0 } },
-          canReadStatement ? apiFetch<{ invoices: ApiInvoice[]; pagination: { total: number } }>(`/api/invoices?customerId=${id}`)
-            : { invoices: [], pagination: { total: 0 } },
-          canReadStatement ? apiFetch<{ payments: ApiPayment[]; pagination: { total: number } }>(`/api/payments?customerId=${id}`)
-            : { payments: [], pagination: { total: 0 } },
-        ]);
+        const bookingsRes = canReadBookings
+          ? await apiFetch<{ bookings: ApiBooking[]; pagination?: { total: number } }>(`/api/bookings?customerId=${id}`)
+          : { bookings: [], pagination: { total: 0 } };
         if (cancelled) return;
 
         const bookingList = bookingsRes.bookings;
-        const invoiceList = invoicesRes.invoices;
-        const paymentList = [...paymentsRes.payments, ...(custRes.appliedReceipts ?? [])];
-        const truncated = custRes.receiptsTruncated || invoicesRes.pagination.total > invoiceList.length
-          || paymentsRes.pagination.total > paymentsRes.payments.length;
+        const invoiceList = custRes.recentInvoices ?? [];
+        const paymentList = [
+          ...(custRes.recentPayments ?? []).map(row => ({ ...row, key: `pay-${row.id}` })),
+          ...(custRes.recentReceipts ?? []).map(row => ({ ...row, key: `receipt-${row.id}` })),
+        ];
 
         // 3. Build statement entries
         const statement: StatementEntry[] = [];
@@ -284,16 +286,16 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           const isRefund      = amount < 0;
 
           statement.push({
-            id:       `pay-${pay.id}`,
+            id:       pay.key,
             date:     receivedAt,
             createdAt: pay.createdAt,
             type:     isRefund ? 'refund' : 'payment',
             descAr:   isRefund
               ? `استرداد — ${receiptNumber}`
-              : `دفعة — ${methodAr} — ${receiptNumber}`,
+              : `${pay.unapplied ? 'سند قبض غير مخصص' : 'دفعة'} — ${methodAr} — ${receiptNumber}`,
             descEn:   isRefund
               ? `Refund — ${receiptNumber}`
-              : `Payment — ${method} — ${receiptNumber}`,
+              : `${pay.unapplied ? 'Unapplied receipt' : 'Payment'} — ${method} — ${receiptNumber}`,
             reference: receiptNumber,
             debitH:   isRefund ? amountAbs : 0,
             creditH:  isRefund ? 0 : amountAbs,
@@ -302,8 +304,8 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
 
         // 4. KPIs
         const { totalInvoiced: totalSpentHalalas, outstanding: outstandingHalalas,
-          totalPaid, refundableCreditHalalas, netBalanceHalalas } = custRes.statement ?? {
-            totalInvoiced: 0, outstanding: 0, totalPaid: 0, refundableCreditHalalas: 0, netBalanceHalalas: 0,
+          totalPaid, unappliedReceiptHalalas, refundableCreditHalalas, netBalanceHalalas } = custRes.statement ?? {
+            totalInvoiced: 0, outstanding: 0, totalPaid: 0, unappliedReceiptHalalas: 0, refundableCreditHalalas: 0, netBalanceHalalas: 0,
           };
 
         setCustomer({
@@ -320,11 +322,13 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           totalBookings:     bookingsRes.pagination?.total ?? bookingList.length,
           totalSpentHalalas,
           totalPaid,
-          truncated,
+          unappliedReceiptHalalas,
+          truncated: custRes.statementTruncated ?? false,
           outstandingHalalas,
           refundableCreditHalalas,
           netBalanceHalalas,
           createdAt:         new Date(cust.createdAt),
+          updatedAt: cust.updatedAt,
           statement,
           isActive: cust.isActive,
         });
@@ -409,7 +413,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          {canEdit && <Button size="sm" variant="outline" onClick={() => { setEditError(''); setEditing(true); }}>
+          {canEdit && <Button size="sm" variant="outline" onClick={() => { setEditError(''); setEditVersion(customer.updatedAt); setEditing(true); }}>
             {isAr ? 'تعديل العميل' : 'Edit customer'}
           </Button>}
           {canManageRecord && <>
@@ -604,7 +608,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                   <p className="text-xs text-slate-500 mt-0.5">
                     {customer.truncated
                       ? (isAr ? 'الحركات الأخيرة فقط. الإجماليات تشمل كامل السجل، والرصيد الجاري مخفي.' : 'Recent entries only. Totals cover all activity. Running balance hidden.')
-                      : (isAr ? 'صافي الحركات مع سندات القبض المخصصة والسارية' : 'Net activity including active applied receipts')}
+                      : (isAr ? 'صافي الحركات شاملاً سندات القبض السارية' : 'Net activity including active receipts')}
                   </p>
                 </div>
                 <button
@@ -620,12 +624,13 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                 {[
                   { labelAr: 'صافي الفواتير',   labelEn: 'Net Invoiced', amount: customer.totalSpentHalalas,  color: 'text-red-600' },
                   { labelAr: 'صافي المدفوعات',   labelEn: 'Net Paid',    amount: customer.totalPaid, color: 'text-emerald-600' },
+                  { labelAr: 'سندات قبض غير مخصصة', labelEn: 'Unapplied receipts', amount: customer.unappliedReceiptHalalas, color: 'text-emerald-700' },
                   { labelAr: 'مستحق الفواتير المفتوحة والرصيد الافتتاحي', labelEn: 'Open invoices and opening balance', amount: customer.outstandingHalalas,
                     color: customer.outstandingHalalas > 0 ? 'text-red-700' : 'text-emerald-700' },
                   { labelAr: 'رصيد دائن قابل للاسترداد', labelEn: 'Refundable customer credit', amount: customer.refundableCreditHalalas, color: 'text-emerald-700' },
                   { labelAr: 'صافي رصيد الكشف', labelEn: 'Net statement balance', amount: customer.netBalanceHalalas,
                     color: customer.netBalanceHalalas > 0 ? 'text-red-700' : 'text-emerald-700' },
-                ].map(s => (
+                ].filter(s => s.labelEn !== 'Unapplied receipts' || s.amount !== 0).map(s => (
                   <div key={s.labelEn} className="bg-white px-4 py-3 text-center">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       {isAr ? s.labelAr : s.labelEn}

@@ -1,10 +1,12 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { effectiveSubscriptionStatus } from '@/lib/subscription-state';
 import { REPORT_DENIED } from '@/lib/report-session';
+import { onDataChange } from '@/lib/data-refresh';
 import { useAuth } from '@masarat/firebase';
 import type { FeatureKey } from '@/lib/plan-features';
-import { userHasFeature, parsePermissions, parseEnabledModules, moduleEnabled as moduleEnabledFn } from '@/lib/user-permissions';
+import { agencyModuleAllowsFeature, userHasFeature, parsePermissions, parseEnabledModules, moduleEnabled as moduleEnabledFn } from '@/lib/user-permissions';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -29,6 +31,7 @@ interface SubscriptionContextValue {
   isExpired:     boolean;
   isLifetime:    boolean;
   isLoading:     boolean;
+  accountStatusUnavailable: boolean;
   financialReportsAvailable: boolean;
   reportSubject: string | null;
   managerReportsAvailable: boolean;
@@ -48,14 +51,15 @@ const SubscriptionContext = createContext<SubscriptionContextValue>({
   isExpired:     false,
   isLifetime:    false,
   isLoading:     true,
+  accountStatusUnavailable: false,
   financialReportsAvailable: false,
   reportSubject: null,
   managerReportsAvailable: false,
   trialAvailable: false,
   ledgerAvailable: false,
   hasSectionPermission: () => false,
-  canAccess:     () => true,
-  moduleEnabled: () => true,
+  canAccess:     () => false,
+  moduleEnabled: () => false,
 });
 
 export function useSubscription() {
@@ -78,6 +82,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const [maxUsers,      setMaxUsers]      = useState(5);
   const [daysRemaining, setDaysRemaining] = useState<number | null>(null);
   const [isLoading,     setIsLoading]     = useState(true);
+  const [accountStatusUnavailable, setAccountStatusUnavailable] = useState(false);
   const [revokedSet,    setRevokedSet]    = useState<Set<string>>(new Set());
   const [userRole,      setUserRole]      = useState<string>('');
   const [userPerms,     setUserPerms]     = useState<FeatureKey[] | null>(null);
@@ -97,72 +102,71 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(REPORT_DENIED, deny);
   }, []);
 
-  const load = useCallback(async (subject: string, signal: AbortSignal) => {
-    setReportIdentity(null);
-    setIsLoading(true);
+  const load = useCallback(async (subject: string, signal: AbortSignal, showLoading: boolean) => {
+    if (showLoading) {
+      setReportIdentity(null);
+      setIsLoading(true);
+    }
     try {
       const { apiFetch } = await import('@/lib/api-client');
 
-      const [settingsData, featuresData] = await Promise.allSettled([
-        apiFetch<{
+      const options = { signal, cache: 'no-store' as const };
+      const settingsData = await apiFetch<{
           agency: {
             subscriptionStatus: string;
             plan: string;
             nameAr: string;
             nameEn?: string;
             trialEndDate?: string;
+            subscriptionEndDate?: string;
             maxUsers?: number;
             enabledModules?: string | null;
           };
           user?: { role?: string; permissions?: string | null } | null;
-        }>('/api/settings?view=context', { signal }),
-        apiFetch<{ overrides: FeatureOverride[] }>('/api/agencies/my-features', { signal }),
-      ]);
+        }>('/api/settings?view=context', options).catch(() => null);
 
       if (signal.aborted) return;
-      if (settingsData.status === 'fulfilled' && settingsData.value.user && featuresData.status === 'fulfilled') {
-        setReportIdentity(subject);
-      }
-      if (settingsData.status === 'fulfilled') {
-        const { agency } = settingsData.value;
+      if (settingsData) {
+        const { agency } = settingsData;
+        const featuresData = await apiFetch<{ overrides: FeatureOverride[] }>('/api/agencies/my-features', options);
+        if (signal.aborted) return;
         setAgencyName(agency.nameAr ?? agency.nameEn ?? '');
         setPlan(agency.plan ?? '');
         setMaxUsers(agency.maxUsers ?? 5);
-
-        const rawStatus = (agency.subscriptionStatus ?? 'trial') as SubscriptionStatus;
 
         // Compute trial days remaining
         const trialDaysLeft = agency.trialEndDate
           ? Math.ceil((new Date(agency.trialEndDate).getTime() - Date.now()) / 86_400_000)
           : null;
 
-        // Resolve effective status
-        let effective: SubscriptionStatus = rawStatus;
-        if (rawStatus === 'trial' && trialDaysLeft !== null && trialDaysLeft <= 0) {
-          effective = 'expired';
-        } else if (rawStatus === 'trial' && trialDaysLeft !== null && trialDaysLeft > 0) {
-          effective = 'trial';
-        }
-
-        setStatus(effective);
+        setStatus(effectiveSubscriptionStatus(agency) as SubscriptionStatus);
         setDaysRemaining(trialDaysLeft !== null ? Math.max(0, trialDaysLeft) : null);
 
         setEnabledModules(parseEnabledModules(agency.enabledModules ?? null));
-        const me = settingsData.value.user;
+        const me = settingsData.user;
         setUserRole(me?.role ?? '');
         setUserPerms(parsePermissions(me?.permissions ?? null));
+        setRevokedSet(new Set(featuresData.overrides.filter(o => o.overrideType === 'revoke').map(o => o.featureKey)));
+        setReportIdentity(typeof me?.role === 'string' ? subject : null);
+        setAccountStatusUnavailable(false);
       } else {
-        // On error default to trial (fail open — avoids locking out on network issues)
-        setStatus('trial');
+        // Keep the subscription fallback separate from access: without a
+        // matching identity context, all private sections remain unavailable.
+        setReportIdentity(null);
+        const metadata = await apiFetch<{ agency: { subscriptionStatus: string; plan: string; nameAr: string; nameEn?: string } }>('/api/auth/account-status', options);
+        if (signal.aborted) return;
+        setStatus(metadata.agency.subscriptionStatus as SubscriptionStatus);
+        setAgencyName(metadata.agency.nameAr || metadata.agency.nameEn || '');
+        setPlan(metadata.agency.plan);
+        setRevokedSet(new Set());
+        setEnabledModules([]);
+        setDaysRemaining(null);
+        setAccountStatusUnavailable(!BLOCKED.has(metadata.agency.subscriptionStatus as SubscriptionStatus));
       }
-
-      if (featuresData.status === 'fulfilled') {
-        const revoked = new Set(
-          (featuresData.value.overrides ?? [])
-            .filter(o => o.overrideType === 'revoke')
-            .map(o => o.featureKey)
-        );
-        setRevokedSet(revoked);
+    } catch {
+      if (!signal.aborted) {
+        setReportIdentity(null);
+        setAccountStatusUnavailable(true);
       }
     } finally {
       if (!signal.aborted) setIsLoading(false);
@@ -179,9 +183,23 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     }
     const agencyId = user?.agencyId as string | undefined;
     if (!agencyId || !identity) { setIsLoading(false); return; }
-    const controller = new AbortController();
-    void load(identity, controller.signal);
-    return () => controller.abort();
+    let controller: AbortController | undefined;
+    const refresh = (showLoading: boolean) => {
+      controller?.abort();
+      controller = new AbortController();
+      void load(identity, controller.signal, showLoading);
+    };
+    const refreshVisible = () => { if (!document.hidden) refresh(false); };
+    refresh(true);
+    const unsubscribe = onDataChange('settings', () => refresh(false));
+    const interval = window.setInterval(refreshVisible, 30_000);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => {
+      unsubscribe();
+      controller?.abort();
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshVisible);
+    };
   }, [user?.agencyId, identity, isSuperAdmin, authLoading, load]);
 
   const isLifetime = status === 'lifetime';
@@ -189,20 +207,25 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
 
   const reportRole = user?.claims?.role ?? '';
   const financialReportsAvailable = !denied.has('session') && !authLoading && !isLoading && !isExpired && !!user?.agencyId &&
+    (isSuperAdmin || agencyModuleAllowsFeature(enabledModules, 'reports')) &&
     (isSuperAdmin || (identity !== null && reportIdentity === identity)) &&
     ['owner', 'admin', 'manager', 'accountant'].includes(reportRole) &&
     !revokedSet.has('reports') && !revokedSet.has('financial_reports');
 
   function hasSectionPermission(feature: FeatureKey): boolean {
+    if (!user || authLoading || isLoading || (!isSuperAdmin && reportIdentity !== identity)) return false;
     return isSuperAdmin || userHasFeature(userRole, userPerms, feature);
   }
 
   function canAccess(feature: FeatureKey): boolean {
+    // Never apply a previous account's role/modules while this identity loads.
+    if (!user || authLoading || isLoading || (!isSuperAdmin && reportIdentity !== identity)) return false;
     if (feature === 'reports') {
       return financialReportsAvailable && !denied.has('standard') && (isSuperAdmin || userHasFeature(reportRole, userPerms, feature));
     }
-    if (isLoading || isSuperAdmin) return true;
+    if (isSuperAdmin) return true;
     if (isExpired) return false;
+    if (!agencyModuleAllowsFeature(enabledModules, feature)) return false;
     // Admin-disabled feature for this agency
     if (revokedSet.has(feature)) return false;
     // Section-level permission for this specific user
@@ -211,14 +234,15 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   }
 
   function moduleEnabled(moduleId: string): boolean {
-    if (isLoading || isSuperAdmin) return true;
+    if (!user || authLoading || isLoading || (!isSuperAdmin && reportIdentity !== identity)) return false;
+    if (isSuperAdmin) return true;
     return moduleEnabledFn(enabledModules, moduleId);
   }
 
   return (
     <SubscriptionContext.Provider value={{
       status, plan, agencyName, maxUsers, daysRemaining,
-      isExpired, isLifetime, isLoading, financialReportsAvailable, hasSectionPermission, canAccess, moduleEnabled,
+      isExpired, isLifetime, isLoading, accountStatusUnavailable, financialReportsAvailable, hasSectionPermission, canAccess, moduleEnabled,
       reportSubject: financialReportsAvailable ? identity : null,
       managerReportsAvailable: !denied.has('manager'),
       trialAvailable: !denied.has('trial') && !denied.has('ledger'),

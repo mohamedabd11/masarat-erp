@@ -1,5 +1,7 @@
 'use client';
 
+import { todayIsoDate } from '@/lib/report-dates';
+
 import { Fragment, useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import { Card } from '@/components/ui/Card';
@@ -40,6 +42,8 @@ interface TbResponse {
   accounts:         CoaHierarchyAccount[];
   grandTotalDebit:  number;
   grandTotalCredit: number;
+  grandPeriodDebit: number;
+  grandPeriodCredit: number;
   isBalanced:       boolean;
   error?:           string;
 }
@@ -62,7 +66,7 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIsoDate();
   const [asOf,    setAsOf]    = useState(today);
   const [from,    setFrom]    = useState('');
   const { downloadCSV } = useReportOutput(standalone ? 'ledger' : 'trial', isAr, asOf + '/' + from);
@@ -128,37 +132,38 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
       totalDebit: row.totalDebit,
       totalCredit: row.totalCredit,
     }]));
-    const rows = rollupTrialBalance(hierarchyAccounts, directByCode, reportDepth).map(row => ({
-      ...row,
-      balance: row.type === 'asset' || row.type === 'expense'
-        ? row.totalDebit - row.totalCredit
-        : row.totalCredit - row.totalDebit,
-      isDebitNormal: row.type === 'asset' || row.type === 'expense',
-    }));
+    const rows = rollupTrialBalance(hierarchyAccounts, directByCode, reportDepth);
     return { directRows, rows };
   }, [data, reportDepth]);
   const grandTotalDebit = data?.grandTotalDebit  ?? 0;
   const grandTotalCredit= data?.grandTotalCredit ?? 0;
   const isBalanced      = data?.isBalanced       ?? true;
   const balanceTotals = useMemo(() => totalTrialBalanceRows(directRows), [directRows]);
+  const periodDebitLabel = isAr ? 'إجمالي حركة المدين للفترة' : 'Gross Period Debit';
+  const periodCreditLabel = isAr ? 'إجمالي حركة الدائن للفترة' : 'Gross Period Credit';
+  const netDebitLabel = isAr ? 'صافي الرصيد المدين' : 'Net Closing Debit';
+  const netCreditLabel = isAr ? 'صافي الرصيد الدائن' : 'Net Closing Credit';
 
-  function handleExport() {
+  function handleExport(activity: boolean) {
     if (!data || loading || err) return;
+    const accountColumns = isAr ? ['الكود', 'الحساب', 'المستوى', 'نوع السطر'] : ['Code', 'Account', 'Level', 'Row Type'];
+    const amountColumns = activity
+      ? [periodDebitLabel, periodCreditLabel, netDebitLabel, netCreditLabel]
+      : isAr ? ['إجمالي مدين', 'إجمالي دائن', 'رصيد مدين', 'رصيد دائن'] : ['Total Debit', 'Total Credit', 'Debit Balance', 'Credit Balance'];
+    const fileName = isAr ? 'ميزان-المراجعة' : 'trial-balance';
     downloadCSV([
-      isAr
-        ? ['الكود', 'الحساب', 'المستوى', 'نوع السطر', 'إجمالي مدين', 'إجمالي دائن', 'رصيد مدين', 'رصيد دائن']
-        : ['Code', 'Account', 'Level', 'Row Type', 'Total Debit', 'Total Credit', 'Debit Balance', 'Credit Balance'],
+      [...accountColumns, ...amountColumns],
       ...rows.map(row => [
         row.code,
         isAr ? row.nameAr : (row.nameEn || row.nameAr),
         row.level,
         row.isSummary ? (isAr ? 'تجميعي' : 'Summary') : (isAr ? 'ترحيلي' : 'Posting'),
-        row.totalDebit / 100,
-        row.totalCredit / 100,
+        (activity ? row.periodDebit : row.totalDebit) / 100,
+        (activity ? row.periodCredit : row.totalCredit) / 100,
         Math.max(0, row.totalDebit - row.totalCredit) / 100,
         Math.max(0, row.totalCredit - row.totalDebit) / 100,
       ]),
-    ], `${isAr ? 'ميزان-المراجعة' : 'trial-balance'}-${data.from ? data.from + '-' : ''}${data.asOf}.csv`);
+    ], `${fileName}${activity ? (isAr ? '-حركة-الفترة' : '-period-activity') : ''}-${data.from ? data.from + '-' : ''}${data.asOf}.csv`);
   }
 
   return (
@@ -208,12 +213,20 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
             </select>
           </div>
           <button
-            onClick={handleExport}
+            onClick={() => handleExport(false)}
             disabled={!data || loading || !!err}
             className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 inline-flex items-center gap-2"
           >
             <Download size={14} />
             {isAr ? 'تصدير CSV' : 'Export CSV'}
+          </button>
+          <button
+            onClick={() => handleExport(true)}
+            disabled={!data || loading || !!err}
+            className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 inline-flex items-center gap-2"
+          >
+            <Download size={14} />
+            {isAr ? 'تصدير حركة الفترة CSV' : 'Export Period Activity CSV'}
           </button>
           {data?.asOf && (
             <p className="text-xs text-slate-400 self-end pb-2">
@@ -257,6 +270,11 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
       {/* ── Table ─────────────────────────────────────────────────────────── */}
       {data && (
         <Card padding="none">
+          <p className="px-5 py-3 text-xs text-slate-600">
+            {isAr
+              ? 'تشمل حركة الفترة القيود المرحّلة والقيود العكسية. ويشمل صافي الرصيد الرصيد الافتتاحي.'
+              : 'Period activity includes all posted entries, including reversals. Net closing balances include opening balances.'}
+          </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -268,16 +286,16 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
                     {isAr ? 'اسم الحساب' : 'Account Name'}
                   </th>
                   <th className="text-end px-3 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    {isAr ? 'إجمالي مدين' : 'Total Debit'}
+                    {periodDebitLabel}
                   </th>
                   <th className="text-end px-3 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    {isAr ? 'إجمالي دائن' : 'Total Credit'}
+                    {periodCreditLabel}
                   </th>
                   <th className="text-end px-3 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    {isAr ? 'رصيد مدين' : 'Balance Dr'}
+                    {netDebitLabel}
                   </th>
                   <th className="text-end pe-5 px-3 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                    {isAr ? 'رصيد دائن' : 'Balance Cr'}
+                    {netCreditLabel}
                   </th>
                 </tr>
               </thead>
@@ -298,8 +316,8 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
                     if (catRows.length === 0) return null;
 
                     const directCatRows = directRows.filter(r => r.type === cat);
-                    const catTotD = directCatRows.reduce((s, r) => s + r.totalDebit,  0);
-                    const catTotC = directCatRows.reduce((s, r) => s + r.totalCredit, 0);
+                    const catTotD = directCatRows.reduce((s, r) => s + r.periodDebit, 0);
+                    const catTotC = directCatRows.reduce((s, r) => s + r.periodCredit, 0);
                     const catBalD = directCatRows.reduce((s, r) => s + Math.max(0, r.totalDebit - r.totalCredit), 0);
                     const catBalC = directCatRows.reduce((s, r) => s + Math.max(0, r.totalCredit - r.totalDebit), 0);
                     const isOpen  = expanded.has(cat);
@@ -328,12 +346,8 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
 
                         {/* Account rows */}
                         {isOpen && catRows.map(r => {
-                          const balDr = r.isDebitNormal
-                            ? Math.max(0, r.totalDebit  - r.totalCredit)
-                            : Math.max(0, r.totalDebit  - r.totalCredit);  // debit surplus on credit-normal account
-                          const balCr = !r.isDebitNormal
-                            ? Math.max(0, r.totalCredit - r.totalDebit)
-                            : Math.max(0, r.totalCredit - r.totalDebit);   // credit surplus on debit-normal account
+                          const balDr = Math.max(0, r.totalDebit - r.totalCredit);
+                          const balCr = Math.max(0, r.totalCredit - r.totalDebit);
                           return (
                             <tr key={r.code} className={cn('border-b border-slate-50 hover:bg-slate-50/40 transition-colors', r.isSummary && 'bg-slate-50/60 font-semibold')}>
                               <td className="ps-5 pe-3 py-2.5">
@@ -343,8 +357,8 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
                                 {isAr ? r.nameAr : (r.nameEn || r.nameAr)}
                                 <span className="ms-2 text-[10px] font-normal text-slate-400">{isAr ? `م${r.level}` : `L${r.level}`}</span>
                               </td>
-                              <td className="px-3 py-2.5 text-end text-xs font-mono tabular-nums text-slate-600">{r.totalDebit  > 0 ? formatCurrency(r.totalDebit,  fmtLocale) : <span className="text-slate-300">—</span>}</td>
-                              <td className="px-3 py-2.5 text-end text-xs font-mono tabular-nums text-slate-600">{r.totalCredit > 0 ? formatCurrency(r.totalCredit, fmtLocale) : <span className="text-slate-300">—</span>}</td>
+                              <td className="px-3 py-2.5 text-end text-xs font-mono tabular-nums text-slate-600">{r.periodDebit > 0 ? formatCurrency(r.periodDebit, fmtLocale) : <span className="text-slate-300">—</span>}</td>
+                              <td className="px-3 py-2.5 text-end text-xs font-mono tabular-nums text-slate-600">{r.periodCredit > 0 ? formatCurrency(r.periodCredit, fmtLocale) : <span className="text-slate-300">—</span>}</td>
                               <td className="px-3 py-2.5 text-end text-sm font-mono tabular-nums font-semibold text-slate-900">{balDr > 0 ? formatCurrency(balDr, fmtLocale) : <span className="text-slate-300">—</span>}</td>
                               <td className="pe-5 px-3 py-2.5 text-end text-sm font-mono tabular-nums font-semibold text-slate-900">{balCr > 0 ? formatCurrency(balCr, fmtLocale) : <span className="text-slate-300">—</span>}</td>
                             </tr>
@@ -363,8 +377,8 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
                       {isAr ? 'الإجمالي الكلي' : 'Grand Total'}
                     </span>
                   </td>
-                  <td className="px-3 py-3.5 text-end text-sm font-black tabular-nums font-mono text-slate-900">{formatCurrency(grandTotalDebit,  fmtLocale)}</td>
-                  <td className="px-3 py-3.5 text-end text-sm font-black tabular-nums font-mono text-slate-900">{formatCurrency(grandTotalCredit, fmtLocale)}</td>
+                  <td className="px-3 py-3.5 text-end text-sm font-black tabular-nums font-mono text-slate-900">{formatCurrency(data.grandPeriodDebit, fmtLocale)}</td>
+                  <td className="px-3 py-3.5 text-end text-sm font-black tabular-nums font-mono text-slate-900">{formatCurrency(data.grandPeriodCredit, fmtLocale)}</td>
                   <td className={cn('px-3 py-3.5 text-end text-sm font-black tabular-nums font-mono', isBalanced ? 'text-brand-700' : 'text-red-600')}>{formatCurrency(balanceTotals.balanceDebit, fmtLocale)}</td>
                   <td className={cn('pe-5 px-3 py-3.5 text-end text-sm font-black tabular-nums font-mono', isBalanced ? 'text-brand-700' : 'text-red-600')}>{formatCurrency(balanceTotals.balanceCredit, fmtLocale)}</td>
                 </tr>

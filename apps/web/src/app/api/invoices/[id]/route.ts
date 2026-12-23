@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { GL } from '@/lib/gl-accounts';
 import { reverseSupplierCosts } from '@/lib/supplier-control';
 import { NextResponse } from 'next/server';
@@ -55,7 +57,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       if (linked) throw new BusinessError('لا يمكن إلغاء فاتورة مرتبطة بإشعار سارٍ', 409);
 
       const now = new Date();
-      const today = now.toISOString().split('T')[0]!;
+      const today = todayIsoDate(now);
       await assertPeriodOpen(agencyId, today, tx);
 
       // Atomically claim the cancellation: only transition a not-yet-cancelled,
@@ -95,7 +97,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
         for (const line of origLines) {
           if (line.accountCode === GL.payableSupplier.code) apReversal += line.creditHalalas - line.debitHalalas;
         }
-        const revJeNumber = await getNextJournalNumber(agencyId, now.getFullYear(), tx);
+        const revJeNumber = await getNextJournalNumber(agencyId, Number(todayIsoDate(now).slice(0, 4)), tx);
         const revJeId = crypto.randomUUID();
         await tx.insert(journalEntries).values({
           id: revJeId,
