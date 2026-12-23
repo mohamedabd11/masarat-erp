@@ -13,7 +13,7 @@ export function parseSupplierId(value: unknown): string | null {
 }
 
 export async function lockActiveSupplier(tx: Tx, agencyId: string, id: string, lock: 'share' | 'update' = 'share') {
-  const [supplier] = await tx.select({ id: suppliers.id, nameAr: suppliers.nameAr }).from(suppliers)
+  const [supplier] = await tx.select({ id: suppliers.id, nameAr: suppliers.nameAr, balanceHalalas: suppliers.balanceHalalas }).from(suppliers)
     .where(and(eq(suppliers.agencyId, agencyId), eq(suppliers.id, id), eq(suppliers.isActive, true)))
     .for(lock);
   if (!supplier) throw new BusinessError('المورد غير موجود أو غير نشط في هذه الوكالة', 404);

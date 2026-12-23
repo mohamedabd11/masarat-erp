@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useLocale } from 'next-intl';
 import { X, Plus, Trash2, FileText, Loader2 } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api-client';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useAuth } from '@masarat/firebase';
 import { CustomerSearch, type CustomerRecord } from '@/components/customers/CustomerSearch';
 
@@ -51,6 +52,7 @@ function blankLine(): Line {
 }
 
 export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
+  const {canAccess}=useSubscription();
   const locale = useLocale();
   const isAr   = locale === 'ar';
   const { user } = useAuth();
@@ -100,7 +102,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
     try {
       const { customer: billing } = await apiFetch<{ customer: {
         nameAr: string; nameEn: string | null; phone: string | null; vatNumber: string | null; nationalAddress: BuyerAddress | null;
-      } }>(`/api/customers/${encodeURIComponent(record.id)}?view=billing`, { cache: 'no-store' });
+      } }>(`/api/invoices/customer-options?id=${encodeURIComponent(record.id)}`, { cache: 'no-store' });
       setCustomer({ ...record, nameAr: billing.nameAr, nameEn: billing.nameEn ?? undefined,
         phone: billing.phone ?? '', vatNumber: billing.vatNumber ?? undefined });
       setBuyerNameAr(billing.nameAr);
@@ -256,7 +258,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
                 {customer ? <button type="button" className="rounded-lg border px-3 py-2 text-sm text-brand-700" onClick={() => { setCustomer(null); setBusinessBuyer(false); setBuyerVatNumber(''); setBuyerAddress({}); }}>
                   {isAr ? 'تغيير العميل المرتبط' : 'Change linked customer'}
                 </button> : loadingBuyer ? <p role="status" className="text-sm">{isAr ? 'جارٍ تحميل بيانات المشتري…' : 'Loading buyer details…'}</p>
-                  : <CustomerSearch agencyId={user.agencyId} onSelect={record => void selectBuyer(record)} />}
+                  : <CustomerSearch agencyId={user.agencyId} searchPath="/api/invoices/customer-options" allowCreate={canAccess('customers')} onSelect={record => void selectBuyer(record)} />}
               </div>}
               <div className="col-span-2">
                 <label className="block text-xs font-medium text-slate-600 mb-1">

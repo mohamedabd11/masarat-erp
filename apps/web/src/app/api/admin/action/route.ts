@@ -1,3 +1,5 @@
+import { BusinessError } from '@/lib/api-auth';
+import { resumedSubscriptionStatus } from '@/lib/subscription-state';
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -41,10 +43,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'agencyId و action مطلوبان' }, { status: 400 });
     }
 
-    const [agency] = await db
-      .select({ id: agencies.id, subscriptionStatus: agencies.subscriptionStatus })
+    const result = await db.transaction(async tx => {
+    const [agency] = await tx
+      .select({ id: agencies.id, subscriptionStatus: agencies.subscriptionStatus, plan: agencies.plan, trialEndDate: agencies.trialEndDate, subscriptionEndDate: agencies.subscriptionEndDate })
       .from(agencies)
-      .where(eq(agencies.id, agencyId));
+      .where(eq(agencies.id, agencyId)).for('update');
 
     if (!agency) {
       return NextResponse.json({ error: `الوكالة ${agencyId} غير موجودة` }, { status: 404 });
@@ -105,10 +108,13 @@ export async function POST(request: Request) {
         message = 'تم إيقاف الوكالة';
         break;
 
-      case 'reactivate':
-        update  = { subscriptionStatus: 'active', updatedAt: now };
-        message = 'تم إعادة تفعيل الوكالة ✓';
+      case 'reactivate': {
+        const restored = resumedSubscriptionStatus(agency, now);
+        if (!restored) throw new BusinessError('لا توجد مدة اشتراك محفوظة. اختر مدة تفعيل صريحة بدلاً من منح اشتراك بلا نهاية.', 409);
+        update = { subscriptionStatus: restored as typeof agency.subscriptionStatus, updatedAt: now };
+        message = 'تمت استعادة حالة الاشتراك وفق الخطة والتواريخ المحفوظة';
         break;
+      }
 
       case 'expire':
         update  = { subscriptionStatus: 'expired', updatedAt: now };
@@ -129,10 +135,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: `إجراء غير معروف: ${action}` }, { status: 400 });
     }
 
-    await db.update(agencies).set(update).where(eq(agencies.id, agencyId));
+    await tx.update(agencies).set(update).where(eq(agencies.id, agencyId));
     return NextResponse.json({ success: true, message });
+    });
+    return result;
 
   } catch (err: unknown) {
+    if (err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     const msg = (err as Error).message ?? '';
     if (msg === 'NO_TOKEN' || msg === 'FORBIDDEN') {
       return NextResponse.json({ error: 'ممنوع الوصول' }, { status: 403 });

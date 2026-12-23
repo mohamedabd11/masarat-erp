@@ -9,6 +9,7 @@ import { readForAgency, withAgencyContext } from '@/lib/db-context';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP, ROLES_AGENT_UP } from '@/lib/api-auth';
 
 const STATEMENT_LIMIT = 50;
+class CustomerVersionConflict extends BusinessError { constructor(){super('تغيرت بيانات العميل في نافذة أخرى. أعد تحميل البيانات قبل حفظ التعديل.',409);} }
 
 export async function GET(
   request: Request,
@@ -206,7 +207,7 @@ export async function PATCH(
       nameAr: string; nameEn: string; phone: string; email: string;
       nationality: string; nationalId: string; passportNumber: string;
       dateOfBirth: string; notes: string; isActive: boolean;
-      openingBalanceHalalas: number; vatNumber: string | null; nationalAddress: unknown;
+      openingBalanceHalalas: number; vatNumber: string | null; nationalAddress: unknown; expectedUpdatedAt:string;
     }>;
     const canManageBalance = agencyModuleAllowsFeature(enabledModules, 'accounting') && userHasFeature(role, permissions, 'accounting');
     if (body.openingBalanceHalalas !== undefined && !canManageBalance) {
@@ -248,6 +249,11 @@ export async function PATCH(
       const [existing] = await tx.select().from(customers)
         .where(and(eq(customers.id, id), eq(customers.agencyId, agencyId))).for('update');
       if (!existing) return null;
+      const version=body.expectedUpdatedAt;
+      if(version!==undefined&&(typeof version!=='string'||!Number.isFinite(Date.parse(version))))throw new BusinessError('نسخة بيانات العميل غير صالحة',400);
+      if(version!==undefined&&Date.parse(version)!==existing.updatedAt.getTime())throw new CustomerVersionConflict();
+      if(version===undefined&&['nameAr','nameEn','phone','email','vatNumber','nationalAddress'].every(key=>key in body))throw new BusinessError('أعد تحميل نموذج العميل للحصول على نسخة حديثة قبل الحفظ',428);
+      patch.updatedAt=new Date(Math.max(Date.now(),existing.updatedAt.getTime()+1));
       if (vatNumber && vatNumber !== existing.vatNumber) {
         const [duplicate] = await tx.select({ id: customers.id }).from(customers).where(and(
           eq(customers.agencyId, agencyId), eq(customers.vatNumber, vatNumber), ne(customers.id, id),
@@ -274,7 +280,7 @@ export async function PATCH(
     if (!updated) return NextResponse.json({ error: 'العميل غير موجود' }, { status: 404 });
     return NextResponse.json({ success: true, customer: { ...updated, openingBalanceHalalas: canManageBalance ? updated.openingBalanceHalalas : undefined } });
   } catch (err) {
-    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
+    if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message, ...(err instanceof CustomerVersionConflict?{code:'customer_version_conflict'}:{}) }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }
 }

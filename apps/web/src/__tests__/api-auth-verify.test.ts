@@ -23,6 +23,7 @@ vi.mock('drizzle-orm', () => ({
 }));
 vi.mock('@/lib/schema', () => ({
   agencies: { id: 'agencies.id', isActive: 'agencies.isActive', subscriptionStatus: 'agencies.subscriptionStatus', enabledModules: 'agencies.enabledModules' },
+  agencyFeatures: { agencyId: 'features.agencyId', featureKey: 'features.featureKey', overrideType: 'features.overrideType' },
   users: { id: 'users.id', agencyId: 'users.agencyId', permissions: 'users.permissions', isActive: 'users.isActive' },
 }));
 vi.mock('@/lib/db-context', () => ({
@@ -36,6 +37,7 @@ function makeSelectChain(outcome: unknown[] | Error) {
     from: vi.fn(),
     where: vi.fn(),
     limit: vi.fn(),
+    then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => outcome instanceof Error ? Promise.reject(outcome).then(resolve,reject) : Promise.resolve(outcome).then(resolve,reject),
   };
   chain.from.mockReturnValue(chain);
   chain.where.mockReturnValue(chain);
@@ -63,6 +65,19 @@ describe('verifyAuth — fail-closed account and permission checks', () => {
       email: 'agent@example.test',
     });
     mockSelect.mockImplementation(() => makeSelectChain(selectOutcomes.shift() ?? []));
+  });
+
+
+  it.each(['owner','admin','accountant'])('enforces a platform-revoked feature for %s even with valid user grants',async role=>{
+    mockVerifyIdToken.mockResolvedValue({uid:'user-1',agencyId:'agency-1',role});
+    selectOutcomes.push([{isActive:true,subscriptionStatus:'active'}],[{agencyId:'agency-1',permissions:null,isActive:true}],[{featureKey:'quotes',overrideType:'revoke'}]);
+    await expect(verifyAuth(request('/api/quotes'))).rejects.toMatchObject({status:403});
+  });
+  it('keeps an unrelated section usable and fails closed when feature lookup fails',async()=>{
+    selectOutcomes.push([{isActive:true,subscriptionStatus:'active'}],[{agencyId:'agency-1',permissions:null,isActive:true}],[{featureKey:'quotes',overrideType:'revoke'}]);
+    await expect(verifyAuth(request('/api/bookings'))).resolves.toMatchObject({revokedFeatures:['quotes']});
+    selectOutcomes.push([{isActive:true,subscriptionStatus:'active'}],[{agencyId:'agency-1',permissions:null,isActive:true}],new Error('feature store unavailable'));
+    await expect(verifyAuth(request('/api/bookings'))).rejects.toMatchObject({status:503});
   });
 
   it('allows an active user with an explicit feature grant', async () => {

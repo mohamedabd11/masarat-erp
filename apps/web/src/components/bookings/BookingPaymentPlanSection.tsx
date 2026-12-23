@@ -25,6 +25,8 @@ interface PaymentPlan {
   notes:              string | null;
   createdAt:          string;
   remainingHalalas?: number;
+  invoicePaidHalalas?: number;
+  invoiceCreditedHalalas?: number;
   settlementGapHalalas?: number;
   invoiceId: string;
 }
@@ -414,7 +416,8 @@ export function BookingPaymentPlanSection({
           </CardTitle>
         </CardHeader>
 
-        {!loading && !error && <p className="mb-3 text-xs text-slate-600">{isAr ? 'صافي المسدد في الفاتورة: ' : 'Net paid on invoice: '}{formatCurrency(paidHalalas, isAr ? 'ar-SA' : 'en-SA')}
+        {!loading && !error && <p className="mb-3 text-xs text-slate-600">{isAr ? 'صافي المحصل النقدي للفاتورة: ' : 'Net cash collected on invoice: '}{formatCurrency(plan?.invoicePaidHalalas ?? paidHalalas, isAr ? 'ar-SA' : 'en-SA')}
+          {!!plan?.invoiceCreditedHalalas && <>{' · '}{isAr ? 'تسوية بإشعارات دائنة: ' : 'Credit-note settlement: '}{formatCurrency(plan.invoiceCreditedHalalas, isAr ? 'ar-SA' : 'en-SA')}</>}
           {' · '}{isAr ? 'الخطة الجديدة توزّع الرصيد المتبقي فقط؛ الدفعات السابقة لا تتحول إلى أقساط مؤرخة بأثر رجعي.' : 'A new plan schedules only the remaining balance; previous payments are not converted into historical installments.'}</p>}
 
         {!!plan?.settlementGapHalalas && <p role="alert" className="mb-3 text-sm text-amber-800">
@@ -445,7 +448,7 @@ export function BookingPaymentPlanSection({
                 <p className="font-semibold text-slate-900">{formatCurrency(plan.totalAmountHalalas, isAr ? 'ar-SA' : 'en-SA')}</p>
               </div>
               <div className="bg-emerald-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-emerald-600 mb-1">{isAr ? 'المدفوع' : 'Paid'}</p>
+                <p className="text-xs text-emerald-600 mb-1">{isAr ? 'مسدد / مسوّى' : 'Paid / settled'}</p>
                 <p className="font-semibold text-emerald-700">{formatCurrency(paidAmountHalalas, isAr ? 'ar-SA' : 'en-SA')}</p>
               </div>
               <div className="bg-amber-50 rounded-lg p-3 text-center">

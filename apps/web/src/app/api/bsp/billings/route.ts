@@ -14,6 +14,7 @@ import { db } from '@/lib/db';
 import { bspBillings, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_ADMIN_ONLY, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { getNextJournalNumber } from '@/lib/invoice-counter';
+import { validateBspBilling } from '@/lib/bsp-validation';
 import { GL } from '@/lib/gl-accounts';
 import { assertPeriodOpen } from '@/lib/period-lock';
 
@@ -69,9 +70,8 @@ export async function POST(request: Request) {
       notes?:                  string;
     };
 
-    if (!body.billingPeriod || !body.netRemitHalalas || !body.dueDate) {
-      return NextResponse.json({ error: 'billingPeriod, netRemitHalalas, dueDate مطلوبة' }, { status: 400 });
-    }
+    const issue=validateBspBilling(body as unknown as Record<string,unknown>);
+    if(issue)return NextResponse.json({error:issue},{status:400});
 
     const id = crypto.randomUUID();
 

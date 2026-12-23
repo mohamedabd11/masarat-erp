@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       document: ['bookings', 'invoices', 'payments', 'supplier_payments', 'receipt_vouchers'],
     };
     if (!view) assertRole(role, [...ROLES_MANAGER_UP]);
-    else if (view !== 'context' &&
+    else if (!['context', 'support'].includes(view) &&
         (!Object.hasOwn(requiredFeatures, view) ||
           !requiredFeatures[view]!.some(feature => userHasFeature(role, permissions, feature)))) {
       throw new ApiAuthError('ليس لديك صلاحية للوصول لهذا القسم', 403);
@@ -33,13 +33,14 @@ export async function GET(request: Request) {
     );
     if (!agency) return NextResponse.json({ error: 'وكالة غير موجودة' }, { status: 404 });
 
-    const { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, maxUsers, enabledModules,
+    const { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules,
       isVatRegistered, vatNumber, vatRate, defaultQuoteTerms, crNumber, city, addressAr,
-      logoUrl, phone, email, contactEmail, contactPhone } = agency;
+      logoUrl, phone, email, contactEmail, contactPhone, contactHours } = agency;
 
+    if (view === 'support') return NextResponse.json({ agency: { nameAr, nameEn, contactEmail, contactPhone, contactHours } });
     if (view === 'context') {
       return NextResponse.json({
-        agency: { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, maxUsers, enabledModules },
+        agency: { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules },
         user: { role, permissions: permissions === null ? null : JSON.stringify(permissions) },
       });
     }
@@ -47,7 +48,7 @@ export async function GET(request: Request) {
     if (view === 'quote') return NextResponse.json({ agency: { isVatRegistered, vatRate, defaultQuoteTerms } });
     if (view === 'document') {
       return NextResponse.json({ agency: { nameAr, nameEn, isVatRegistered, vatNumber, vatRate,
-        crNumber, city, addressAr, logoUrl, phone, email, contactEmail, contactPhone } });
+        crNumber, city, addressAr, logoUrl, phone, email, contactEmail, contactPhone, contactHours } });
     }
 
     const mayManageUsers = ROLES_ADMIN_ONLY.some(allowed => role === allowed);

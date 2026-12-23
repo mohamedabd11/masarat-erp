@@ -1,4 +1,5 @@
 'use client';
+import { bookingServiceName } from '@/lib/booking-voucher';
 
 import { Fragment, useState, useEffect, useMemo, type ReactNode } from 'react';
 import { useLocale } from 'next-intl';
@@ -1229,7 +1230,7 @@ function BookingProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale
               <tbody className="divide-y divide-slate-50">
                 {rows.map(r => (
                   <tr key={r.groupKey} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3 pe-4 font-medium text-slate-800">{r.label || r.groupKey}</td>
+                    <td className="py-3 pe-4 font-medium text-slate-800">{groupBy === 'serviceType' ? bookingServiceName({ serviceType: r.groupKey }, isAr) : r.label || r.groupKey}</td>
                     <td className="py-3 px-3 text-end text-slate-600 tabular-nums">{r.bookingCount}</td>
                     <td className="py-3 px-3 text-end text-slate-700 tabular-nums font-medium">{formatCurrency(r.totalRevenue, fmtLocale)}</td>
                     <td className="py-3 px-3 text-end text-slate-500 tabular-nums">{formatCurrency(r.totalCost, fmtLocale)}</td>
@@ -1325,7 +1326,7 @@ function SupplierProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocal
         </Card>
       ) : (
         <Card>
-          <div className="overflow-x-auto">
+          <p className="mb-3 text-xs text-slate-500">{isAr?'هذا العرض يقارن قيمة الحجوزات المرتبطة بصافي حركات الصرف بما فيها المقدم والعكس؛ لا يمثل ربح دفتر الأستاذ أو تكلفة الاستحقاق.':'This view compares linked booking values with net supplier cash movements, including advances and reversals; it is not accrual profit.'}</p><div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-400">
@@ -1333,8 +1334,8 @@ function SupplierProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocal
                   <th className="py-3 px-3 text-end">{isAr ? 'الدفعات' : 'Payments'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'الحجوزات' : 'Bookings'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'الإيرادات' : 'Revenue'}</th>
-                  <th className="py-3 px-3 text-end">{isAr ? 'التكلفة' : 'Cost'}</th>
-                  <th className="py-3 px-3 text-end">{isAr ? 'الربح' : 'Profit'}</th>
+                  <th className="py-3 px-3 text-end">{isAr ? 'صافي المدفوع للمورد' : 'Net supplier payments'}</th>
+                  <th className="py-3 px-3 text-end">{isAr ? 'فرق المبيعات والصرف' : 'Sales less net payments'}</th>
                   <th className="py-3 ps-3 text-end">{isAr ? 'الهامش' : 'Margin'}</th>
                 </tr>
               </thead>
@@ -1861,7 +1862,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
           ['من تاريخ', d.from, 'إلى تاريخ', d.to],
           ['الضريبة المستبعدة من الربحية (ر.س)', d.priceBasis.operationalVatHalalas / 100],
           ['البند', 'عدد الحجوزات', 'القيمة دون الضريبة (ر.س)', 'التكلفة (ر.س)', 'الربح (ر.س)', 'الهامش %'],
-          ...(d.rows ?? []).map(r => [r.label ?? r.groupKey ?? '', r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
+          ...(d.rows ?? []).map(r => [bookingServiceName({ serviceType: r.groupKey }, isAr), r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
         ], `ربحية-الحجوزات-${stamp}.csv`);
       } else if (activeTab === 'supplier-profit') {
         const d = await apiFetch<{ rows: { supplierName: string; paymentCount: number; bookingCount: number; totalRevenue: number; totalCost: number; totalProfit: number; marginPct: number }[] }>(`/api/reports/supplier-profitability`, { signal, cache: 'no-store' });

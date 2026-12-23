@@ -52,7 +52,7 @@ export async function checkFeature(
   const agencyRow   = agencyResult.status   === 'fulfilled' ? agencyResult.value   : null;
   const overrideRow = overrideResult.status === 'fulfilled' ? overrideResult.value : null;
 
-  if (!agencyRow) return false;
+  if (!agencyRow || overrideResult.status === 'rejected') return false;
 
   const { subscriptionStatus } = agencyRow;
 

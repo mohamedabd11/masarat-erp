@@ -567,16 +567,17 @@ function EmployeesTab({ isAr, agencyId, locale, recordId }: { isAr: boolean; age
                     <option value="exempt">{isAr ? 'غير مشمول' : 'Exempt'}</option>
                   </select>
                 </div>
-                <div>
-                  <label className={labelCls}>{isAr ? 'تاريخ بدء التأمينات' : 'GOSI enrollment date'}</label>
-                  <input value={form.gosiEnrollmentDate} onChange={e => setForm(p => ({ ...p, gosiEnrollmentDate: e.target.value }))} className={inputCls} type="date" dir="ltr" />
-                </div>
+
                 <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
                   <input type="checkbox" checked={form.sanedApplicable} onChange={e => setForm(p => ({ ...p, sanedApplicable: e.target.checked }))} />
                   {isAr ? 'الموظف مشمول باشتراك ساند' : 'Employee is covered by SANED'}
                 </label>
               </>
             ) : null}
+                <div>
+                  <label className={labelCls}>{isAr ? 'تاريخ بدء التأمينات' : 'GOSI enrollment date'}</label>
+                  <input value={form.gosiEnrollmentDate} onChange={e => setForm(p => ({ ...p, gosiEnrollmentDate: e.target.value }))} className={inputCls} type="date" dir="ltr" />
+                </div>
             <div>
               <label className={labelCls}>{isAr ? 'تاريخ الالتحاق' : 'Join Date'}</label>
               <input value={form.joinDate} onChange={e => setForm(p => ({ ...p, joinDate: e.target.value }))}

@@ -732,7 +732,7 @@ export function QuotesClient({ locale }: QuotesClientProps) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'عروض الأسعار' : 'Quotations'}</h1>
+          <h2 className="text-2xl font-bold text-slate-900">{isAr ? 'عروض الأسعار' : 'Quotations'}</h2>
           <p className="text-slate-500 text-sm mt-0.5">
             {isAr ? 'أرسل عروض أسعار احترافية للعملاء وحوّلها لحجوزات بضغطة واحدة' : 'Send professional price quotes to customers and convert to bookings in one click'}
           </p>

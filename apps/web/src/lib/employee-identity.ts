@@ -20,3 +20,17 @@ export async function reserveEmployeeIdentity(tx: Tx, agencyId: string, values: 
     if (found.rows.length) throw new BusinessError('الهوية أو الإقامة مسجلة لموظف آخر في هذه الوكالة', 409);
   }
 }
+
+export function employeeEmail(value:unknown):string|null {
+  if(value==null||value==='')return null;
+  if(typeof value!=='string')throw new BusinessError('بريد الموظف غير صالح',400);
+  const email=value.trim().toLowerCase();
+  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new BusinessError('بريد الموظف غير صالح',400);
+  return email||null;
+}
+export async function reserveEmployeeEmail(tx:Tx,agencyId:string,value:unknown,employeeId?:string){
+  const email=employeeEmail(value);if(!email)return;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['employee-email',agencyId,email])},0))`);
+  const duplicate=await tx.execute(sql`select 1 from employees e where e.agency_id=${agencyId} and lower(btrim(e.email))=${email} and (${employeeId??null}::text is null or e.id<>${employeeId??null}) limit 1`);
+  if(duplicate.rows.length)throw new BusinessError('البريد مسجل لموظف آخر في هذه الوكالة؛ استخدم السجل الحالي أو بريدًا مختلفًا',409);
+}

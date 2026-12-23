@@ -572,6 +572,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
                         <td className="py-2.5 px-2">
                           {m.status !== 'cancelled' && (
                             <button
+                              aria-label={`${isAr?'تحديد العضو':'Select member'}: ${m.nameAr}`} aria-pressed={isSelected}
                               onClick={() => toggleSelect(m.id)}
                               className="text-slate-400 hover:text-brand-600 transition-colors"
                             >
@@ -658,12 +659,14 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
                                 <>
                                   <button
                                     className="p-1 text-slate-400 hover:text-brand-600 transition-colors"
+                                    aria-label={`${isAr?'تعديل العضو':'Edit member'}: ${m.nameAr}`}
                                     onClick={() => { setEditingMemberId(m.id); setEditVisaStatus(m.visaStatus); setEditMemberStatus(m.status); }}
                                   >
                                     <Pencil size={13} />
                                   </button>
                                   {!m.hasBillingDocument && <button
                                     className="p-1 text-slate-400 hover:text-red-600 transition-colors"
+                                    aria-label={`${isAr?'حذف العضو':'Delete member'}: ${m.nameAr}`}
                                     onClick={() => deleteMember(m.id)}
                                     disabled={deletingMemberId === m.id}
                                   >

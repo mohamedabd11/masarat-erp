@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { ACTION_AR, RESOURCE_AR, presentAuditDetails } from '@/lib/audit-presentation';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, ApiError } from '@/lib/api-client';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
@@ -151,8 +151,8 @@ export function AuditLogClient({ locale }: { locale: string }) {
       setEntries(data.auditLog ?? []);
       setPages(Math.max(1, data.pagination.totalPages));
       setTotal(data.pagination.total);
-    } catch {
-      if (!signal?.aborted) setError(isAr ? 'تعذّر تحميل السجل. راجع نطاق التواريخ أو أعد المحاولة.' : 'Unable to load the audit log. Check the date range or retry.');
+    } catch (error) {
+      if (!signal?.aborted) setError(error instanceof ApiError && error.status === 403 ? (isAr ? error.message : "You do not have permission to view the audit log.") : isAr ? 'تعذّر تحميل السجل. راجع نطاق التواريخ أو أعد المحاولة.' : 'Unable to load the audit log. Check the date range or retry.');
     } finally {
       if (!signal?.aborted) setLoading(false);
     }

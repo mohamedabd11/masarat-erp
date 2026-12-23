@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { effectiveSubscriptionStatus } from '@/lib/subscription-state';
 import { REPORT_DENIED } from '@/lib/report-session';
 import { onDataChange } from '@/lib/data-refresh';
 import { useAuth } from '@masarat/firebase';
@@ -114,6 +115,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
             nameAr: string;
             nameEn?: string;
             trialEndDate?: string;
+            subscriptionEndDate?: string;
             maxUsers?: number;
             enabledModules?: string | null;
           };
@@ -136,15 +138,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
           ? Math.ceil((new Date(agency.trialEndDate).getTime() - Date.now()) / 86_400_000)
           : null;
 
-        // Resolve effective status
-        let effective: SubscriptionStatus = rawStatus;
-        if (rawStatus === 'trial' && trialDaysLeft !== null && trialDaysLeft <= 0) {
-          effective = 'expired';
-        } else if (rawStatus === 'trial' && trialDaysLeft !== null && trialDaysLeft > 0) {
-          effective = 'trial';
-        }
-
-        setStatus(effective);
+        setStatus(effectiveSubscriptionStatus(agency) as SubscriptionStatus);
         setDaysRemaining(trialDaysLeft !== null ? Math.max(0, trialDaysLeft) : null);
 
         setEnabledModules(parseEnabledModules(agency.enabledModules ?? null));
@@ -154,7 +148,13 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       } else {
         // Keep the subscription fallback separate from access: without a
         // matching identity context, all private sections remain unavailable.
-        setStatus('trial');
+        const metadata = await apiFetch<{ agency: { subscriptionStatus: string; plan: string; nameAr: string; nameEn?: string } }>('/api/auth/account-status', { signal });
+        if (signal.aborted) return;
+        setStatus(metadata.agency.subscriptionStatus as SubscriptionStatus);
+        setAgencyName(metadata.agency.nameAr || metadata.agency.nameEn || '');
+        setPlan(metadata.agency.plan);
+        setRevokedSet(new Set());
+        setEnabledModules([]);
       }
 
       if (featuresData.status === 'fulfilled') {

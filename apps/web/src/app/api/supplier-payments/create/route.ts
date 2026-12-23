@@ -18,6 +18,7 @@ import { reservePayoutReference } from '@/lib/payment-reference';
 
 interface SupplierPaymentBody {
   bankAccountId?: string;
+  supplierAdvanceAcknowledgedHalalas?: number;
   payeeName?:         string;
   expenseCategory:    string;
   // SAR amount in halalas. If 0 or omitted AND foreignCurrency+foreignAmountMinor
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
     const { expenseCategory, amountHalalas, paymentMethod, reference,
             bookingId, bookingNumber,
             foreignCurrency, foreignAmountMinor, fxOriginalHalalas } = body;
+    if (body.supplierAdvanceAcknowledgedHalalas !== undefined && (!Number.isSafeInteger(body.supplierAdvanceAcknowledgedHalalas) || body.supplierAdvanceAcknowledgedHalalas < 0)) throw new BusinessError('إقرار الزيادة غير صالح', 400);
     const supplierId = parseSupplierId(body.supplierId);
     const enteredPayee = typeof body.payeeName === 'string' ? body.payeeName.trim() : '';
     const vatAmount = body.vatAmountHalalas ?? 0;
@@ -160,10 +162,33 @@ export async function POST(request: Request) {
       const jeId          = crypto.randomUUID();
       const supplier = supplierId ? await lockActiveSupplier(tx, agencyId, supplierId, 'update') : null;
       const payeeName = supplier?.nameAr ?? enteredPayee;
-      await moveFunds(tx, treasury, -resolvedAmountHalalas, today, 'supplier_payment', spId, 'سند صرف');
+      const expenseDebit = (fxOriginalHalalas != null && fxOriginalHalalas > 0)
+        ? fxOriginalHalalas
+        : resolvedAmountHalalas;
 
+
+      const fxNote = normalizedForeignCurrency
+        ? ` (${normalizedForeignCurrency}${foreignAmountMinor != null ? ' ' + (foreignAmountMinor / 100).toFixed(2) : ''}${appliedFxRate ? ' @ ' + appliedFxRate.toFixed(4) : ''})`
+        : '';
+
+      // Balanced GL lines (Input-VAT split / FX gain·loss·none) — see
+      // buildSupplierPaymentJournalLines.
       const expenseAc = SUPPLIER_PAYMENT_EXPENSE_ACCOUNT[expenseCategory] ?? SUPPLIER_PAYMENT_EXPENSE_ACCOUNT['other']!;
       const paymentAc = PAYMENT_METHOD_ACCOUNT[paymentMethod]             ?? PAYMENT_METHOD_ACCOUNT['cash']!;
+
+      const built = buildSupplierPaymentJournalLines({
+        expenseAccount:       expenseAc,
+        paymentAccount:       paymentAc,
+        resolvedAmountHalalas,
+        vatAmountHalalas:     vatAmount,
+        expenseDebitHalalas:  expenseDebit,
+      });
+      const advance = supplier && expenseCategory === 'supplier'
+        ? Math.max(0, apClearedHalalas(built) - Math.max(0, supplier.balanceHalalas)) : 0;
+      if (advance > 0 && body.supplierAdvanceAcknowledgedHalalas !== advance) {
+        throw new BusinessError(`المبلغ يتجاوز مستحق المورد بمقدار ${(advance / 100).toFixed(2)} ريال. أقرّ صراحةً تسجيل الزيادة على حساب المورد (رصيد مدين)، ثم أعد الإرسال.`, 409);
+      }
+      await moveFunds(tx, treasury, -resolvedAmountHalalas, today, 'supplier_payment', spId, 'سند صرف');
 
       await tx.insert(supplierPayments).values({
         id:              spId,
@@ -184,30 +209,6 @@ export async function POST(request: Request) {
         createdBy:       uid,
       });
 
-      // Supplier subledger is updated AFTER the journal is built, by the exact
-      // amount posted to AP 2000 — see below (keeps subledger ≡ GL control).
-
-      // FX gain/loss (IAS 21): a foreign-currency payable is a monetary item.
-      // The expense/payable is debited at the ORIGINAL booked SAR; the settlement
-      // exchange difference is recognised in P&L (5900 loss / 4900 gain) and does
-      // NOT change the obligation — so it must stay OUT of the supplier subledger.
-      const expenseDebit = (fxOriginalHalalas != null && fxOriginalHalalas > 0)
-        ? fxOriginalHalalas
-        : resolvedAmountHalalas;
-
-      const fxNote = normalizedForeignCurrency
-        ? ` (${normalizedForeignCurrency}${foreignAmountMinor != null ? ' ' + (foreignAmountMinor / 100).toFixed(2) : ''}${appliedFxRate ? ' @ ' + appliedFxRate.toFixed(4) : ''})`
-        : '';
-
-      // Balanced GL lines (Input-VAT split / FX gain·loss·none) — see
-      // buildSupplierPaymentJournalLines.
-      const built = buildSupplierPaymentJournalLines({
-        expenseAccount:       expenseAc,
-        paymentAccount:       paymentAc,
-        resolvedAmountHalalas,
-        vatAmountHalalas:     vatAmount,
-        expenseDebitHalalas:  expenseDebit,
-      });
       const jLines = built.map((l, i) => ({
         id: crypto.randomUUID(), entryId: jeId, agencyId,
         accountCode: l.code, accountNameAr: l.ar, accountNameEn: l.en,
@@ -251,7 +252,8 @@ export async function POST(request: Request) {
       agencyId, userId: uid, action: 'create', resource: 'supplier_payment',
       resourceId: result.id,
       after: { voucherNumber: result.voucherNumber, amountHalalas: result.resolvedAmountHalalas,
-        supplierId, payeeName: result.payeeName, expenseCategory, paymentMethod },
+        supplierId, payeeName: result.payeeName, expenseCategory, paymentMethod,
+        supplierAdvanceAcknowledgedHalalas: body.supplierAdvanceAcknowledgedHalalas ?? 0 },
     });
 
     const { resolvedAmountHalalas: computedAmount, appliedFxRate: fxRate, appliedFxRateDate: fxRateDate } = result;

@@ -10,7 +10,7 @@ const CONTACT_EMAIL = 'mohamed@masarat-erp.com';
 export function SubscriptionExpiredOverlay() {
   const locale  = useLocale();
   const isAr    = locale === 'ar';
-  const { agencyName, status } = useSubscription();
+  const { agencyName, status, plan } = useSubscription();
 
   const isSuspended = status === 'suspended';
 
@@ -37,7 +37,7 @@ export function SubscriptionExpiredOverlay() {
         <h1 className="text-2xl font-bold text-white mb-3">
           {isSuspended
             ? (isAr ? 'تم إيقاف الوصول للنظام' : 'System Access Suspended')
-            : (isAr ? 'انتهت الفترة التجريبية' : 'Free Trial Ended')}
+            : (isAr ? (plan === 'trial' ? 'انتهت الفترة التجريبية' : 'انتهى الاشتراك') : (plan === 'trial' ? 'Free Trial Ended' : 'Subscription Ended'))}
         </h1>
 
         {/* Message */}
@@ -47,8 +47,8 @@ export function SubscriptionExpiredOverlay() {
                 ? 'تم إيقاف اشتراك وكالتك مؤقتاً من قبل إدارة النظام.'
                 : 'Your agency subscription has been temporarily suspended by the system administrator.')
             : (isAr
-                ? 'انتهت الفترة التجريبية المجانية.'
-                : 'Your free trial period has ended.')}
+                ? (plan === 'trial' ? 'انتهت الفترة التجريبية المجانية.' : 'انتهت مدة اشتراك وكالتك.')
+                : (plan === 'trial' ? 'Your free trial period has ended.' : 'Your agency subscription has ended.'))}
         </p>
         <p className="text-slate-300 text-base font-semibold mb-8">
           {isAr

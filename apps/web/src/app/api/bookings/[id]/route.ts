@@ -1,8 +1,9 @@
+import { invalidBookingDates } from '@/lib/booking-dates';
 import { NextResponse } from 'next/server';
 import { eq, and, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bookings, invoices, bookingLines } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP, authCanAccessFeature } from '@/lib/api-auth';
 import { userHasFeature } from '@/lib/user-permissions';
 import { logAudit } from '@/lib/audit';
 import { bookingVisibility, presentBookingData } from '@/lib/booking-visibility';
@@ -16,8 +17,9 @@ const LOCKED_AFTER_INVOICE = new Set([
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
-    const { agencyId, role, permissions } = await verifyAuth(request);
-    const canViewInvoices = userHasFeature(role, permissions, 'invoices');
+    const auth = await verifyAuth(request);
+    const { agencyId, role, permissions } = auth;
+    const canViewInvoices = authCanAccessFeature(auth, 'invoices');
     const [booking] = await db.select().from(bookings)
       .where(and(eq(bookings.id, params.id), eq(bookings.agencyId, agencyId)));
     if (!booking) return NextResponse.json({ error: 'الحجز غير موجود' }, { status: 404 });
@@ -96,6 +98,11 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     if (body['status'] === 'cancelled' && reason !== undefined &&
         (typeof reason !== 'string' || !reason.trim() || reason.trim().length > 500)) {
       return NextResponse.json({ error: 'سبب الإلغاء غير صالح' }, { status: 400 });
+    }
+
+    if (body['details'] && typeof body['details'] === 'object') {
+      const issue = invalidBookingDates(body['details'] as Record<string, unknown>);
+      if (issue) return NextResponse.json({ error: issue }, { status: 400 });
     }
 
     // Validate status value if provided

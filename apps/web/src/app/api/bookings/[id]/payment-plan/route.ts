@@ -54,7 +54,7 @@ export async function GET(req: Request, { params }: RouteCtx) {
       // Read the actual settlement from every collection channel. This is a
       // presentation of the linked invoice, never a second payment or journal.
       return NextResponse.json({
-        plan: { ...plan, status: settled ? 'completed' : plan.status, remainingHalalas,
+        plan: { ...plan, status: settled ? 'completed' : plan.status, remainingHalalas, invoicePaidHalalas: invoice.paid, invoiceCreditedHalalas: invoice.credited,
           settlementGapHalalas: planSettlementGap(plan.totalAmountHalalas,remainingHalalas,installments) },
         installments: planSettlement(plan.totalAmountHalalas,remainingHalalas,installments).map(item => ({
           ...item, originalAmountHalalas: item.amountHalalas,

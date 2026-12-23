@@ -49,6 +49,8 @@ export function ProcessPaymentModal({
   const { processPayment, loading, error, data: payment } = useProcessPayment();
   const paymentSchema = useMemo(() => buildPaymentSchema(remainingDueHalalas / 100), [remainingDueHalalas]);
   const [success, setSuccess] = useState(false);
+  const [settled,setSettled]=useState<{scope:string;remaining:number}|null>(null);
+  const displayRemaining=settled?.scope===`${agencyId}:${invoiceId}`?settled.remaining:remainingDueHalalas;
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [receiptNumber, setReceiptNumber] = useState<string | null>(null);
 
@@ -92,6 +94,7 @@ export function ProcessPaymentModal({
       });
       setPaymentId(result.paymentId);
       setReceiptNumber(result.receiptNumber ?? null);
+      setSettled({scope:`${agencyId}:${invoiceId}`,remaining:result.remainingDueHalalas});
       setSuccess(true);
       onSuccess?.(result.remainingDueHalalas, result.currentInvoice);
     } catch {
@@ -129,16 +132,16 @@ export function ProcessPaymentModal({
         {/* Remaining due */}
         <div className={cn(
           'rounded-xl p-4 mb-6',
-          remainingDueHalalas > 0 ? 'bg-amber-50 border border-amber-200' : 'bg-emerald-50 border border-emerald-200'
+          displayRemaining > 0 ? 'bg-amber-50 border border-amber-200' : 'bg-emerald-50 border border-emerald-200'
         )}>
           <p className="text-xs text-slate-500 mb-1">
             {isAr ? 'المبلغ المتبقي' : 'Remaining Due'}
           </p>
           <p className={cn(
             'text-2xl font-bold',
-            remainingDueHalalas > 0 ? 'text-amber-700' : 'text-emerald-700'
+            displayRemaining > 0 ? 'text-amber-700' : 'text-emerald-700'
           )}>
-            {formatCurrency(remainingDueHalalas, isAr ? 'ar-SA' : 'en-SA')}
+            {formatCurrency(displayRemaining, isAr ? 'ar-SA' : 'en-SA')}
           </p>
         </div>
 

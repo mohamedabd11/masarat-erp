@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useAuth } from '@masarat/firebase';
 import { useFirestoreBookings } from '@/hooks/useFirestoreBookings';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -76,6 +77,7 @@ interface BookingsClientProps {
 type StatusFilter = 'all' | 'draft' | 'confirmed' | 'completed' | 'cancelled';
 
 const TYPE_META: Record<string, { ar: string; en: string; bg: string; text: string }> = {
+  flight_hotel: { ar: 'طيران + فندق', en: 'Flight + Hotel', bg: 'bg-blue-100', text: 'text-blue-700' },
   flight:       { ar: 'طيران',        en: 'Flight',        bg: 'bg-sky-100',     text: 'text-sky-700' },
   hotel:        { ar: 'فندق',         en: 'Hotel',         bg: 'bg-amber-100',   text: 'text-amber-700' },
   package:      { ar: 'باقة سياحية',  en: 'Package',       bg: 'bg-purple-100',  text: 'text-purple-700' },
@@ -103,39 +105,23 @@ export function BookingsClient(props: BookingsClientProps) {
 function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' }: BookingsClientProps) {
   const { canAccess, isLoading } = useSubscription();
   const canViewPayments = !isLoading && canAccess('invoices');
-  const { bookings, loading, error, hasMore, loadNextPage, loadingMore } =
-    useFirestoreBookings({ pageSize: 50, type: bookingType, customTypeId });
-
-  const [search, setSearch]             = useState(initialQuery);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const {user}=useAuth();
+  const canCreate=['owner','admin','manager','accountant','staff','agent'].includes(user?.claims?.role??'');
+  const [search,setSearch]=useState(initialQuery),[query,setQuery]=useState(initialQuery);
+  const [statusFilter,setStatusFilter]=useState<StatusFilter>('all');
+  const [from,setFrom]=useState(''),[to,setTo]=useState('');
+  useEffect(()=>{const timer=setTimeout(()=>setQuery(search),250);return()=>clearTimeout(timer);},[search]);
+  const {bookings,loading,error,hasMore,loadNextPage,loadingMore,pagination,summary}=useFirestoreBookings({pageSize:50,type:bookingType,customTypeId,q:query,status:statusFilter==='all'?undefined:statusFilter,from,to});
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
   // ── KPIs ────────────────────────────────────────────────────────────────────
-  const financiallyActive = bookings.filter(b => b.status !== 'cancelled');
-  const revenue   = financiallyActive.reduce((s, b) => s + (b.totalPriceHalalas ?? 0), 0);
-  const paid      = financiallyActive.reduce((s, b) => s + (b.paidHalalas ?? 0), 0);
-  const pending   = bookings.filter(b => b.status === 'draft').length;
-  const active    = bookings.filter(b => b.status === 'confirmed').length;
-  const completed = bookings.filter(b => b.status === 'completed').length;
-
-  // ── Filtered list ─────────────────────────────────────────────────────────
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    return bookings.filter(b => {
-      const matchStatus = statusFilter === 'all' || b.status === statusFilter;
-      const name = isAr ? (b.customerNameAr ?? b.customerNameEn ?? '') : (b.customerNameEn ?? b.customerNameAr ?? '');
-      const matchSearch = !q ||
-        name.toLowerCase().includes(q) ||
-        b.id.toLowerCase().includes(q) ||
-        (b.bookingNumber ?? '').toLowerCase().includes(q);
-      return matchStatus && matchSearch;
-    });
-  }, [bookings, search, statusFilter, isAr]);
-
-  if (loading) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
-  if (error)   return <div className="py-8 text-center text-sm text-red-600">{isAr ? 'خطأ في تحميل البيانات' : 'Error loading data'}: {error}</div>;
-
+  const financiallyActive=bookings.filter(b=>b.status!=='cancelled');
+  const revenue=summary?.revenueHalalas??financiallyActive.reduce((n,b)=>n+b.totalPriceHalalas,0);
+  const paid=summary?.paidHalalas??financiallyActive.reduce((n,b)=>n+(b.paidHalalas??0),0);
+  const statusCount=(status:string)=>summary?.statusCounts[status]??bookings.filter(b=>b.status===status).length;
+  const pending=statusCount('draft'),active=statusCount('confirmed'),completed=statusCount('completed');
+  const filtered=bookings;
   return (
     <div className="min-w-0 space-y-5">
 
@@ -143,7 +129,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         {[
           { icon: TrendingUp,   bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'قيمة الحجوزات' : 'Booking Value',   value: formatCurrency(revenue, fmtLocale) },
-          { icon: Wallet,       bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'المحصّل' : 'Collected',                value: formatCurrency(paid, fmtLocale) },
+          ...(canViewPayments ? [{ icon: Wallet,       bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'المحصّل' : 'Collected',                value: formatCurrency(paid, fmtLocale) }] : []),
           { icon: Clock,        bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'مسودة' : 'Draft',                      value: formatCount(pending, fmtLocale) },
           { icon: CheckCircle2, bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'نشط' : 'Active',                       value: formatCount(active, fmtLocale) },
           { icon: BookOpen,     bg: 'bg-slate-50',   color: 'text-slate-600',   accent: 'border-slate-400',   label: isAr ? 'مكتملة' : 'Completed',                 value: formatCount(completed, fmtLocale) },
@@ -154,7 +140,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="text-xs font-bold text-slate-500 mb-1">{k.label}</p>
-                <p className="text-lg font-extrabold text-slate-900 tabular-nums">{k.value}</p>
+                <p className="text-lg font-extrabold text-slate-900 tabular-nums">{loading ? '—' : k.value}</p>
               </div>
               <div className={cn('self-start sm:self-auto p-2.5 rounded-xl', k.bg)}>
                 <k.icon size={18} className={k.color} strokeWidth={2} />
@@ -181,19 +167,21 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
             </button>
           )}
         </div>
-        <Link
+        {canCreate && <Link
           href={`/${locale}/bookings/new${customTypeId ? `?customTypeId=${encodeURIComponent(customTypeId)}` : bookingType ? `?type=${encodeURIComponent(bookingType)}` : ''}`}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 transition-colors shadow-sm whitespace-nowrap"
         >
           <Plus size={15} />
           {isAr ? 'خدمة جديدة' : 'New Booking'}
-        </Link>
+        </Link>}
       </div>
 
+      <div className="flex flex-wrap gap-3 text-sm"><label>{isAr?'من تاريخ':'From'} <input className="rounded border p-2" type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{isAr?'إلى تاريخ':'To'} <input className="rounded border p-2" type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
+      <p className="text-xs text-slate-500">{isAr?'الإجماليات تشمل كل صفحات البحث والفترة؛ تستبعد قيمة الحجوزات الملغاة ماليًا.':'Totals cover every page of this search and date range; cancelled bookings are excluded from financial totals.'}</p>
       {/* ── Status filter tabs ────────────────────────────────────────────── */}
       <div className="flex flex-wrap gap-2" aria-label={isAr ? 'تصفية حالة الحجز' : 'Booking status filters'}>
         {STATUS_TABS.map(tab => {
-          const count = tab.id === 'all' ? bookings.length : bookings.filter(b => b.status === tab.id).length;
+          const count = tab.id === 'all' ? summary?.total??bookings.length : statusCount(tab.id);
           return (
             <button
               key={tab.id}
@@ -218,7 +206,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
       </div>
 
       {/* ── List ─────────────────────────────────────────────────────────── */}
-      {filtered.length === 0 ? (
+      {loading ? <div role="status" className="flex justify-center py-12"><Spinner size="lg"/></div> : error && !bookings.length ? <p role="alert" className="text-red-700">{error}</p> : filtered.length === 0 ? (
         <EmptyState
           icon={<BookOpen size={48} />}
           title={isAr ? 'لا توجد نتائج' : 'No results'}
@@ -269,7 +257,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
                       {createdAt ? formatDate(createdAt, fmtLocale) : '—'}
                     </span>
                     <div className="min-w-0 flex flex-wrap items-center gap-2 flex-1 justify-end">
-                      {total > 0 && (
+                      {canViewPayments && hasInvoice && total > 0 && (
                         <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                           <div
                             className={cn('h-full rounded-full', paidPct === 100 ? 'bg-emerald-500' : 'bg-amber-400')}
@@ -341,13 +329,13 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
                         <span className="text-sm text-slate-500">{createdAt ? formatDate(createdAt, fmtLocale) : '—'}</span>
                       </td>
                       <td className="px-3 py-4 hidden xl:table-cell">
-                        <div className="w-32">
+                        {canViewPayments && hasInvoice ? <div className="w-32">
                           <div className="flex items-center justify-between mb-1">
                             <span className="text-[10px] text-slate-400">{paidPct}%</span>
                             <span className="text-[10px] text-slate-400">
                               {paidPct === 100
                                 ? (credited > 0 ? (isAr ? 'مسوّى' : 'Settled') : (isAr ? 'مكتمل' : 'Paid'))
-                                : (isAr ? 'جزئي' : 'Partial')}
+                                : paidAmt + credited > 0 ? (isAr ? 'جزئي' : 'Partial') : (isAr ? 'غير مدفوع' : 'Unpaid')}
                             </span>
                           </div>
                           <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -356,7 +344,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
                               style={{ width: `${paidPct}%` }}
                             />
                           </div>
-                        </div>
+                        </div> : <span>—</span>}
                       </td>
                       <td className="px-3 py-4">
                         <BookingStatusBadge status={b.status} locale={locale} />
@@ -380,9 +368,10 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
           <div className="px-6 py-3 border-t border-surface-border flex items-center justify-between">
             <span className="text-xs text-slate-400">
               {isAr
-                ? `${formatCount(filtered.length, fmtLocale)} من ${formatCount(bookings.length, fmtLocale)} حجز`
-                : `${filtered.length} of ${bookings.length} bookings`}
+                ? `${formatCount(filtered.length, fmtLocale)} من ${formatCount(pagination?.total??bookings.length, fmtLocale)} حجز`
+                : `${filtered.length} of ${pagination?.total??bookings.length} bookings`}
             </span>
+            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
             {hasMore && (
               <button onClick={loadNextPage} disabled={loadingMore}
                 className="flex items-center gap-1.5 text-xs text-brand-600 hover:text-brand-700 font-medium disabled:opacity-50">

@@ -2,6 +2,7 @@
 
 import { confirmDelivery, deliveryFetch } from '@/lib/confirm-delivery';
 
+import { AGENCY_BLOCKED_MESSAGE, FEATURE_REVOKED_MESSAGE } from './subscription-state';
 import { REPORT_DENIED, denialScope } from './report-session';
 import { notifyDataChange } from './data-refresh';
 import { getAuth } from 'firebase/auth';
@@ -98,6 +99,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       window.dispatchEvent(new CustomEvent(REPORT_DENIED, { detail: scope }));
     }
     const body = await res.json().catch(() => ({})) as { error?: string; code?: string };
+    if (res.status === 403 && [AGENCY_BLOCKED_MESSAGE, FEATURE_REVOKED_MESSAGE].includes(body.error ?? '') &&
+        !/^\/api\/(settings|agencies\/my-features|auth\/account-status)(?:[?\/]|$)/.test(path)) notifyDataChange('/api/settings', 'PATCH');
     throw new ApiError(body.error ?? res.statusText, res.status, body.code);
   }
   const result = await res.json() as T;

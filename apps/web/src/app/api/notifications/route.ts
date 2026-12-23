@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, and, sql, lt } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { invoices, bookings, agencies, appointments, leaveRequests, recurringInvoices, paymentPlanInstallments } from '@/lib/schema';
-import { verifyAuth, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
-import { userHasFeature } from '@/lib/user-permissions';
+import { verifyAuth, authCanAccessFeature, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import type { FeatureKey } from '@/lib/plan-features';
 import { todayIsoDate } from '@/lib/report-dates';
 
@@ -20,8 +19,9 @@ export interface AppNotification {
 
 export async function GET(request: Request) {
   try {
-    const { agencyId, role, permissions } = await verifyAuth(request);
-    const has = (feature: FeatureKey) => userHasFeature(role, permissions ?? null, feature);
+    const auth = await verifyAuth(request);
+    const { agencyId, role } = auth;
+    const has = (feature: FeatureKey) => authCanAccessFeature(auth, feature);
     const url    = new URL(request.url);
     const locale = url.searchParams.get('locale') === 'en' ? 'en' : 'ar';
 

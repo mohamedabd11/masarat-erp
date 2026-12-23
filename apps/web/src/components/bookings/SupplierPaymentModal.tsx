@@ -47,6 +47,9 @@ export function SupplierPaymentModal({
   const locale = useLocale();
   const isAr   = locale === 'ar';
 
+  const [preview, setPreview] = useState<{ supplierId: string; payableHalalas: number; suggestedHalalas: number } | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [advanceAcknowledged, setAdvanceAcknowledged] = useState(false);
   const [bookingSupplierName, setBookingSupplierName] = useState('');
   const [supplierOption, setSupplierOption] = useState<SupplierOption | null>(null);
   const [defaultAmountSAR,  setDefaultAmountSAR]  = useState(0);
@@ -71,7 +74,7 @@ export function SupplierPaymentModal({
         setBookingSupplierName(supplierName);
         if (supplierId) {
           setSupplierOption({ id: supplierId, nameAr: supplierName || supplierId });
-          setDefaultAmountSAR(((b['costPriceHalalas'] as number) ?? 0) / 100);
+
         }
         setBookingNumber((b['bookingNumber'] as string) ?? '');
       } catch (err) {
@@ -114,12 +117,31 @@ export function SupplierPaymentModal({
   const amountSAR     = watch('amountSAR') || 0;
   const amountHalalas = Math.round(amountSAR * 100);
 
+  const advanceHalalas = supplier && preview && preview.supplierId === supplierOption?.id ? Math.max(0, amountHalalas - preview.payableHalalas) : 0;
+  useEffect(() => {
+    setAdvanceAcknowledged(false);
+  }, [supplierOption?.id, amountHalalas]);
+  useEffect(() => {
+    setPreview(null);
+    if (!supplier || !supplierOption?.id) return;
+    const controller = new AbortController();
+    setLoadingPreview(true);
+    setSaveError('');
+    const id = supplierOption.id;
+    void apiFetch<{ payableHalalas: number; suggestedHalalas: number }>(`/api/supplier-payments/preview?supplierId=${encodeURIComponent(id)}${bookingId ? '&bookingId=' + encodeURIComponent(bookingId) : ''}`, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) { setPreview({ ...result, supplierId: id }); setDefaultAmountSAR(result.suggestedHalalas / 100); setValue('amountSAR', result.suggestedHalalas / 100); } })
+      .catch(error => { if (!controller.signal.aborted) setSaveError(error instanceof Error ? error.message : String(error)); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingPreview(false); });
+    return () => controller.abort();
+  }, [supplier, supplierOption?.id, bookingId, agencyId, setValue]);
+
   const attempt = useRef(crypto.randomUUID());
   const treasury = useTreasuryAccount(watch('paymentMethod'), isAr);
 
   async function onSubmit(data: FormData) {
     const selectedSupplier = data.expenseCategory === 'supplier' ? supplierOption : null;
     if (data.expenseCategory === 'supplier' && !selectedSupplier) return;
+    if (selectedSupplier && (!preview || loadingPreview || (advanceHalalas > 0 && !advanceAcknowledged))) return;
     setSaving(true);
     setSaveError('');
     try {
@@ -128,6 +150,7 @@ export function SupplierPaymentModal({
         body: JSON.stringify({
           payeeName:       selectedSupplier ? undefined : data.payeeName,
           supplierId:      selectedSupplier?.id,
+          ...(advanceHalalas > 0 && advanceAcknowledged ? { supplierAdvanceAcknowledgedHalalas: advanceHalalas } : {}),
           expenseCategory: data.expenseCategory,
           amountHalalas:   Math.round(data.amountSAR * 100),
           idempotencyKey: attempt.current,
@@ -292,6 +315,12 @@ export function SupplierPaymentModal({
               {...register('notes')}
             />
 
+            {supplier && preview && <p className="text-sm text-slate-600">{isAr ? 'المستحق للمورد: ' : 'Supplier payable: '}{formatCurrency(preview.payableHalalas, locale)} SAR</p>}
+            {supplier && advanceHalalas > 0 && <label className="flex items-start gap-2 rounded bg-amber-50 p-3 text-sm">
+              <input type="checkbox" checked={advanceAcknowledged} onChange={e => setAdvanceAcknowledged(e.target.checked)} />
+              <span>{isAr ? 'أقرّ تسجيل الزيادة على حساب المورد (رصيد مدين): ' : 'Record the excess on the supplier account (debit balance): '}{formatCurrency(advanceHalalas, locale)} SAR</span>
+            </label>}
+            {loadingPreview && <p role="status">{isAr ? 'جارٍ حساب المستحق…' : 'Calculating payable…'}</p>}
             {saveError && (
               <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
                 <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
@@ -303,7 +332,7 @@ export function SupplierPaymentModal({
               <Button type="button" variant="outline" fullWidth onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" disabled={loadingBooking || (supplier && (method === 'check' || !supplierOption))} fullWidth loading={saving}>
+              <Button type="submit" disabled={loadingBooking || loadingPreview || (supplier && (method === 'check' || !supplierOption || !preview || (advanceHalalas > 0 && !advanceAcknowledged)))} fullWidth loading={saving}>
                 {saving
                   ? (isAr ? 'جارٍ التسجيل...' : 'Processing...')
                   : (isAr ? 'تسجيل السند' : 'Record Voucher')}

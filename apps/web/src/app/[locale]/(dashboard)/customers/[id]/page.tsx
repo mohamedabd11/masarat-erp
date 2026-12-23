@@ -12,7 +12,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@masarat/firebase';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, ApiError } from '@/lib/api-client';
 import { isCreditNote, signedInvoiceTotal } from '@/lib/invoice-presentation';
 import { NationalAddressInputs } from '@/components/customers/NationalAddressInputs';
 import { BUYER_ADDRESS_ERROR_AR, BUYER_ADDRESS_ERROR_EN, buyerAddressFromForm, buyerAddressText, readBuyerAddress, type BuyerAddress } from '@/lib/buyer-address';
@@ -40,6 +40,7 @@ interface StatementEntry {
 
 interface CustomerData {
   id: string;
+  updatedAt:string;
   nameAr: string;
   nameEn: string;
   phone: string;
@@ -89,6 +90,7 @@ const METHOD_AR: Record<string, string> = {
 
 interface ApiCustomer {
   id: string;
+  updatedAt:string;
   nameAr: string;
   nameEn: string | null;
   phone: string | null;
@@ -149,6 +151,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
   const [error, setError]                     = useState('');
   const [showFullStatement, setShowFullStatement] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [editVersion,setEditVersion]=useState<string|null>(null);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState('');
   const router = useRouter();
@@ -167,8 +170,8 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
         return;
       }
       const isActive = recordAction === 'restore';
-      await apiFetch(`/api/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
-      setCustomer(current => current && { ...current, isActive });
+      const {customer:saved}=await apiFetch<{customer:ApiCustomer}>(`/api/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
+      setCustomer(current => current && { ...current, isActive,updatedAt:saved.updatedAt });
       setRecordAction(null);
     } catch (err) {
       setRecordError(isAr && err instanceof Error ? err.message
@@ -194,13 +197,13 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
     setEditError('');
     try {
       const { customer: saved } = await apiFetch<{ customer: ApiCustomer }>(`/api/customers/${id}`, {
-        method: 'PATCH', body: JSON.stringify({ ...fields, nationalAddress }),
+        method: 'PATCH', body: JSON.stringify({ ...fields, nationalAddress,expectedUpdatedAt:editVersion }),
       });
       setCustomer(current => current && { ...current, nameAr: saved.nameAr, nameEn: saved.nameEn ?? '',
-        phone: saved.phone ?? '', email: saved.email ?? '', vatNumber: saved.vatNumber, nationalAddress: saved.nationalAddress });
+        updatedAt:saved.updatedAt, phone: saved.phone ?? '', email: saved.email ?? '', vatNumber: saved.vatNumber, nationalAddress: saved.nationalAddress });
       setEditing(false);
     } catch (err) {
-      setEditError(isAr && err instanceof Error ? err.message : (isAr ? 'تعذّر حفظ بيانات العميل' : 'Unable to save customer details'));
+      setEditError(err instanceof ApiError&&err.code==='customer_version_conflict'?(isAr?'تغيرت بيانات العميل في نافذة أخرى. أعد تحميل البيانات قبل حفظ التعديل.':'Customer details changed in another tab. Reload before saving your changes.'):err instanceof Error?err.message:(isAr?'تعذّر حفظ بيانات العميل':'Unable to save customer details'));
     } finally {
       setSaving(false);
     }
@@ -325,6 +328,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           refundableCreditHalalas,
           netBalanceHalalas,
           createdAt:         new Date(cust.createdAt),
+          updatedAt: cust.updatedAt,
           statement,
           isActive: cust.isActive,
         });
@@ -409,7 +413,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          {canEdit && <Button size="sm" variant="outline" onClick={() => { setEditError(''); setEditing(true); }}>
+          {canEdit && <Button size="sm" variant="outline" onClick={() => { setEditError(''); setEditVersion(customer.updatedAt); setEditing(true); }}>
             {isAr ? 'تعديل العميل' : 'Edit customer'}
           </Button>}
           {canManageRecord && <>

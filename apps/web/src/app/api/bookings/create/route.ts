@@ -1,3 +1,4 @@
+import { invalidBookingDates } from '@/lib/booking-dates';
 import { bookingVat, bookingRates as VALID_VAT_RATES_BPS } from '@/lib/booking-vat';
 import { NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
@@ -181,6 +182,9 @@ export async function POST(request: Request) {
     const destination    = String(body['destination']  ?? '').trim() || null;
     const departureDate  = String(body['travelDate']   ?? '').trim() || null;
     const returnDate     = String(body['returnDate']   ?? '').trim() || null;
+
+    const invalidDates = invalidBookingDates({ ...serviceDetails, travelDate: departureDate, returnDate });
+    if (invalidDates) return NextResponse.json({ error: invalidDates }, { status: 400 });
 
     // ── Prepare booking_lines ──────────────────────────────────────────────
     // Validate and compute all line data BEFORE entering the transaction so

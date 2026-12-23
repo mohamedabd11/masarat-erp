@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: Context) {
       const installments = await tx.select().from(paymentPlanInstallments).where(and(eq(paymentPlanInstallments.agencyId, agencyId), eq(paymentPlanInstallments.planId, plan.id))).orderBy(paymentPlanInstallments.installmentNumber);
       const due = Math.max(0, invoice.totalHalalas - invoice.paidHalalas - invoice.creditedHalalas);
       return NextResponse.json({
-        plan: { ...plan, status: due === 0 ? 'completed' : plan.status, remainingHalalas: due, settlementGapHalalas: planSettlementGap(plan.totalAmountHalalas, due, installments) },
+        plan: { ...plan, status: due === 0 ? 'completed' : plan.status, remainingHalalas: due, invoicePaidHalalas: invoice.paidHalalas, invoiceCreditedHalalas: invoice.creditedHalalas, settlementGapHalalas: planSettlementGap(plan.totalAmountHalalas, due, installments) },
         installments: planSettlement(plan.totalAmountHalalas, due, installments).map(item => ({
           ...item, originalAmountHalalas: item.amountHalalas,
           amountHalalas: item.status === 'paid' || item.collectibleHalalas === 0 ? item.amountHalalas : item.collectibleHalalas,

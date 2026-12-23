@@ -210,7 +210,7 @@ export function featureForPath(pathname: string): { feature: FeatureKey | null; 
   let p = pathname;
   const apiIdx = p.indexOf('/api/');
   if (apiIdx >= 0) p = p.slice(apiIdx + 5);
-  p = p.replace(/^\/+/, '').replace(/\/+$/, '');
+  p = p.replace(/^\/+/, '').replace(/\/+$/, '').replace(/^(ar|en)\//, '');
 
   if (/^bookings\/[^/]+\/(payment-plan|messages)(\/|$)/.test(p)) {
     return { feature: 'invoices', matched: true };

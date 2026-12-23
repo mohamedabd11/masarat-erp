@@ -724,8 +724,8 @@ function ConverterTab({ rates, isAr }: ConverterTabProps) {
   // Buy/Sell context: what does the agency pay/receive
   // "Buy" from agency perspective: agency buys fromCode → uses buyRate
   // "Sell" from agency perspective: agency sells fromCode → uses sellRate
-  const buyConverted = toRate.rateToSAR === 0 ? 0 : (amountNum * fromRate.buyRate) / toRate.rateToSAR;
-  const sellConverted = toRate.rateToSAR === 0 ? 0 : (amountNum * fromRate.sellRate) / toRate.rateToSAR;
+  const buyConverted = toRate.sellRate === 0 ? 0 : (amountNum * fromRate.buyRate) / toRate.sellRate;
+  const sellConverted = toRate.buyRate === 0 ? 0 : (amountNum * fromRate.sellRate) / toRate.buyRate;
 
   function swap() {
     setFromCode(toCode);

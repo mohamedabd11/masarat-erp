@@ -3,6 +3,7 @@ import type { Tx } from './db';
 import type { FeatureKey } from './plan-features';
 import { bookings, groupTrips, customers, suppliers } from './schema';
 import { BusinessError } from './api-auth';
+import { requireFeature } from './feature-access';
 import { userHasFeature } from './user-permissions';
 
 export const documentStorageReady = () => !!(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
@@ -12,6 +13,7 @@ export async function assertDocumentAccess(tx: Pick<Tx, 'select'>, agencyId: str
   const feature = { booking: 'bookings', group_trip: 'bookings', customer: 'customers', supplier: 'suppliers' }[entityType] as FeatureKey | undefined;
   if (!table || !feature) throw new BusinessError('نوع الكيان غير صالح', 400);
   if (!userHasFeature(role, permissions ?? null, feature)) throw new BusinessError('ليس لديك صلاحية للوصول إلى مستندات هذا القسم', 403);
+  await requireFeature(agencyId, feature, tx as Tx);
   const [entity] = await tx.select({ id: table.id }).from(table).where(and(eq(table.agencyId, agencyId), eq(table.id, entityId)));
   if (!entity) throw new BusinessError('السجل غير موجود في هذه الوكالة', 404);
 }

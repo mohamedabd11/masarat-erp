@@ -1,4 +1,4 @@
-import { todayIsoDate } from '@/lib/report-dates';
+import { todayIsoDate, isStrictIsoDate } from '@/lib/report-dates';
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired' | 'converted';
 
 export function isQuoteExpired(validUntil: string | null, now = new Date()): boolean {
@@ -78,7 +78,7 @@ function nonNegativeInteger(value: unknown, field: string, fallback?: number): n
 
 function dateText(value: unknown, field: string, fallback: string): string {
   if (value === undefined || value === null || value === '') return fallback;
-  if (typeof value === 'string' && DATE_RE.test(value)) return value;
+  if (typeof value === 'string' && isStrictIsoDate(value)) return value;
   if (typeof value === 'number' && Number.isFinite(value)) {
     const date = new Date(value);
     if (!Number.isNaN(date.getTime())) return date.toISOString().slice(0, 10);
@@ -145,6 +145,7 @@ export function prepareQuote(input: unknown, now = new Date()): PreparedQuote {
   if (['accepted', 'sent'].includes(rawStatus) && isQuoteExpired(validUntil, now)) {
     throw new QuotePayloadError('لا يمكن قبول أو إرسال عرض منتهي الصلاحية');
   }
+  if (validUntil < issueDate) throw new QuotePayloadError('تاريخ الصلاحية لا يمكن أن يسبق تاريخ الإصدار');
   return {
     customerId: optionalText(body['customerId']),
     customerName,

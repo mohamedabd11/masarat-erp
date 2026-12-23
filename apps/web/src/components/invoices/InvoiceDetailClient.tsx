@@ -41,7 +41,7 @@ interface InvoiceLine {
 interface FirestoreInvoice {
   id: string;
   agencyId: string;
-  bookingId: string;
+  bookingId: string | null;
   bookingNumber?: string;
   type: string;
   invoiceNumber: string;
@@ -273,12 +273,12 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               {invoice.invoiceNumber}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              <Link
+              {invoice.bookingId ? (<Link
                 href={`/${locale}/bookings/${invoice.bookingId}`}
                 className="hover:text-brand-600 hover:underline font-mono"
               >
                 {resolvedBookingNumber ?? invoice.bookingId}
-              </Link>
+              </Link>) : <span>{isAr?'غير مرتبط':'Not linked'}</span>}
             </p>
           </div>
         </div>
@@ -500,12 +500,12 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
             <div>
               <dt className="text-xs text-slate-400">{isAr ? 'رقم الحجز' : 'Booking Ref'}</dt>
               <dd className="mt-0.5" dir="rtl">
-                <Link
+                {invoice.bookingId ? (<Link
                   href={`/${locale}/bookings/${invoice.bookingId}`}
                   className="text-brand-700 font-mono hover:underline text-sm"
                 >
                   {resolvedBookingNumber ?? invoice.bookingId}
-                </Link>
+                </Link>) : <span>{isAr?'غير مرتبط':'Not linked'}</span>}
               </dd>
             </div>
           </dl>

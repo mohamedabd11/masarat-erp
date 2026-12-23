@@ -507,6 +507,9 @@ function NewBookingContent() {
   });
 
   const { fields: travFields, append, remove } = useFieldArray({ control, name: 'travelers' });
+  useEffect(() => {
+    if (selType === 'family_visit' && !getValues('visaType')) setValue('visaType', 'family');
+  }, [selType, getValues, setValue]);
   const supplierId = watch('supplierId');
   const supplierName = watch('supplierName');
 
@@ -653,6 +656,10 @@ function NewBookingContent() {
         setError(field, { type: 'required', message: required }, { shouldFocus: valid });
         valid = false;
       }
+      if (data.departureDate && data.returnDate && data.returnDate < data.departureDate) {
+        setError('returnDate', { type: 'range', message: isAr ? 'تاريخ النهاية لا يسبق البداية' : 'End date must not precede start' }, { shouldFocus: valid });
+        valid = false;
+      }
       const checkIn = selType === 'hotel' ? data.departureDate : data.hotelCheckIn;
       const checkOut = selType === 'hotel' ? data.returnDate : data.hotelCheckOut;
       if ((selType === 'hotel' || selType === 'flight_hotel') && checkIn && checkOut && checkIn >= checkOut) {
@@ -682,6 +689,9 @@ function NewBookingContent() {
 
   async function onSubmit(data: FormData) {
     if (!user || !selType) return;
+    if (data.departureDate && data.returnDate && data.returnDate < data.departureDate) {
+      setFormError(isAr ? 'تاريخ النهاية لا يسبق البداية' : 'End date must not precede start'); return;
+    }
     setSubmitting(true);
     setFormError('');
     try {
@@ -758,6 +768,8 @@ function NewBookingContent() {
       setSubmitting(false);
     }
   }
+
+  if (user?.claims?.role === 'viewer') return <div role="alert">{isAr ? 'ليس لديك صلاحية إنشاء حجز. يمكنك عرض الحجوزات المسموحة من القائمة.' : 'You cannot create bookings. Use the bookings list to view permitted records.'}</div>;
 
   // ── Step 0: Service Grid ─────────────────────────────────────────────────
 

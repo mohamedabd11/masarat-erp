@@ -17,6 +17,7 @@ import { TrialBalanceTab } from '@/components/accounting/TrialBalanceTab';
 import { MigrationTool } from '@/components/accounting/MigrationTool';
 import { CurrenciesClient } from '@/components/currencies/CurrenciesClient';
 import { formatCurrency, formatDate, formatCount } from '@/lib/utils';
+import { onDataChange } from '@/lib/data-refresh';
 import { cn } from '@/lib/utils';
 import { UpgradeGate } from '@/components/ui/UpgradeGate';
 import {
@@ -941,6 +942,8 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
     return () => { cancelled = true; };
   }, [agencyId]);
 
+  const billingNetHalalas=Math.round(Number(bForm.totalSales||0)*100)-Math.round(Number(bForm.totalRefunds||0)*100)-Math.round(Number(bForm.commission||0)*100);
+
   async function saveBilling() {
     setSaving(true); setErr('');
     try {
@@ -953,7 +956,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
           totalSalesHalalas:       Math.round(parseFloat(bForm.totalSales   || '0') * 100),
           totalRefundsHalalas:     Math.round(parseFloat(bForm.totalRefunds || '0') * 100),
           totalCommissionHalalas:  Math.round(parseFloat(bForm.commission   || '0') * 100),
-          netRemitHalalas:         Math.round(parseFloat(bForm.netRemit     || '0') * 100),
+          netRemitHalalas:         billingNetHalalas,
           dueDate:                 bForm.dueDate,
           reference:               bForm.reference || undefined,
           notes:                   bForm.notes     || undefined,
@@ -961,7 +964,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
       });
       setBillings(prev => [{
         id: res.id, billingPeriod: bForm.billingPeriod,
-        netRemitHalalas:        Math.round(parseFloat(bForm.netRemit    || '0') * 100),
+        netRemitHalalas:        billingNetHalalas,
         totalSalesHalalas:      Math.round(parseFloat(bForm.totalSales  || '0') * 100),
         totalRefundsHalalas:    Math.round(parseFloat(bForm.totalRefunds|| '0') * 100),
         totalCommissionHalalas: Math.round(parseFloat(bForm.commission  || '0') * 100),
@@ -1175,7 +1178,10 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
                   <label className="block text-xs text-slate-500 mb-1">{f.label}</label>
                   <input
                     type={f.type}
-                    value={bForm[f.key as keyof typeof bForm]}
+                    value={f.key==='netRemit'?(Number.isFinite(billingNetHalalas)?(billingNetHalalas/100).toFixed(2):''):bForm[f.key as keyof typeof bForm]}
+                    readOnly={f.key==='netRemit'}
+                    min={f.type==='number'?0:undefined}
+                    step={f.type==='number'?'0.01':undefined}
                     onChange={e => setBForm(p => ({ ...p, [f.key]: e.target.value }))}
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
                   />
@@ -1189,7 +1195,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
             </div>
             <div className="flex justify-end gap-3">
               <button onClick={() => setShowBilling(false)} className="px-4 py-2 text-sm text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">{isAr ? 'إلغاء' : 'Cancel'}</button>
-              <Button onClick={saveBilling} disabled={saving || !bForm.billingPeriod || !bForm.dueDate || !bForm.netRemit}>
+              <Button onClick={saveBilling} disabled={saving || !bForm.billingPeriod || !bForm.dueDate || !Number.isSafeInteger(billingNetHalalas) || billingNetHalalas<=0}>
                 {saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
                 {isAr ? 'حفظ' : 'Save'}
               </Button>
@@ -1497,6 +1503,7 @@ function AccountingContent() {
 
   const [showNewEntry, setShowNewEntry] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  useEffect(()=>onDataChange('finance',()=>setRefreshKey(k=>k+1)),[]);
   const [fixingCodes, setFixingCodes] = useState(false);
   const [fixResult, setFixResult] = useState<{ total: number } | null>(null);
 

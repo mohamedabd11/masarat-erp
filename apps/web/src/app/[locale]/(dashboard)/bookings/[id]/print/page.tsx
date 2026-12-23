@@ -64,8 +64,15 @@ export default function PrintBookingPage({ params }: { params: { locale: string;
     [isAr ? 'الفندق' : 'Hotel', details.hotelName],
     [isAr ? 'تاريخ المغادرة' : 'Departure date', date(details.departureDate ?? details.travelDate)],
     [isAr ? 'تاريخ العودة' : 'Return date', date(details.returnDate)],
-    [isAr ? 'تسجيل الوصول' : 'Check-in', date(details.checkIn)],
-    [isAr ? 'تسجيل المغادرة' : 'Check-out', date(details.checkOut)],
+    [isAr ? 'تسجيل الوصول' : 'Check-in', date(details.hotelCheckIn ?? details.checkIn)],
+    [isAr ? 'تسجيل المغادرة' : 'Check-out', date(details.hotelCheckOut ?? details.checkOut)],
+    [isAr ? 'نوع الغرفة' : 'Room type', details.roomType],
+    [isAr ? 'الوجبات' : 'Board', details.boardType],
+    [isAr ? 'من' : 'From', details.fromCity],
+    [isAr ? 'إلى' : 'To', details.toCity],
+    [isAr ? 'شركة الطيران' : 'Airline', details.airline],
+    [isAr ? 'درجة السفر' : 'Flight class', details.flightClass],
+    ['PNR', details.pnr],
     [isAr ? 'المرجع' : 'Reference', booking.supplierRef],
   ] : [];
   const totals = booking && bookingSaleAmounts(booking);
