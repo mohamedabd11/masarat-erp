@@ -19,7 +19,7 @@ export interface DashboardReport {
   year: number;
   period: ReportPeriod;
   monthly: DashboardMonth[];
-  typeMix: { type: string; count: number; rev: number }[];
+  typeMix: { type: string; customTypeName?: string; count: number; rev: number }[];
 }
 
 /** One explicit cutoff for all dashboard measures; never include future activity. */

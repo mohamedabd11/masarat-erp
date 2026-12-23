@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { AgencyLogo } from '@/components/ui/AgencyLogo';
 import { BookingStatusBadge } from '@/components/ui/StatusBadge';
 import { apiFetch } from '@/lib/api-client';
-import { bookingSaleAmounts, bookingServiceName } from '@/lib/booking-voucher';
+import { bookingSaleAmounts, bookingServiceName, bookingDetailValue } from '@/lib/booking-voucher';
 import { formatCurrency, formatDate } from '@/lib/utils';
 
 interface VoucherBooking {
@@ -66,12 +66,12 @@ export default function PrintBookingPage({ params }: { params: { locale: string;
     [isAr ? 'تاريخ العودة' : 'Return date', date(details.returnDate)],
     [isAr ? 'تسجيل الوصول' : 'Check-in', date(details.hotelCheckIn ?? details.checkIn)],
     [isAr ? 'تسجيل المغادرة' : 'Check-out', date(details.hotelCheckOut ?? details.checkOut)],
-    [isAr ? 'نوع الغرفة' : 'Room type', details.roomType],
-    [isAr ? 'الوجبات' : 'Board', details.boardType],
+    [isAr ? 'نوع الغرفة' : 'Room type', bookingDetailValue('roomType', details.roomType, isAr)],
+    [isAr ? 'الوجبات' : 'Board', bookingDetailValue('boardType', details.boardType, isAr)],
     [isAr ? 'من' : 'From', details.fromCity],
     [isAr ? 'إلى' : 'To', details.toCity],
     [isAr ? 'شركة الطيران' : 'Airline', details.airline],
-    [isAr ? 'درجة السفر' : 'Flight class', details.flightClass],
+    [isAr ? 'درجة السفر' : 'Flight class', bookingDetailValue('flightClass', details.flightClass, isAr)],
     ['PNR', details.pnr],
     [isAr ? 'المرجع' : 'Reference', booking.supplierRef],
   ] : [];

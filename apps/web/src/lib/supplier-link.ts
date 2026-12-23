@@ -1,6 +1,6 @@
 import { and, eq, ilike, or } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
-import { BusinessError, handleApiError, verifyAuth } from './api-auth';
+import { BusinessError, handleApiError, verifyAuth, authCanAccessFeature, ROLES_AGENT_UP } from './api-auth';
 import { userHasFeature } from './user-permissions';
 import type { Tx } from './db';
 import { suppliers } from './schema';
@@ -23,8 +23,10 @@ export async function lockActiveSupplier(tx: Tx, agencyId: string, id: string, l
 // Each caller's route is gated by its own feature. Return only the identity needed for selection.
 export async function getSupplierOptions(request: Request) {
   try {
-    const { agencyId, role, permissions } = await verifyAuth(request);
-    if (!userHasFeature(role, permissions ?? null, 'suppliers') && !userHasFeature(role, permissions ?? null, 'supplier_payments')) throw new BusinessError('ليس لديك صلاحية لعرض الموردين', 403);
+    const auth = await verifyAuth(request);
+    const { agencyId, role } = auth;
+    const bookingSelection = new URL(request.url).pathname === '/api/bookings/supplier-options' && ROLES_AGENT_UP.some(allowed => allowed === role) && authCanAccessFeature(auth, 'bookings');
+    if (!bookingSelection && !authCanAccessFeature(auth, 'suppliers') && !authCanAccessFeature(auth, 'supplier_payments')) throw new BusinessError('ليس لديك صلاحية لعرض الموردين', 403);
     const query = new URL(request.url).searchParams.get('q')?.trim().slice(0, 80) ?? '';
     const term = '%' + query.replace(/[\\%_]/g, '\\$&') + '%';
     const options = await readForAgency(agencyId, tx => tx.select({ id: suppliers.id, nameAr: suppliers.nameAr, nameEn: suppliers.nameEn })

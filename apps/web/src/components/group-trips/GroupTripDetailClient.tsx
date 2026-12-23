@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Spinner } from '@/components/ui/Spinner';
 import { DocumentsSection } from '@/components/ui/DocumentsSection';
+import { bookingServiceName } from '@/lib/booking-voucher';
 import { apiFetch } from '@/lib/api-client';
 import { formatDate, formatCurrency } from '@/lib/utils';
 
@@ -31,8 +32,8 @@ interface GroupTrip {
 }
 
 interface TripStats {
-  total: number; confirmed: number; cancelled: number;
-  visaPending: number; visaApplied: number; visaApproved: number; visaRejected: number;
+  total: number; active?: number; confirmed: number; cancelled: number;
+  visaPending: number; visaApplied: number; visaApproved: number; visaReceived?: number; visaRejected: number;
 }
 
 interface Member {
@@ -241,6 +242,9 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
   const [loading, setLoading]   = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [showAdd, setShowAdd]   = useState(false);
+  const [typeSaving, setTypeSaving] = useState(false);
+  const [typeError, setTypeError] = useState('');
+  const [selectedType, setSelectedType] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusError, setStatusError]       = useState<string | null>(null);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
@@ -279,7 +283,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
   }, [tripId, scope]);
 
   useEffect(() => { void load(); return () => { serial.current++; }; }, [load]);
-  useEffect(() => { setBillingMember(null); setPayingMember(null); setShowAdd(false); setShowBulkModal(false); setSelectedIds(new Set()); }, [scope]);
+  useEffect(() => { setSelectedType(null); setTypeError(''); setBillingMember(null); setPayingMember(null); setShowAdd(false); setShowBulkModal(false); setSelectedIds(new Set()); }, [scope]);
   useEffect(() => onDataChange('finance', () => { void load(); }), [load]);
 
   async function updateTripStatus(newStatus: string) {
@@ -376,9 +380,17 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
     </div>
   );
 
+  const typeChoices = ['other','package','umrah','hajj','flight_hotel'];
+  const mayEditType = ['owner','admin','manager'].includes(user?.claims?.role ?? '') && !['completed','cancelled'].includes(trip.status);
+  async function saveType() {
+    if (!selectedType || !trip || typeSaving) return;
+    setTypeSaving(true); setTypeError('');
+    try { await apiFetch(`/api/group-trips/${tripId}`, { method: 'PATCH', body: JSON.stringify({ serviceType: selectedType }) }); setSelectedType(null); await load(); }
+    catch (error) { setTypeError(error instanceof Error ? error.message : String(error)); } finally { setTypeSaving(false); }
+  }
   const tripSt = TRIP_STATUS[trip.status] ?? TRIP_STATUS['planning']!;
-  const occupancyPct = trip.capacity && stats ? Math.round((stats.total / trip.capacity) * 100) : null;
-  const activeMembersCount = stats ? stats.total - stats.cancelled : 0;
+  const activeMembersCount = stats ? stats.active ?? stats.total - stats.cancelled : 0;
+  const occupancyPct = trip.capacity && stats ? Math.round((activeMembersCount / trip.capacity) * 100) : null;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -402,7 +414,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
             <div className="flex items-start justify-between flex-wrap gap-2">
               <div>
                 <h1 className="text-xl font-bold text-slate-900">{trip.name}</h1>
-                <p className="text-sm text-slate-500">{isAr ? 'رحلة مجموعة' : 'Group Trip'}</p>
+                <p className="text-sm text-slate-500">{isAr ? 'نوع المجموعة: ' : 'Group type: '}{bookingServiceName({serviceType: trip.serviceType === 'other' ? 'group_trip' : trip.serviceType}, isAr)}</p>
               </div>
               <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${tripSt.cls}`}>
                 {isAr ? tripSt.ar : tripSt.en}
@@ -470,6 +482,14 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
       )}
 
       {/* Capacity bar */}
+      {mayEditType && <Card className="space-y-3">
+        <Select label={isAr ? 'تصنيف العضويات الجديدة' : 'Classification for new memberships'} value={selectedType ?? trip.serviceType}
+          onChange={e => setSelectedType(e.target.value)} options={typeChoices.map(value => ({ value, label: bookingServiceName({serviceType: value === 'other' ? 'group_trip' : value}, isAr) }))} />
+        <p className="text-xs text-slate-600">{isAr ? 'يطبق التغيير على الحجوزات الجديدة للأعضاء فقط. الحجوزات والفواتير والقيود السابقة تحتفظ بتصنيفها.' : 'Changes apply only to new member bookings. Existing bookings, invoices and journals keep their classification.'}</p>
+        <Button onClick={() => void saveType()} disabled={typeSaving || !selectedType || selectedType === trip.serviceType}>{isAr ? 'حفظ التصنيف' : 'Save classification'}</Button>
+        {typeError && <p role="alert">{typeError}</p>}
+      </Card>}
+
       {trip.capacity !== null && occupancyPct !== null && (
         <Card>
           <div className="flex justify-between text-sm mb-2">
@@ -529,7 +549,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
                   {isAr ? 'طباعة' : 'Print'}
                 </Button>
                 {trip.status !== 'cancelled' && trip.status !== 'completed' && (
-                  <Button size="sm" onClick={() => setShowAdd(true)} className="flex items-center gap-1.5">
+                  <Button size="sm" disabled={trip.capacity !== null && activeMembersCount >= trip.capacity} onClick={() => setShowAdd(true)} className="flex items-center gap-1.5">
                     <Plus size={14} />{isAr ? 'إضافة عضو' : 'Add Member'}
                   </Button>
                 )}
@@ -697,7 +717,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
       </Card>
 
       {/* Visa breakdown */}
-      {stats && stats.total > 0 && (
+      {stats && activeMembersCount > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>
@@ -711,8 +731,8 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
             {[
               { key: 'pending',  count: stats.visaPending  },
               { key: 'applied',  count: stats.visaApplied  },
-              { key: 'approved', count: stats.visaApproved },
-              { key: 'received', count: stats.visaApproved }, // combined in stats
+              { key: 'approved', count: stats.visaApproved - (stats.visaReceived ?? 0) },
+              { key: 'received', count: stats.visaReceived ?? 0 }, // combined in stats
               { key: 'rejected', count: stats.visaRejected },
             ].map((item) => {
               const vs = VISA_STATUS[item.key]!;
@@ -808,7 +828,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
           </Card>
         </div>
       )}
-      {canInvoice && billingMember && user?.agencyId && <MemberBillingModal member={billingMember} tripId={tripId} agencyId={user.agencyId} isAr={isAr} onClose={() => setBillingMember(null)} onIssued={() => void load()} />}
+      {canInvoice && billingMember && user?.agencyId && <MemberBillingModal serviceType={trip.serviceType} member={billingMember} tripId={tripId} agencyId={user.agencyId} isAr={isAr} onClose={() => setBillingMember(null)} onIssued={() => void load()} />}
       {canInvoice && canReceive && payingMember?.billing.invoiceId && user?.agencyId && <ProcessPaymentModal bookingId={payingMember.billing.bookingId ?? undefined} invoiceId={payingMember.billing.invoiceId} agencyId={user.agencyId} remainingDueHalalas={payingMember.billing.dueHalalas} onClose={() => setPayingMember(null)} onSuccess={() => void load()} />}
     </div>
   );

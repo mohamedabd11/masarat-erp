@@ -21,10 +21,13 @@ import { cn } from '@/lib/utils';
 function DashboardInner({ children }: { children: ReactNode }) {
   const [sidebarCollapsed,  setSidebarCollapsed]  = usePersistedState('masarat:sidebar:collapsed', false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const { isExpired, accountStatusUnavailable } = useSubscription();
+  const { isExpired, isLoading, accountStatusUnavailable } = useSubscription();
   const isAr = useLocale() === 'ar';
   const pathname = usePathname();
   const { feature } = featureForPath(pathname ?? '');
+
+  if (isLoading) return <main role="status" className="min-h-screen bg-white p-8 text-slate-900">{isAr ? 'جارٍ التحقق من حالة الحساب…' : 'Checking account status…'}</main>;
+  if (isExpired) return <SubscriptionExpiredOverlay />;
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface-muted print:block print:h-auto print:overflow-visible">

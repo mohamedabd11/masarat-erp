@@ -1,3 +1,4 @@
+import { assertGroupCapacity } from '@/lib/group-capacity';
 import { NextResponse } from 'next/server';
 import { eq, and, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -56,6 +57,8 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
     }
 
     await db.transaction(async (tx) => {
+      const [currentTrip] = await tx.select().from(groupTrips).where(and(eq(groupTrips.id, groupTripId), eq(groupTrips.agencyId, agencyId))).for('update');
+      if (!currentTrip || currentTrip.status === 'cancelled') throw new BusinessError('المجموعة غير متاحة للتعديل', 422);
       const [locked] = await tx.select().from(groupTripMembers).where(and(eq(groupTripMembers.id, memberId), eq(groupTripMembers.groupTripId, groupTripId), eq(groupTripMembers.agencyId, agencyId))).for('update');
       if (!locked) throw new BusinessError('العضو غير موجود', 404);
       if (locked.bookingId && body.status === 'cancelled' && locked.status !== 'cancelled') {
@@ -92,6 +95,7 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
       if (locked.bookingId && locked.status === 'cancelled' && body.status !== undefined && body.status !== 'cancelled') {
         throw new BusinessError('لا يمكن إعادة تسجيل عضوية أُلغي حجزها المرتبط. أنشئ عضوية جديدة.', 422);
       }
+      if (locked.status === 'cancelled' && body.status !== undefined && body.status !== 'cancelled') await assertGroupCapacity(tx, agencyId, groupTripId, currentTrip.capacity, 1);
       await tx.update(groupTripMembers)
         .set(patch as Partial<typeof groupTripMembers.$inferInsert>)
         .where(and(

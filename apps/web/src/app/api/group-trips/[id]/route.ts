@@ -1,3 +1,4 @@
+import { assertGroupCapacity } from '@/lib/group-capacity';
 import { NextResponse } from 'next/server';
 import { eq, and, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -32,13 +33,15 @@ export async function GET(_req: Request, { params }: RouteCtx) {
     if (!trip) return NextResponse.json({ error: 'الرحلة غير موجودة' }, { status: 404 });
 
     const [stats] = await db.select({
-      total:       sql<number>`count(*)::int`,
-      confirmed:   sql<number>`sum(case when ${groupTripMembers.status} = 'confirmed' then 1 else 0 end)::int`,
-      cancelled:   sql<number>`sum(case when ${groupTripMembers.status} = 'cancelled' then 1 else 0 end)::int`,
-      visaPending: sql<number>`sum(case when ${groupTripMembers.visaStatus} = 'pending' then 1 else 0 end)::int`,
-      visaApplied: sql<number>`sum(case when ${groupTripMembers.visaStatus} = 'applied' then 1 else 0 end)::int`,
-      visaApproved: sql<number>`sum(case when ${groupTripMembers.visaStatus} IN ('approved','received') then 1 else 0 end)::int`,
-      visaRejected: sql<number>`sum(case when ${groupTripMembers.visaStatus} = 'rejected' then 1 else 0 end)::int`,
+      total: sql<number>`count(*)::int`,
+      active: sql<number>`count(*) FILTER (WHERE ${groupTripMembers.status} <> 'cancelled')::int`,
+      confirmed: sql<number>`count(*) FILTER (WHERE ${groupTripMembers.status} = 'confirmed')::int`,
+      cancelled: sql<number>`count(*) FILTER (WHERE ${groupTripMembers.status} = 'cancelled')::int`,
+      visaPending: sql<number>`count(*) FILTER (WHERE ${groupTripMembers.status} <> 'cancelled' AND ${groupTripMembers.visaStatus} = 'pending')::int`,
+      visaApplied: sql<number>`count(*) FILTER (WHERE ${groupTripMembers.status} <> 'cancelled' AND ${groupTripMembers.visaStatus} = 'applied')::int`,
+      visaApproved: sql<number>`count(*) FILTER (WHERE ${groupTripMembers.status} <> 'cancelled' AND ${groupTripMembers.visaStatus} IN ('approved','received'))::int`,
+      visaReceived: sql<number>`count(*) FILTER (WHERE ${groupTripMembers.status} <> 'cancelled' AND ${groupTripMembers.visaStatus} = 'received')::int`,
+      visaRejected: sql<number>`count(*) FILTER (WHERE ${groupTripMembers.status} <> 'cancelled' AND ${groupTripMembers.visaStatus} = 'rejected')::int`,
     })
       .from(groupTripMembers)
       .where(and(
@@ -94,13 +97,16 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
     }
 
     await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(groupTrips).where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId))).for('update');
+      if (!current) throw new BusinessError('الرحلة غير موجودة', 404);
+      if (body.capacity != null) await assertGroupCapacity(tx, agencyId, id, Number(body.capacity), 0);
       const [saved] = await tx.update(groupTrips)
         .set(patch as Partial<typeof groupTrips.$inferInsert>)
         .where(and(eq(groupTrips.id, id), eq(groupTrips.agencyId, agencyId), eq(groupTrips.status, existing.status))).returning();
       if (!saved) throw new BusinessError('تغيّرت حالة المجموعة. أعد تحميلها.', 409);
       await tx.insert(auditLog).values({
         id: crypto.randomUUID(), agencyId, userId: uid, action: 'update', resource: 'group_trip',
-        resourceId: saved.id, after: { nameAr: saved.name, status: saved.status, pricePerPersonHalalas: saved.pricePerPersonHalalas, priceIncludesVat: saved.priceIncludesVat },
+        resourceId: saved.id, after: { nameAr: saved.name, status: saved.status, pricePerPersonHalalas: saved.pricePerPersonHalalas, priceIncludesVat: saved.priceIncludesVat, serviceType: saved.serviceType },
       });
     });
 

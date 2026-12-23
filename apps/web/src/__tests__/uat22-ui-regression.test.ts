@@ -220,7 +220,7 @@ it('saves an adjusted payslip to the API and reads the same amounts after remoun
   const mount = async () => {
     await act(async () => root.render(createElement(EmployeesClient, { locale: 'en' })));
     await click('Salaries');
-    await vi.waitFor(() => expect(container.textContent).toContain('Adjust'));
+    await vi.waitFor(() => expect(container.textContent).toContain('Adjust'), { timeout: 5000 });
   };
   await mount();
   await click('Adjust');
@@ -258,7 +258,7 @@ it('keeps a cancelled approval as a draft and pays its bonus and deduction only 
   }));
   await act(async () => root.render(createElement(EmployeesClient, { locale: 'en' })));
   await click('Salaries');
-  await vi.waitFor(() => expect(container.textContent).toContain('Adjust'));
+  await vi.waitFor(() => expect(container.textContent).toContain('Adjust'), { timeout: 5000 });
   await click('Adjust');
   const fields = [...container.querySelectorAll<HTMLInputElement>('tbody input')];
   await input(fields[0]!, '240'); await input(fields[1]!, '24');

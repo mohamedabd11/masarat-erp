@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { bookingServiceName } from '@/lib/booking-voucher';
 import { todayIsoDate } from '@/lib/report-dates';
 import { apiFetch } from '@/lib/api-client';
 import type { DashboardReport, DashboardMonth, ReportPeriod } from '@/lib/reports-dashboard-model';
@@ -75,9 +76,9 @@ export function useReportsData(agencyId: string | null): ReportsData {
     if (total === 0) return [];
     return [...(data?.typeMix ?? [])]
       .sort((a, b) => b.count - a.count)
-      .map(({ type, count, rev }) => {
+      .map(({ type, customTypeName, count, rev }) => {
         const meta = TYPE_META[type] ?? TYPE_META['other']!;
-        return { type, nameAr: meta.nameAr, nameEn: meta.nameEn, count, rev,
+        return { type, nameAr: bookingServiceName({serviceType:type,customTypeName},true), nameEn: bookingServiceName({serviceType:type,customTypeName},false), count, rev,
           pct: Math.round((count / total) * 100), color: meta.color, dot: meta.dot };
       });
   }, [data]);

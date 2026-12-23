@@ -123,7 +123,10 @@ describe.skipIf(SKIP_IF_NO_DB)('financial report authorization on PostgreSQL', (
       expect(text).toContain('24000');
     }
     expect((await supplierList(request('suppliers'))).status).toBe(403);
-    expect((await supplierOptions(request('bookings/supplier-options'))).status).toBe(403);
+    const operationalOptions = await supplierOptions(request('bookings/supplier-options'));
+    expect(operationalOptions.status).toBe(200);
+    const optionData = await operationalOptions.json();
+    for (const option of optionData.suppliers) expect(Object.keys(option).sort()).toEqual(['id','nameAr','nameEn']);
     expect((await bookingPlan(request(`bookings/${booking}/payment-plan`), { params: { id: booking } })).status).toBe(403);
     await assign('manager', '["bookings"]');
     expect((await createBookingPlan(request(`bookings/${booking}/payment-plan`, {}), { params: { id: booking } })).status).toBe(403);

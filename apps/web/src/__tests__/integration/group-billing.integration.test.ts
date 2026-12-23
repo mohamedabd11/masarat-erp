@@ -45,7 +45,7 @@ afterAll(async () => {
 describe.skipIf(SKIP_IF_NO_DB)('explicit group pricing and canonical finance', () => {
   it('requires explicit price basis, leaving legacy prices undecided', async () => {
     for (const priceIncludesVat of [undefined,null,'true']) expect((await createGroup(req({ name:'اختبار',pricePerPersonHalalas:24000,priceIncludesVat }))).status).toBe(400);
-    const created = await ok(createGroup(req({ name:'صريح',pricePerPersonHalalas:24000,priceIncludesVat:false })),201);
+    const created = await ok(createGroup(req({ name:'صريح',serviceType:'other',pricePerPersonHalalas:24000,priceIncludesVat:false })),201);
     expect(created.trip.priceIncludesVat).toBe(false);
     const ctx = await seed(null);
     expect((await read(ctx)).billing.totalHalalas).toBeNull();

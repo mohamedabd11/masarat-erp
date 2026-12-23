@@ -1,3 +1,4 @@
+import { assertGroupCapacity } from '@/lib/group-capacity';
 import { NextResponse } from 'next/server';
 import { eq, and, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -49,9 +50,16 @@ export async function POST(req: Request, { params }: RouteCtx) {
     if (status)     updates['status']     = status;
 
     const updated = await db.transaction(async tx => {
+      const [currentTrip] = await tx.select().from(groupTrips).where(and(eq(groupTrips.id, groupTripId), eq(groupTrips.agencyId, agencyId))).for('update');
+      if (!currentTrip || ['cancelled', 'completed'].includes(currentTrip.status)) throw new BusinessError('المجموعة غير متاحة للتعديل', 422);
       const scope = and(inArray(groupTripMembers.id, memberIds), eq(groupTripMembers.groupTripId, groupTripId), eq(groupTripMembers.agencyId, agencyId));
-      const locked = await tx.select({ bookingId: groupTripMembers.bookingId }).from(groupTripMembers).where(scope).orderBy(groupTripMembers.id).for('update');
+      const locked = await tx.select({ bookingId: groupTripMembers.bookingId, status: groupTripMembers.status }).from(groupTripMembers).where(scope).orderBy(groupTripMembers.id).for('update');
       if (status === 'cancelled' && locked.some(row => row.bookingId)) throw new BusinessError('يوجد عضو مرتبط بمستند مالي. راجع الفاتورة قبل الإلغاء الجماعي', 422);
+      if (status && status !== 'cancelled') {
+        const returning = locked.filter(row => row.status === 'cancelled');
+        if (returning.some(row => row.bookingId)) throw new BusinessError('لا يمكن إعادة تسجيل عضوية أُلغي حجزها المرتبط. أنشئ عضوية جديدة.', 422);
+        await assertGroupCapacity(tx, agencyId, groupTripId, currentTrip.capacity, returning.length);
+      }
       return tx.update(groupTripMembers).set(updates).where(scope).returning({ id: groupTripMembers.id });
     });
 

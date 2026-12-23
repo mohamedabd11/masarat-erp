@@ -70,7 +70,7 @@ interface CreateModalProps {
 
 function CreateModal({ isAr, locale, onClose, onCreated }: CreateModalProps) {
   const [name, setName]             = useState('');
-  const [serviceType, setServiceType] = useState('other');
+  const [serviceType, setServiceType] = useState('');
   const [departureDate, setDepartureDate] = useState('');
   const [returnDate, setReturnDate] = useState('');
   const [capacity, setCapacity]     = useState('');
@@ -128,6 +128,8 @@ function CreateModal({ isAr, locale, onClose, onCreated }: CreateModalProps) {
               {isAr ? 'نوع الخدمة' : 'Service Type'}
             </label>
             <Select
+              label={isAr ? 'نوع المجموعة' : 'Group type'}
+              placeholder={isAr ? 'اختر نوع المجموعة' : 'Select group type'} required
               value={serviceType}
               onChange={(e) => setServiceType(e.target.value)}
               options={Object.entries(SERVICE_LABELS).map(([k, v]) => ({ value: k, label: isAr ? v.ar : v.en }))}
@@ -171,7 +173,7 @@ function CreateModal({ isAr, locale, onClose, onCreated }: CreateModalProps) {
           {error && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
           <div className="flex gap-2 justify-end pt-2">
             <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={saving}>{isAr ? 'إلغاء' : 'Cancel'}</Button>
-            <Button type="submit" size="sm" disabled={saving || !priceBasis || !taxReady}>
+            <Button type="submit" size="sm" disabled={saving || !serviceType || !priceBasis || !taxReady}>
               {saving ? <Spinner size="sm" /> : (isAr ? 'إنشاء' : 'Create')}
             </Button>
           </div>

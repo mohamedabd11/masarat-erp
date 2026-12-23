@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: { params: { id: string;
     const { agencyId, uid, role, permissions, enabledModules } = await verifyAuth(request);
     assertRole(role, [...ROLES_ACCOUNTANT_UP]);
     if ((!userHasFeature(role, permissions ?? null, 'invoices') || !agencyModuleAllowsFeature(enabledModules ?? null, 'invoices'))) throw new BusinessError('ليس لديك صلاحية لفوترة العضو', 403);
-    const body = await request.json() as { customerId?: string; expectedTotalHalalas?: number };
+    const body = await request.json() as { customerId?: string; expectedTotalHalalas?: number; expectedServiceType?: string };
     if (!body || !Number.isSafeInteger(body.expectedTotalHalalas) || Number(body.expectedTotalHalalas) <= 0) throw new BusinessError('حدّث السعر الإجمالي للعضو قبل الفوترة', 400);
     const result = await withAgencyContext(agencyId, async tx => {
       await requireFeature(agencyId, 'invoices', tx);
@@ -31,6 +31,7 @@ export async function POST(request: Request, { params }: { params: { id: string;
           .orderBy(desc(invoices.createdAt)).limit(1);
         return { bookingId: booking.id, totalHalalas: booking.totalPriceHalalas, invoiceId: invoice?.id ?? null };
       }
+      if (body.expectedServiceType !== undefined && body.expectedServiceType !== trip.serviceType) throw new BusinessError('تغير تصنيف المجموعة. أعد تحميلها قبل فوترة عضو جديد.',409);
       if (member.status === 'cancelled' || ['cancelled','completed'].includes(trip.status)) throw new BusinessError('لا يمكن فوترة عضو جديد لمجموعة أو عضوية ملغاة أو مكتملة', 422);
       if (typeof trip.priceIncludesVat !== 'boolean') throw new BusinessError('حدد أولًا هل سعر المجموعة شامل الضريبة أم قبلها', 422);
       const [agency] = await tx.select({ registered: agencies.isVatRegistered, rate: agencies.vatRate }).from(agencies).where(eq(agencies.id, agencyId));

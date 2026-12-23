@@ -1,3 +1,4 @@
+import { assertGroupCapacity } from '@/lib/group-capacity';
 import { NextResponse } from 'next/server';
 import { eq, and, asc, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -37,28 +38,6 @@ export async function POST(req: Request, { params }: RouteCtx) {
     assertRole(role, [...ROLES_AGENT_UP]);
     const { id: groupTripId } = params;
 
-    const [trip] = await db.select({ id: groupTrips.id, status: groupTrips.status, capacity: groupTrips.capacity })
-      .from(groupTrips)
-      .where(and(eq(groupTrips.id, groupTripId), eq(groupTrips.agencyId, agencyId)));
-    if (!trip) return NextResponse.json({ error: 'الرحلة غير موجودة' }, { status: 404 });
-    if (trip.status === 'cancelled' || trip.status === 'completed') {
-      return NextResponse.json({ error: 'لا يمكن إضافة أعضاء لرحلة منتهية أو ملغاة' }, { status: 422 });
-    }
-
-    // Capacity check
-    if (trip.capacity !== null) {
-      const [countRow] = await db.select({ total: sql<number>`count(*)::int` })
-        .from(groupTripMembers)
-        .where(and(
-          eq(groupTripMembers.groupTripId, groupTripId),
-          eq(groupTripMembers.agencyId, agencyId),
-          sql`${groupTripMembers.status} != 'cancelled'`,
-        ));
-      if ((countRow?.total ?? 0) >= trip.capacity) {
-        return NextResponse.json({ error: `الرحلة وصلت إلى الطاقة الاستيعابية القصوى (${trip.capacity})` }, { status: 400 });
-      }
-    }
-
     const body   = await req.json() as Record<string, unknown>;
     const nameAr = (body['nameAr'] as string | undefined)?.trim();
     if (!nameAr) return NextResponse.json({ error: 'الاسم بالعربية مطلوب' }, { status: 400 });
@@ -73,7 +52,12 @@ export async function POST(req: Request, { params }: RouteCtx) {
     }
 
     const now = new Date();
-    const [member] = await db.transaction(async (tx) => tx.insert(groupTripMembers).values({
+    const member = await db.transaction(async tx => {
+      const [trip] = await tx.select().from(groupTrips).where(and(eq(groupTrips.id, groupTripId), eq(groupTrips.agencyId, agencyId))).for('update');
+      if (!trip) throw new BusinessError('الرحلة غير موجودة', 404);
+      if (['cancelled', 'completed'].includes(trip.status)) throw new BusinessError('لا يمكن إضافة أعضاء لرحلة منتهية أو ملغاة', 422);
+      await assertGroupCapacity(tx, agencyId, groupTripId, trip.capacity, 1);
+      const [created] = await tx.insert(groupTripMembers).values({
       id:             crypto.randomUUID(),
       agencyId,
       groupTripId,
@@ -92,7 +76,9 @@ export async function POST(req: Request, { params }: RouteCtx) {
       createdBy:      uid,
       createdAt:      now,
       updatedAt:      now,
-    }).returning());
+    }).returning();
+      return created;
+    });
 
     return NextResponse.json({ member }, { status: 201 });
   } catch (err) {
