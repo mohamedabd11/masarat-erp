@@ -32,5 +32,9 @@
   "schemaChanged": false,
   "liveUatPerformed": false,
   "liveFinancialOperationsPerformed": false,
-  "externalSubmissionsPerformed": false
+  "externalSubmissionsPerformed": false,
+  "eslint": {
+    "errors": 0,
+    "warnings": 3
+  }
 }
