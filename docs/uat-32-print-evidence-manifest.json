@@ -1,0 +1,444 @@
+{
+  "applicationSourceCommit": "10a613a9ce802be2a68daac9996be643146807d1",
+  "buildId": "uat32-erp-10a613a9",
+  "fileCount": 48,
+  "totalPages": 66,
+  "syntheticDataOnly": true,
+  "nativePrintDialogTested": false,
+  "liveQrIncluded": false,
+  "componentSha256": "e9617ecb96285671083c9a88233699f83bd526e54a28437ccfd2fa47725c3b40",
+  "files": [
+    {
+      "file": "pdfs/invoice-paid-ar-360.pdf",
+      "bytes": 206281,
+      "sha256": "ef59e9d6d909d3a645d2f58c7aa31ae3632a7a017a5d66b37712c3d019756489",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "ar",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-partial-ar-360.pdf",
+      "bytes": 226037,
+      "sha256": "8bb66d065fe951ed72da03b9d683416a87fab94a2e284739f1691af621856067",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "ar",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-credit-ar-360.pdf",
+      "bytes": 230459,
+      "sha256": "402e1f164896277168a5f9809890bcedba98bbd028ec9ef30ecec7c43bf9f5d4",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "ar",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-long-ar-360.pdf",
+      "bytes": 237938,
+      "sha256": "440fb05d430168e1e0d23165c66bd6028c2c1ca058f623552a3ba1a48168175b",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "ar",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-credit-before-ar-360.pdf",
+      "bytes": 207722,
+      "sha256": "3cb3fe2706e3032092ca7f1151a9d3e2bbb1fe7075cd25211c25f46a92c2213a",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "ar",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-credit-after-ar-360.pdf",
+      "bytes": 207520,
+      "sha256": "58917b3a6fc395edeab567d73f9bbb38c8ae47568ea71271f50f2d58da24a17e",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "ar",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-large-ar-360.pdf",
+      "bytes": 209747,
+      "sha256": "56fe24cace8faa0d72c5cba93013b88d092b70979cf3433b84c852b6041d7eec",
+      "pages": 1,
+      "scenario": "large",
+      "locale": "ar",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-large-tax-ar-360.pdf",
+      "bytes": 227090,
+      "sha256": "515a414ca55826621b4b484d2ea916f5fd871bc7ce59f119b9f310a6df84ebbd",
+      "pages": 1,
+      "scenario": "large-tax",
+      "locale": "ar",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-paid-ar-390.pdf",
+      "bytes": 206293,
+      "sha256": "c4d7eaf80f74f3c3e79b6945c47a3f2116298ae564ff5ad28019989afc3b98f9",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "ar",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-partial-ar-390.pdf",
+      "bytes": 226055,
+      "sha256": "1d0a6c680df00b1c96e0cdf4cfe2dc76643391e8c4f40e4beedf555f4b577455",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "ar",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-credit-ar-390.pdf",
+      "bytes": 230467,
+      "sha256": "97e9b0f6454eb57ad6068abfb07b8b2e7e3a14c1b970d6e944841eb93b71c5f3",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "ar",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-long-ar-390.pdf",
+      "bytes": 237950,
+      "sha256": "c2d328c1bc53ecbc76ad778f65e09c2d4ddfc84ab421a4b690155ec3d10455b6",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "ar",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-credit-before-ar-390.pdf",
+      "bytes": 207733,
+      "sha256": "8c2565d4490459ab89bc0022552ab9dfb88ca9809ce01871c32c135dfdb12a0a",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "ar",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-credit-after-ar-390.pdf",
+      "bytes": 207532,
+      "sha256": "4cb828e6ac6f8a81d923f19e78ef71112633384d84011378ea7fc1672064a577",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "ar",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-large-ar-390.pdf",
+      "bytes": 209763,
+      "sha256": "261a510924132e3af7c101585a4ce8f5bf854ee33ee10a8102240ab2573018ca",
+      "pages": 1,
+      "scenario": "large",
+      "locale": "ar",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-large-tax-ar-390.pdf",
+      "bytes": 227107,
+      "sha256": "c897da9a29f34765cb4d7f3385c9de2dbb95477e6945ba1bbfaade98a4122b83",
+      "pages": 1,
+      "scenario": "large-tax",
+      "locale": "ar",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-paid-ar-1280.pdf",
+      "bytes": 206417,
+      "sha256": "b94ebaeb6d08bead7e42a4de9c0362924d85193c8c11e2ac6213127a62ba5b3a",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "ar",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-partial-ar-1280.pdf",
+      "bytes": 226054,
+      "sha256": "014f022767d1ddc9238979d559d99383f2985f4b5585dbcfd45e78c4944209a3",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "ar",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-credit-ar-1280.pdf",
+      "bytes": 230471,
+      "sha256": "ca78a5509696b980f498d844aae71a2799ef8127146ec5d4354c66540647cd48",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "ar",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-long-ar-1280.pdf",
+      "bytes": 237948,
+      "sha256": "d2a9261804ce808122b84b1b5f2df8a382fec08c38ff77e552dcd898489a9f1e",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "ar",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-credit-before-ar-1280.pdf",
+      "bytes": 207727,
+      "sha256": "58cf0ea634c10ad78c71ea5e820a1df490ce12d4ace0aeb92fb791556730be00",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "ar",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-credit-after-ar-1280.pdf",
+      "bytes": 207532,
+      "sha256": "e37d47a289d5b06ce9306eba52e01cbb41ad54f08516a1e1ad74b7f45508634a",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "ar",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-large-ar-1280.pdf",
+      "bytes": 209761,
+      "sha256": "ef75dd7c8c829f4126cdd56c638c81a72379a0f73cb4d6560f10b89c96e5bda3",
+      "pages": 1,
+      "scenario": "large",
+      "locale": "ar",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-large-tax-ar-1280.pdf",
+      "bytes": 227104,
+      "sha256": "c5588a74374f6ebc2701056d9a33720eebd87150d3b12299480cdee13e23f0fe",
+      "pages": 1,
+      "scenario": "large-tax",
+      "locale": "ar",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-paid-en-360.pdf",
+      "bytes": 68048,
+      "sha256": "f13ecbbf7331e9e24ac322217402356a8aa615a2e95e122a0420557688b1a8f9",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "en",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-partial-en-360.pdf",
+      "bytes": 72373,
+      "sha256": "c6f9f45cb1092aa0aee176d806bbd49ed93d374f699cab13e7f6cec36763ed89",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "en",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-credit-en-360.pdf",
+      "bytes": 71605,
+      "sha256": "a89912d4d191275fc722a6bf9778792a7188093b139c101d52ccb096cbc8d8dc",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "en",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-long-en-360.pdf",
+      "bytes": 82421,
+      "sha256": "c66d73f8d25d7d236b1cf1d12eccfa0909de4c5aba092d320accdd52cc453a6c",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "en",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-credit-before-en-360.pdf",
+      "bytes": 68552,
+      "sha256": "c7738d0452774f1af71eff575475507f6f733f9310909d353f5ba8add274dcbb",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "en",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-credit-after-en-360.pdf",
+      "bytes": 68432,
+      "sha256": "5d7ecdc44315b31178bc58d98a97c16605b5f4cd3f6950bec7f61cbb1226ac29",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "en",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-large-en-360.pdf",
+      "bytes": 70495,
+      "sha256": "dd9e5d9ac15127c3fdd41452ac6657aa8269e88d7b260f0b4b775d3456fb34dc",
+      "pages": 1,
+      "scenario": "large",
+      "locale": "en",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-large-tax-en-360.pdf",
+      "bytes": 72784,
+      "sha256": "6e368d646cee3637110406d73eadec6193e5bfbc1059c67e3ffd3ccc4db70642",
+      "pages": 1,
+      "scenario": "large-tax",
+      "locale": "en",
+      "viewportWidth": 360
+    },
+    {
+      "file": "pdfs/invoice-paid-en-390.pdf",
+      "bytes": 67755,
+      "sha256": "7e065cae1da56cb77dd143a85d84f4aa966f406148993c3cddcc6658e50207d4",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "en",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-partial-en-390.pdf",
+      "bytes": 72220,
+      "sha256": "0651ca5e7dbd86e4169bbec19a6c7c075ace0ea3f65c069f3aad58e55ffc73bc",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "en",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-credit-en-390.pdf",
+      "bytes": 71450,
+      "sha256": "712cdccde100540bee36af406f2c11b685fba9e5adb9baab4cadfa6d34f33f9c",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "en",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-long-en-390.pdf",
+      "bytes": 82421,
+      "sha256": "25bb21fcf1798bc97adba543a7775aaf92bce3ca393eaef2842ae6152b49ad0e",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "en",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-credit-before-en-390.pdf",
+      "bytes": 68552,
+      "sha256": "60e73753252bad4f31d23ac8f0fc14a8cac2749ed3f27db341e9e20321299383",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "en",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-credit-after-en-390.pdf",
+      "bytes": 68432,
+      "sha256": "485c5228a798a860298f3674f5703c91f4b0be1d1c263a24674876695d4ab43b",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "en",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-large-en-390.pdf",
+      "bytes": 70494,
+      "sha256": "a41627a42ec2df6bddf77349b588202917841cf0a5c392074d06d5565c2f0ca0",
+      "pages": 1,
+      "scenario": "large",
+      "locale": "en",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-large-tax-en-390.pdf",
+      "bytes": 72864,
+      "sha256": "465b11e37d5bc9a26b3c87ea6e008ac4782ca28a3d5536a30ccc1ad1f297ab5e",
+      "pages": 1,
+      "scenario": "large-tax",
+      "locale": "en",
+      "viewportWidth": 390
+    },
+    {
+      "file": "pdfs/invoice-paid-en-1280.pdf",
+      "bytes": 67891,
+      "sha256": "0383f404009b24b1e80a35daea858cc80023dcacc8caad8b68f08dd927bc00a7",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "en",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-partial-en-1280.pdf",
+      "bytes": 72221,
+      "sha256": "2424b2a2a7e1afac6fe2c83edadc8a1a8dcc7571afe1dc821fb29af09c99c5dd",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "en",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-credit-en-1280.pdf",
+      "bytes": 71447,
+      "sha256": "f344c240abadcb3fe9c291e7da74a7f83e5d424880f1978081120f68a7102034",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "en",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-long-en-1280.pdf",
+      "bytes": 82418,
+      "sha256": "6456425914cfd6d1863206862509481fb4579249f71e3722c954bd770acea3d0",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "en",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-credit-before-en-1280.pdf",
+      "bytes": 68552,
+      "sha256": "0c7de719333066937e631708344a884597045b95b1f3580e68d241802a47a071",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "en",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-credit-after-en-1280.pdf",
+      "bytes": 68432,
+      "sha256": "ecd39d857785eb5cca3ea0cdeb3b9393020c3c13c96aad6aacb5fd8b09112f8b",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "en",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-large-en-1280.pdf",
+      "bytes": 70495,
+      "sha256": "17f8cf1f51128a2d3a785b8f33e8dfe0ad2fef59720b178f54e0af2f3784984d",
+      "pages": 1,
+      "scenario": "large",
+      "locale": "en",
+      "viewportWidth": 1280
+    },
+    {
+      "file": "pdfs/invoice-large-tax-en-1280.pdf",
+      "bytes": 72932,
+      "sha256": "a705c19452eda4b9e77020b4126badb93a9fe2f32663291834f6114e5d909bdd",
+      "pages": 1,
+      "scenario": "large-tax",
+      "locale": "en",
+      "viewportWidth": 1280
+    }
+  ]
+}
