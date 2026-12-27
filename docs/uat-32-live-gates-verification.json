@@ -1,0 +1,615 @@
+{
+  "recordedAt": "2026-12-27T20:01:47.543Z",
+  "scope": "developer_verification_on_existing_preview",
+  "userUAT32": {
+    "cases": 12,
+    "pass": 11,
+    "partial": 1,
+    "fail": 0,
+    "unchanged": true
+  },
+  "releaseDecision": "NO-GO",
+  "deployment": {
+    "checkedAt": "2026-12-27T20:00:23.955Z",
+    "url": "https://masarat-erp-preview-1339.vercel.app",
+    "buildId": "uat32-erp-10a613a9",
+    "deploymentId": "dpl_2VWfUkRJCw3WhUYnjvWGi3UQKk1L",
+    "sourceCommit": "10a613a9ce802be2a68daac9996be643146807d1",
+    "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+    "buildMarkerAsset": "/_next/static/chunks/app/%5Blocale%5D/(dashboard)/layout-4133c5b5afd37031.js",
+    "healthStatus": 200,
+    "db": "connected",
+    "ok": true,
+    "newDeployment": false,
+    "aliasChanged": false
+  },
+  "roleAndSubscriptionHttp": {
+    "base": "uat32-erp-10a613a9",
+    "checkedAt": "2026-12-27T19:47:16.519Z",
+    "checks": [
+      {
+        "identity": "viewer",
+        "path": "/api/users/me",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/bookings",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/invoices",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/suppliers",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/settings",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/admin/action",
+        "method": "POST",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/users/me",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/bookings",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/invoices",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/suppliers",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/settings",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/admin/action",
+        "method": "POST",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/users/me",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/bookings",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/invoices",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/suppliers",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/settings",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/admin/action",
+        "method": "POST",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/customers",
+        "method": "POST",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/invoices/create",
+        "method": "POST",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "aAccountant",
+        "path": "/api/invoices/[private-id]",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/invoices/[private-id]",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "aAccountant",
+        "path": "/api/invoices/[private-id]",
+        "method": "GET",
+        "status": 404,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/invoices/[private-id]",
+        "method": "GET",
+        "status": 404,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "identity": "active1",
+        "path": "/api/settings",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "active1",
+        "path": "/api/auth/account-status",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "active2",
+        "path": "/api/auth/account-status",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "active1",
+        "path": "/api/customers",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "active2",
+        "path": "/api/customers",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "root",
+        "path": "/api/admin/action",
+        "method": "POST",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "active1",
+        "path": "/api/customers",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "active2",
+        "path": "/api/customers",
+        "method": "GET",
+        "status": 403,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "identity": "active1",
+        "path": "/api/auth/account-status",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "active2",
+        "path": "/api/auth/account-status",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "root",
+        "path": "/api/admin/action",
+        "method": "POST",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "active1",
+        "path": "/api/customers",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "active2",
+        "path": "/api/customers",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "identity": "active1",
+        "path": "/api/settings",
+        "method": "GET",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      }
+    ],
+    "subscription": {
+      "independentAgency": true,
+      "twoDistinctRefreshSessions": true,
+      "entitlementsPreserved": true,
+      "statusBefore": "active",
+      "statusAfter": "active",
+      "datesPreserved": true,
+      "maxUsersPreserved": true,
+      "modulesPreserved": true,
+      "entitlementsBefore": {
+        "plan": "active",
+        "subscriptionStatus": "active",
+        "isActive": true,
+        "subscriptionStartsAt": "2026-12-27T18:51:59.109Z",
+        "subscriptionEndDate": "2027-01-26T18:51:59.109Z",
+        "maxUsers": 2,
+        "enabledModules": null,
+        "trialEndDate": "2027-01-10T18:59:21.908Z"
+      },
+      "entitlementsAfter": {
+        "plan": "active",
+        "subscriptionStatus": "active",
+        "isActive": true,
+        "subscriptionStartsAt": "2026-12-27T18:51:59.109Z",
+        "subscriptionEndDate": "2027-01-26T18:51:59.109Z",
+        "maxUsers": 2,
+        "enabledModules": null,
+        "trialEndDate": "2027-01-10T18:59:21.908Z"
+      }
+    },
+    "roleDatabasePreserved": true,
+    "seatLimitPreserved": 5,
+    "noFinancialWrites": true,
+    "complete": true
+  },
+  "roleBoundaryHttp": {
+    "checkedAt": "2026-12-27T19:55:03.310Z",
+    "checks": [
+      {
+        "identity": "viewer",
+        "path": "/api/bookings",
+        "method": "GET",
+        "expected": 200,
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/bookings/[private-id]",
+        "method": "GET",
+        "expected": 200,
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/supplier-payments",
+        "method": "GET",
+        "expected": 403,
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/customers/[private-id]",
+        "method": "GET",
+        "expected": 404,
+        "status": 404,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "path": "/api/bookings/[private-id]",
+        "method": "PATCH",
+        "expected": 403,
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/bookings",
+        "method": "GET",
+        "expected": 200,
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/bookings/[private-id]",
+        "method": "GET",
+        "expected": 200,
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/supplier-payments",
+        "method": "GET",
+        "expected": 403,
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "path": "/api/customers/[private-id]",
+        "method": "GET",
+        "expected": 404,
+        "status": 404,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/payments",
+        "method": "GET",
+        "expected": 200,
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/reports/aging",
+        "method": "GET",
+        "expected": 200,
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/settings",
+        "method": "PATCH",
+        "expected": 403,
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "bOwner",
+        "path": "/api/settings",
+        "method": "GET",
+        "expected": 200,
+        "status": 200,
+        "pass": true
+      }
+    ],
+    "assertions": [
+      {
+        "identity": "viewer",
+        "check": "booking_list_and_detail_cost_profit_supplier_redaction",
+        "pass": true,
+        "bookingsObserved": 17
+      },
+      {
+        "identity": "bookings",
+        "check": "booking_list_and_detail_cost_profit_supplier_redaction",
+        "pass": true,
+        "bookingsObserved": 17
+      },
+      {
+        "check": "B_users_roles_permissions_activity_updatedAt_and_seat_limit_unchanged",
+        "pass": true,
+        "users": 5,
+        "maxUsers": 5
+      }
+    ],
+    "complete": true
+  },
+  "historical": {
+    "measuredAt": "2026-12-27T19:52:20.947Z",
+    "technicalCutoff": "2026-12-27",
+    "cutoffApproved": false,
+    "financialWrites": false,
+    "agencies": {
+      "A": {
+        "openingHalalas": 2222,
+        "agingHalalas": 138834,
+        "subledgerHalalas": 141056,
+        "gl1120Halalas": 138834,
+        "differenceHalalas": -2222,
+        "trialBalanced": true,
+        "journalToTrialMatched": true,
+        "controls": {
+          "1120": {
+            "debit": 872774,
+            "credit": 733940,
+            "balance": 138834
+          },
+          "1350": {
+            "debit": 9500,
+            "credit": 0,
+            "balance": 9500
+          },
+          "2150": {
+            "debit": 0,
+            "credit": 10277,
+            "balance": 10277
+          },
+          "2300": {
+            "debit": 90743,
+            "credit": 106687,
+            "balance": 15944
+          }
+        },
+        "customerStatementAvailable": false
+      },
+      "B": {
+        "openingHalalas": 1234,
+        "agingHalalas": 219050,
+        "subledgerHalalas": 220284,
+        "gl1120Halalas": 219050,
+        "differenceHalalas": -1234,
+        "trialBalanced": true,
+        "journalToTrialMatched": true,
+        "controls": {
+          "1120": {
+            "debit": 258085,
+            "credit": 39035,
+            "balance": 219050
+          },
+          "1350": {
+            "debit": 7100,
+            "credit": 0,
+            "balance": 7100
+          },
+          "2150": {
+            "debit": 500,
+            "credit": 8300,
+            "balance": 7800
+          },
+          "2300": {
+            "debit": 4900,
+            "credit": 4900,
+            "balance": 0
+          }
+        },
+        "customerStatementAvailable": true
+      }
+    },
+    "reviewerApproval": false,
+    "bsp": {
+      "cutoffClearingHalalas": 7100,
+      "payableHalalas": 7800,
+      "afterCutoffEntries": 2,
+      "decision": "pending_documentary_review"
+    }
+  },
+  "engineerHttpChecks": 51,
+  "additionalDataAssertions": 3,
+  "rolesUi": "pending_manual_browser_signin",
+  "nativePrint": "pending_manual_browser_signin",
+  "credentials": {
+    "privateFilePrepared": true,
+    "accounts": 6,
+    "secretsIncludedInRepository": false
+  },
+  "provisioning": {
+    "priorAuthorizedPrivatePreviewJob": true,
+    "bExistingPasswordsRotated": 3,
+    "bRolesPermissionsAndFiveSeatLimitPreserved": true,
+    "independentSyntheticActiveAgencyCreated": true
+  },
+  "thisResumedRound": {
+    "applicationCodeChanged": false,
+    "schemaChanged": false,
+    "newDeployment": false,
+    "financialWritesToAB": false,
+    "historicalAdjustment": false,
+    "productionChanged": false,
+    "externalZatcaOrGdsSubmission": false,
+    "subscriptionCycleTarget": "independent_synthetic_preview_agency_only"
+  },
+  "isolatedLoadAndRecovery": {
+    "sourceDocumentationCommit": "3083302",
+    "repeatedHere": false,
+    "scopePreserved": true
+  },
+  "accountingDecision": {
+    "technicalCutoff": "2026-12-27",
+    "approvedCutoff": false,
+    "reviewerApproval": false,
+    "decision": "pending_documentary_review"
+  }
+}
