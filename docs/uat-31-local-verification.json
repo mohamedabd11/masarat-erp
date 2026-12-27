@@ -1,0 +1,57 @@
+{
+  "targetedSuites": [
+    {
+      "passed": 27,
+      "files": 4,
+      "durationSeconds": 14.28
+    },
+    {
+      "passed": 50,
+      "files": 3,
+      "durationSeconds": 18.55
+    }
+  ],
+  "targetedTotal": {
+    "passed": 77,
+    "files": 7,
+    "skipped": 0
+  },
+  "fullSuiteRerun": false,
+  "typescript": "passed",
+  "eslint": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "browser": {
+    "checks": 108,
+    "pdfFiles": 36,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "widths": [
+      360,
+      390,
+      1280
+    ],
+    "syntheticDataOnly": true,
+    "refundableCreditBeforeAfterRefundVerified": true,
+    "refundableCreditVerifiedInEnglishPdfText": true,
+    "invoicePlanStatusAndCreationGuardsVerified": true,
+    "bookingCancellationLabelPreserved": true,
+    "customerMetricDefinitionsVerified": true,
+    "longInvoiceLines": 60
+  },
+  "backendPostingLogicChanged": false,
+  "schemaChanged": false,
+  "historicalRecordsChanged": false,
+  "existingUsersChanged": false,
+  "subscriptionChangesPerformed": false,
+  "previewFinancialWritesPerformed": false,
+  "externalSubmissionsPerformed": false,
+  "physicalDevicePrintDialogTested": false,
+  "liveQrAcceptanceTested": false,
+  "disasterRecoveryPerformed": false,
+  "loadTestPerformed": false,
+  "liveUatPerformed": false
+}

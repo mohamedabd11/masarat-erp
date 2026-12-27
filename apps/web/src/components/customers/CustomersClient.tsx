@@ -117,8 +117,8 @@ export function CustomersClient({ locale }: CustomersClientProps) {
         {[
           { icon: Users,     bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'إجمالي العملاء' : 'Total Customers', value: formatCount(total, fmtLocale) },
           { icon: Crown,     bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'عملاء نشطين' : 'Active Customers',   value: formatCount(vipCount, fmtLocale) },
-          { icon: TrendingUp,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'قيمة حجوزات العملاء' : 'Customer Booking Value',   value: formatCurrency(totalSpent, fmtLocale) },
-          { icon: BookOpen,  bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'متوسط الإنفاق' : 'Average Spend',     value: formatCurrency(avgSpend, fmtLocale) },
+          { icon: TrendingUp,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'قيمة الحجوزات غير الملغاة' : 'Non-cancelled Booking Value',   value: formatCurrency(totalSpent, fmtLocale) },
+          { icon: BookOpen,  bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'متوسط قيمة الحجوزات لكل عميل' : 'Average Booking Value per Customer',     value: formatCurrency(avgSpend, fmtLocale) },
         ].map(k => (
           <div key={k.label} className={cn('bg-white rounded-xl border border-slate-200 shadow-sm p-4 border-s-4', k.accent)}>
             <div className="flex items-center justify-between">
@@ -133,6 +133,10 @@ export function CustomersClient({ locale }: CustomersClientProps) {
           </div>
         ))}
       </div>
+
+      <p className="text-xs text-slate-500">{isAr
+        ? 'مقاييس القائمة تشمل الحجوزات غير الملغاة فقط. المتوسط = قيمتها ÷ عدد العملاء في نتائج الفلتر، بما فيهم من لا حجوزات لهم. هذه قيم حجوزات وليست صافي الفواتير أو المحصّل النقدي.'
+        : 'Directory metrics include only non-cancelled bookings. Average = booking value ÷ all customers matching the filters, including those with no bookings. These are booking values, not net invoices or cash collected.'}</p>
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex gap-1 overflow-x-auto pb-px flex-1">
@@ -163,8 +167,8 @@ export function CustomersClient({ locale }: CustomersClientProps) {
           <select aria-label={isAr?'ترتيب العملاء':'Sort customers'} value={sort} onChange={e => setSort(e.target.value as SortKey)}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
             <option value="newest">{isAr ? 'الأحدث' : 'Newest'}</option>
-            <option value="bookings">{isAr ? 'الأكثر حجزاً' : 'Most Bookings'}</option>
-            <option value="spent">{isAr ? 'الأعلى إنفاقاً' : 'Highest Spend'}</option>
+            <option value="bookings">{isAr ? 'الأكثر حجزًا (غير الملغاة)' : 'Most Non-cancelled Bookings'}</option>
+            <option value="spent">{isAr ? 'الأعلى قيمة حجوزات' : 'Highest Booking Value'}</option>
           </select>
         </div>
       </div>
@@ -198,7 +202,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                       {c.phone ? <span dir="ltr">{c.phone}</span> : <span>{c.nationality ?? '—'}</span>}
                     </span>
                     <span className="text-xs text-slate-500">
-                      {formatCount(c.bookingCount, fmtLocale)} {isAr ? 'حجز' : 'bookings'}
+                      {formatCount(c.bookingCount, fmtLocale)} {isAr ? 'حجز غير ملغى' : 'non-cancelled bookings'}
                     </span>
                   </MobileItemFooter>
                 </MobileListItem>
@@ -214,8 +218,8 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                   <th className="text-start ps-6 pe-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'العميل' : 'Customer'}</th>
                   <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden sm:table-cell">{isAr ? 'التواصل' : 'Contact'}</th>
                   <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden md:table-cell">{isAr ? 'الجنسية' : 'Nationality'}</th>
-                  <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden lg:table-cell">{isAr ? 'الحجوزات' : 'Bookings'}</th>
-                  <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'إجمالي الإنفاق' : 'Total Spent'}</th>
+                  <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden lg:table-cell">{isAr ? 'حجوزات غير ملغاة' : 'Non-cancelled Bookings'}</th>
+                  <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'قيمة الحجوزات غير الملغاة' : 'Non-cancelled Booking Value'}</th>
                   <th className="text-end pe-5 px-3 py-3.5" />
                 </tr>
               </thead>

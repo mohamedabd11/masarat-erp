@@ -8,7 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { PrintableInvoice } from '@/components/invoices/PrintableInvoice';
 import { apiFetch } from '@/lib/api-client';
 import type { ComponentProps } from 'react';
-import { invoiceOutstanding } from '@/lib/invoice-presentation';
+import { invoiceOutstanding, refundableCustomerCredit } from '@/lib/invoice-presentation';
 import type { Invoice } from '@/lib/schema';
 
 type PrintableInvoiceData = ComponentProps<typeof PrintableInvoice>['invoice'];
@@ -124,7 +124,7 @@ export default function PrintInvoicePage({
             totalVatHalalas:        totalVat,
             grandTotalHalalas:      grandTotal,
           },
-          settlement:{paidHalalas:inv.paidHalalas,creditedHalalas:inv.creditedHalalas,remainingHalalas:invoiceOutstanding(inv),asOf:new Date().toISOString()},
+          settlement:{paidHalalas:inv.paidHalalas,creditedHalalas:inv.creditedHalalas,remainingHalalas:invoiceOutstanding(inv),refundableCreditHalalas:refundableCustomerCredit(inv),asOf:new Date().toISOString()},
           qrCodeData:  zatcaQrDataUrl,
           zatcaStatus: 'not_submitted',
         };

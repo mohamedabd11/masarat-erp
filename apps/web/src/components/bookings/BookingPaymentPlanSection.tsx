@@ -46,6 +46,7 @@ interface Installment {
 interface Props {
   bookingId?:     string;
   invoiceId?:     string;
+  invoiceStatus?: string;
   onChanged?:     () => void;
   bookingNumber:  string;
   hasInvoice:     boolean;
@@ -324,6 +325,7 @@ function PayInstallmentModal({ path, installment, isAr, onClose, onPaid }: PayIn
 export function BookingPaymentPlanSection({
   bookingId,
   invoiceId,
+  invoiceStatus,
   onChanged,
   bookingNumber,
   hasInvoice,
@@ -434,7 +436,15 @@ export function BookingPaymentPlanSection({
         ) : !plan ? (
           <div className="py-6 text-center text-slate-400 text-sm">
             {isCancelled
-              ? (isAr ? 'الحجز ملغى' : 'Booking is cancelled')
+              ? (invoiceId
+                ? invoiceStatus === 'cancelled'
+                  ? (isAr ? 'الفاتورة ملغاة؛ لا توجد خطة أقساط نشطة' : 'Invoice cancelled; no active payment plan')
+                  : invoiceStatus === 'draft'
+                    ? (isAr ? 'الفاتورة مسودة؛ لا توجد خطة أقساط نشطة' : 'Draft invoice; no active payment plan')
+                    : ['credit_noted', 'refunded'].includes(invoiceStatus ?? '')
+                      ? (isAr ? 'تمت تسوية الفاتورة؛ لا توجد خطة أقساط نشطة' : 'Invoice settled; no active payment plan')
+                      : (isAr ? 'لا توجد خطة أقساط نشطة' : 'No active payment plan')
+                : (isAr ? 'الحجز ملغى' : 'Booking is cancelled'))
               : !hasInvoice
                 ? (isAr ? 'أصدر الفاتورة أولاً لإنشاء خطة أقساط' : 'Issue an invoice first to create a payment plan')
                 : (isAr ? 'لا توجد خطة أقساط نشطة' : 'No active payment plan')}

@@ -531,17 +531,20 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
 
           {/* KPIs */}
           <div className="space-y-3">
+            {canReadStatement && <p className="text-xs text-slate-500">{isAr
+              ? 'صافي الفواتير يشمل تخفيض الإشعارات الدائنة ويستبعد المسودات والملغاة؛ يختلف عن قيمة الحجوزات غير الملغاة في القائمة وعن المحصّل النقدي.'
+              : 'Net invoices deduct credit notes and exclude drafts and cancelled invoices; this differs from non-cancelled booking value in the directory and from cash collected.'}</p>}
             {[
               {
                 icon: <BookOpen size={16} />,
                 bg: 'bg-brand-50', color: 'text-brand-600',
-                label: isAr ? 'إجمالي الحجوزات' : 'Total Bookings',
+                label: isAr ? 'كل الحجوزات (بما فيها الملغاة)' : 'All Bookings (Including Cancelled)',
                 value: customer.totalBookings.toString(),
               },
               {
                 icon: <TrendingUp size={16} />,
                 bg: 'bg-emerald-50', color: 'text-emerald-600',
-                label: isAr ? 'إجمالي الإنفاق' : 'Total Spent',
+                label: isAr ? 'صافي الفواتير بعد الإشعارات' : 'Net Invoices after Credit Notes',
                 value: formatCurrency(customer.totalSpentHalalas, fmtLoc),
               },
               {

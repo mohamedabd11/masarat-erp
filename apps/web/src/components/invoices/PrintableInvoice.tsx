@@ -60,7 +60,7 @@ interface PrintableInvoiceData {
     totalVatHalalas: number;
     grandTotalHalalas: number;
   };
-  settlement?: {paidHalalas:number;creditedHalalas:number;remainingHalalas:number;asOf:string};
+  settlement?: {paidHalalas:number;creditedHalalas:number;remainingHalalas:number;refundableCreditHalalas:number;asOf:string};
   qrCodeData?: string;
   digitalSignature?: string;
   zatcaStatus?: string;
@@ -392,6 +392,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
                     [isAr?'صافي المحصّل بعد الاستردادات':'Net collected after refunds',invoice.settlement.paidHalalas],
                     [isAr?'تخفيضات الإشعارات الدائنة':'Credit note reductions',invoice.settlement.creditedHalalas],
                     [isAr?'المتبقي المستحق للتحصيل':'Remaining collectible',invoice.settlement.remainingHalalas],
+                    [isAr?'رصيد دائن قابل للاسترداد':'Refundable customer credit',invoice.settlement.refundableCreditHalalas],
                   ].map(([label,value])=><div key={String(label)} className="flex justify-between gap-2"><span>{label}</span><strong>{formatCurrency(Number(value),fmtLocale)}</strong></div>)}
                 </>}
                 <p className="text-slate-500">{new Date(invoice.settlement.asOf).toLocaleString(fmtLocale)} · {isAr?'لقطة للتسوية؛ إجمالي المستند الأصلي أعلاه ثابت':'Settlement snapshot; the original document total above is unchanged'}</p>

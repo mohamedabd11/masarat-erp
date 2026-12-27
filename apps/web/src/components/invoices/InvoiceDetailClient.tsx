@@ -325,6 +325,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
       {!!invoice.bookingId && !isCreditNote && <InvoiceSupplier key={invoice.id} invoiceId={invoiceId} locale={locale} />}
       {!isCreditNote && <BookingPaymentPlanSection invoiceId={invoiceId} bookingId={invoice.bookingId || undefined}
         bookingNumber={invoice.bookingNumber ?? invoice.invoiceNumber} locale={locale} hasInvoice
+        invoiceStatus={invoice.status}
         isCancelled={['cancelled', 'refunded', 'credit_noted', 'draft'].includes(invoice.status)}
         totalHalalas={invoice.totalHalalas} paidHalalas={invoice.paidHalalas}
         onChanged={() => setPlanRefresh(value => value + 1)} />}
