@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useState, useEffect } from 'react';
+import { CustomerOpeningSection } from '@/components/customers/CustomerOpeningSection';
 import Link from 'next/link';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { Card } from '@/components/ui/Card';
@@ -145,6 +146,8 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
 
   const { canAccess, isLoading } = useSubscription();
   const canReadStatement = !isLoading && canAccess('invoices') && canAccess('payments');
+  const [reloadCustomer,setReloadCustomer]=useState(0);
+  const canPostOpening=!isLoading&&canAccess('accounting')&&['owner','admin','manager','accountant'].includes(user?.claims?.role??'');
   const canReadBookings = !isLoading && canAccess('bookings');
   const [customer, setCustomer]               = useState<CustomerData | null>(null);
   const [loading, setLoading]                 = useState(true);
@@ -226,6 +229,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           recentInvoices?: ApiInvoice[];
           recentPayments?: ApiPayment[];
           recentReceipts?: ApiPayment[];
+          openingEntries?: {id:string;date:string;entryNumber:string;reference:string|null;source:string;debitHalalas:number;creditHalalas:number}[];
           statementTruncated?: boolean;
         }>(`/api/customers/${id}`);
         if (cancelled) return;
@@ -246,10 +250,15 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
         // 3. Build statement entries
         const statement: StatementEntry[] = [];
 
-        if (custRes.statement?.openingBalanceHalalas) {
+        for(const entry of custRes.openingEntries??[]){
+          const reverse=entry.source==='customer_opening_reversal';
+          statement.push({id:entry.id,date:new Date(entry.date),type:'adjustment',reference:entry.entryNumber,
+            descAr:reverse?'عكس رصيد افتتاحي':'رصيد افتتاحي مرحّل',descEn:reverse?'Opening reversal':'Posted opening balance',debitH:entry.debitHalalas,creditH:entry.creditHalalas});
+        }
+        if (!custRes.openingEntries?.length && custRes.statement?.openingBalanceHalalas) {
           statement.push({
             id: 'opening', date: new Date(0), type: 'adjustment', reference: '—',
-            descAr: 'رصيد افتتاحي', descEn: 'Opening balance',
+            descAr: 'رصيد افتتاحي سابق غير مرحّل بهذا المسار', descEn: 'Legacy opening balance without a posting in this workflow',
             debitH: custRes.statement.openingBalanceHalalas, creditH: 0,
           });
         }
@@ -346,7 +355,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
 
     void load();
     return () => { cancelled = true; };
-  }, [id, user, isAr, isLoading, canReadStatement, canReadBookings]);
+  }, [id, user, isAr, isLoading, canReadStatement, canReadBookings, reloadCustomer]);
 
   // ── Loading state ─────────────────────────────────────────────────────────
 
@@ -596,6 +605,8 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
               </div>
             </Card>
           )}
+
+          {canPostOpening&&<CustomerOpeningSection customerId={id} isAr={isAr} onChanged={()=>setReloadCustomer(n=>n+1)} />}
 
           {/* Statement table */}
           {enriched.length > 0 && (

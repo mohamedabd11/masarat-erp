@@ -8,6 +8,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { PrintableInvoice } from '@/components/invoices/PrintableInvoice';
 import { apiFetch } from '@/lib/api-client';
 import type { ComponentProps } from 'react';
+import { invoiceOutstanding } from '@/lib/invoice-presentation';
 import type { Invoice } from '@/lib/schema';
 
 type PrintableInvoiceData = ComponentProps<typeof PrintableInvoice>['invoice'];
@@ -36,7 +37,7 @@ export default function PrintInvoicePage({
         if (cancelled) return;
 
         const grandTotal      = inv.totalHalalas;
-        const subtotalExclVat = inv.subtotalHalalas || Math.round(grandTotal / 1.15);
+        const subtotalExclVat = inv.subtotalHalalas ?? (grandTotal - inv.vatHalalas);
         const totalVat        = inv.vatHalalas;
         const isVatRegistered = !!(ag['isVatRegistered']) || (inv.vatHalalas > 0) || inv.isEInvoice;
 
@@ -91,7 +92,7 @@ export default function PrintInvoicePage({
           uuid:            inv.zatcaUuid ?? '',
           issueDate:       new Date(inv.issueDate),
           dueDate:         inv.dueDate ? new Date(inv.dueDate) : undefined,
-          invoiceTypeCode: (inv.type as '388' | '381' | '383') ?? '388',
+          invoiceTypeCode: (inv.type as '380' | '388' | '381' | '383') ?? '388',
           currency:        'SAR',
           seller: {
             nameAr:          (ag['nameAr'] as string | undefined) || inv.sellerNameAr || '',
@@ -123,6 +124,7 @@ export default function PrintInvoicePage({
             totalVatHalalas:        totalVat,
             grandTotalHalalas:      grandTotal,
           },
+          settlement:{paidHalalas:inv.paidHalalas,creditedHalalas:inv.creditedHalalas,remainingHalalas:invoiceOutstanding(inv),asOf:new Date().toISOString()},
           qrCodeData:  zatcaQrDataUrl,
           zatcaStatus: 'not_submitted',
         };

@@ -1,3 +1,4 @@
+import { openingBalanceAsOf } from './customer-opening';
 /**
  * Accounts-Receivable aging — server-side aggregation (B4/B6).
  *
@@ -341,7 +342,7 @@ async function agencyRollup(
   const glReceivableWithOpening = glReceivableBalance + Number(openingRow?.opening ?? 0);
 
   // Opening receivables have no invoice due date. Keep them out of all age buckets.
-  const [openings] = await db.select({ total: sql<string>`sum(${customers.openingBalanceHalalas})` })
+  const [openings] = await db.select({ total: sql<string>`sum(${openingBalanceAsOf(agencyId,asOfStr)})` })
     .from(customers).where(eq(customers.agencyId, agencyId));
   const openingBalanceHalalas = Number(openings?.total ?? 0);
   const subledgerTotal = summary.totalOutstanding + openingBalanceHalalas;

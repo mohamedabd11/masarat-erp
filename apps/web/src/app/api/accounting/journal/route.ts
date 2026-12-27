@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     if (body.source === 'closing') {
       return NextResponse.json({ error: 'قيد الإقفال مخصص لإقفال السنة المالية' }, { status: 400 });
     }
-    if (body.source === 'manual_reversal' || body.source === VOUCHER_RECLASSIFICATION || body.source === 'owner_funding') {
+    if (body.source === 'manual_reversal' || body.source === VOUCHER_RECLASSIFICATION || body.source === 'owner_funding' || body.source === 'customer_opening' || body.source === 'customer_opening_reversal') {
       return NextResponse.json({ error: 'استخدم إجراء تصحيح السند أو إثبات التمويل المخصص' }, { status: 400 });
     }
     if (!body.date || !isStrictIsoDate(body.date)) {

@@ -29,6 +29,7 @@ vi.mock('@/lib/api-auth', () => ({
   verifyAuth: mockVerifyAuth,
   assertRole: mockAssertRole,
   ApiAuthError,
+  BusinessError: class BusinessError extends ApiAuthError {},
   ROLES_AGENT_UP: ['owner', 'admin', 'manager', 'accountant', 'staff', 'agent'],
 }));
 

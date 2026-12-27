@@ -1,3 +1,4 @@
+import { readOpeningHistory } from '@/lib/customer-opening';
 import { unreversedReceipt, customerDocument, refundableCreditAmount } from '@/lib/customer-deposits';
 import { NextResponse } from 'next/server';
 import { eq, and, desc, count, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
@@ -167,6 +168,7 @@ async function readCustomer(db: Tx, agencyId: string, id: string, canReadStateme
     .orderBy(desc(bookings.createdAt))
     .limit(10);
 
+  const openingEntries = await readOpeningHistory(db,agencyId,id);
   const totalInvoiced = Number(invoiceSummary?.totalInvoiced ?? 0);
   const totalPaid     = Number(paymentSummary?.totalPaid ?? 0) + Number(receiptSummary?.total ?? 0);
 
@@ -190,6 +192,7 @@ async function readCustomer(db: Tx, agencyId: string, id: string, canReadStateme
       || Number(receiptSummary?.count ?? 0) > recentReceipts.length,
     recentPayments,
     recentInvoices,
+    openingEntries,
     recentBookings,
   });
 }
@@ -249,6 +252,7 @@ export async function PATCH(
       const [existing] = await tx.select().from(customers)
         .where(and(eq(customers.id, id), eq(customers.agencyId, agencyId))).for('update');
       if (!existing) return null;
+      if(body.openingBalanceHalalas!==undefined&&body.openingBalanceHalalas!==existing.openingBalanceHalalas)throw new BusinessError('تعديل الرصيد يتطلب مستند افتتاحي أو عكسًا عبر مساره المخصص؛ لا تعديل مباشر على ملف العميل',422);
       const version=body.expectedUpdatedAt;
       if(version!==undefined&&(typeof version!=='string'||!Number.isFinite(Date.parse(version))))throw new BusinessError('نسخة بيانات العميل غير صالحة',400);
       if(version!==undefined&&Date.parse(version)!==existing.updatedAt.getTime())throw new CustomerVersionConflict();
@@ -300,7 +304,8 @@ export async function DELETE(
       if (!existing) return NextResponse.json({ error: 'العميل غير موجود' }, { status: 404 });
       const [linked] = await tx.select({ id: invoices.id }).from(invoices)
         .where(and(customerDocument(agencyId, id), eq(invoices.agencyId, agencyId))).limit(1);
-      if (existing.openingBalanceHalalas !== 0 || linked) {
+      const openingHistory = await readOpeningHistory(tx,agencyId,id);
+      if (existing.openingBalanceHalalas !== 0 || linked || openingHistory.length) {
         throw new BusinessError(blocked, 422);
       }
       await tx.delete(customers).where(and(eq(customers.id, id), eq(customers.agencyId, agencyId)));

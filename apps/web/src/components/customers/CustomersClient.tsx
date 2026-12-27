@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
@@ -56,41 +56,45 @@ export function CustomersClient({ locale }: CustomersClientProps) {
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [sort, setSort]             = useState<SortKey>('newest');
 
-  useEffect(() => {
-    if (!user?.agencyId) { setLoading(false); return; }
+  const [query,setQuery] = useState('');
+  const [pagination,setPagination] = useState<{page:number;total:number;totalPages:number}|null>(null);
+  const [summary,setSummary] = useState<{total:number;active:number;totalSpentHalalas:number;averageSpentHalalas:number}|null>(null);
+  const [dataScope,setDataScope] = useState('');
+  const [loadingMore,setLoadingMore] = useState(false);
+  const generation = useRef(0), more = useRef<AbortController|null>(null);
+  const scope = JSON.stringify([user?.uid,user?.agencyId,user?.claims.role,showInactive,query,tierFilter,sort,reload]);
+  const params = new URLSearchParams({showAll:String(showInactive),q:query,tier:tierFilter,sort,limit:'50'}).toString();
+  type Page = {customers:CustomerWithStats[];pagination?:{page:number;total:number;totalPages:number};summary?:{total:number;active:number;totalSpentHalalas:number;averageSpentHalalas:number}};
+  useEffect(()=>{const timer=setTimeout(()=>setQuery(search),250);return()=>clearTimeout(timer)},[search]);
+  useEffect(()=>{
+    const ticket=++generation.current,controller=new AbortController();more.current?.abort();more.current=null;
+    setCustomers([]);setSummary(null);setPagination(null);setLoadError(false);setLoadingMore(false);
+    if(!user?.agencyId){setLoading(false);setDataScope(scope);return;}
     setLoading(true);
-    setLoadError(false);
-    let cancelled = false;
-    apiFetch<{ customers: CustomerWithStats[] }>(`/api/customers?showAll=${showInactive}`)
-      .then(d => { if (!cancelled) setCustomers(d.customers); })
-      .catch(() => { if (!cancelled) setLoadError(true); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [user?.agencyId, reload, showInactive]);
-
-  const totalSpent  = customers.reduce((s, c) => s + c.totalSpentHalalas, 0);
-  const vipCount    = customers.filter(c => c.isActive).length;
-  const avgSpend    = customers.length > 0 ? totalSpent / customers.length : 0;
-
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    let list = customers.filter(c => {
-      const name = isAr ? (c.nameAr ?? '') : (c.nameEn ?? c.nameAr ?? '');
-      const matchSearch = !q || name.toLowerCase().includes(q) || (c.phone ?? '').includes(q) || (c.email ?? '').toLowerCase().includes(q);
-      const matchTier   = tierFilter === 'all' || tierFilter === 'standard';
-      return matchSearch && matchTier;
-    });
-    if (sort === 'newest')   list = [...list].sort((a, b) => new Date(b.createdAt as unknown as string).getTime() - new Date(a.createdAt as unknown as string).getTime());
-    if (sort === 'bookings') list = [...list].sort((a, b) => b.bookingCount - a.bookingCount);
-    if (sort === 'spent')    list = [...list].sort((a, b) => b.totalSpentHalalas - a.totalSpentHalalas);
-    return list;
-  }, [customers, search, tierFilter, sort, isAr]);
-
-  if (loading) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
-  if (loadError) return <div role="alert" className="space-y-3 py-12 text-center text-sm text-red-700">
-    <p>{isAr ? 'تعذّر تحميل العملاء' : 'Unable to load customers'}</p>
-    <Button variant="outline" onClick={() => setReload(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button>
-  </div>;
+    apiFetch<Page>(`/api/customers?${params}`,{signal:controller.signal}).then(d=>{
+      if(ticket!==generation.current||controller.signal.aborted)return;
+      setCustomers(d.customers);setPagination(d.pagination??{page:1,total:d.customers.length,totalPages:1});setSummary(d.summary??null);setDataScope(scope);
+    }).catch(()=>{if(ticket===generation.current&&!controller.signal.aborted){setLoadError(true);setDataScope(scope)}})
+      .finally(()=>{if(ticket===generation.current&&!controller.signal.aborted)setLoading(false)});
+    return()=>{controller.abort();more.current?.abort();generation.current=ticket+1;};
+  },[scope,params,user?.agencyId]);
+  async function loadMore(){
+    if(more.current||!pagination||pagination.page>=pagination.totalPages||dataScope!==scope)return;
+    const controller=new AbortController(),ticket=generation.current;more.current=controller;setLoadingMore(true);setLoadError(false);
+    try{
+      const data=await apiFetch<Page>(`/api/customers?${params}&page=${pagination.page+1}`,{signal:controller.signal});
+      if(ticket!==generation.current||controller.signal.aborted)return;
+      setCustomers(old=>{const ids=new Set(old.map(c=>c.id));return [...old,...data.customers.filter(c=>!ids.has(c.id))]});
+      setPagination(data.pagination??null);setSummary(data.summary??null);
+    }catch{if(ticket===generation.current&&!controller.signal.aborted)setLoadError(true)}
+    finally{if(more.current===controller){more.current=null;setLoadingMore(false)}}
+  }
+  const visible = dataScope===scope;
+  const filtered = visible ? customers : [];
+  const total = visible ? summary?.total??pagination?.total??customers.length : 0;
+  const totalSpent = visible ? summary?.totalSpentHalalas??customers.reduce((s,c)=>s+c.totalSpentHalalas,0) : 0;
+  const vipCount = visible ? summary?.active??customers.filter(c=>c.isActive).length : 0;
+  const avgSpend = visible ? summary?.averageSpentHalalas??(total?totalSpent/total:0) : 0;
 
   return (
     <div className="space-y-5">
@@ -111,7 +115,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
         {[
-          { icon: Users,     bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'إجمالي العملاء' : 'Total Customers', value: formatCount(customers.length, fmtLocale) },
+          { icon: Users,     bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'إجمالي العملاء' : 'Total Customers', value: formatCount(total, fmtLocale) },
           { icon: Crown,     bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'عملاء نشطين' : 'Active Customers',   value: formatCount(vipCount, fmtLocale) },
           { icon: TrendingUp,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'قيمة حجوزات العملاء' : 'Customer Booking Value',   value: formatCurrency(totalSpent, fmtLocale) },
           { icon: BookOpen,  bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'متوسط الإنفاق' : 'Average Spend',     value: formatCurrency(avgSpend, fmtLocale) },
@@ -134,7 +138,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
         <div className="flex gap-1 overflow-x-auto pb-px flex-1">
           {(['all', 'standard'] as TierFilter[]).map(tier => {
             const label = tier === 'all' ? { ar: 'الكل', en: 'All' } : { ar: TIER_META[tier]!.ar, en: TIER_META[tier]!.en };
-            const count = tier === 'all' ? customers.length : customers.length;
+            const count = total;
             return (
               <button key={tier} onClick={() => setTierFilter(tier)}
                 className={cn(
@@ -148,15 +152,15 @@ export function CustomersClient({ locale }: CustomersClientProps) {
             );
           })}
         </div>
-        <div className="flex gap-2 flex-shrink-0">
-          <div className="relative">
+        <div className="flex flex-wrap gap-2 min-w-0">
+          <div className="relative min-w-0 flex-1 sm:flex-none">
             <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+            <input aria-label={isAr?'البحث في جميع العملاء':'Search all customers'} type="search" value={search} onChange={e => setSearch(e.target.value)}
               placeholder={isAr ? 'ابحث...' : 'Search...'}
-              className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2 text-sm w-56 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2 text-sm w-full sm:w-56 focus:outline-none focus:ring-2 focus:ring-brand-500" />
             {search && <button onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
           </div>
-          <select value={sort} onChange={e => setSort(e.target.value as SortKey)}
+          <select aria-label={isAr?'ترتيب العملاء':'Sort customers'} value={sort} onChange={e => setSort(e.target.value as SortKey)}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
             <option value="newest">{isAr ? 'الأحدث' : 'Newest'}</option>
             <option value="bookings">{isAr ? 'الأكثر حجزاً' : 'Most Bookings'}</option>
@@ -165,7 +169,8 @@ export function CustomersClient({ locale }: CustomersClientProps) {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {loadError && <div role="alert" className="flex flex-wrap gap-3 text-sm text-red-700"><p>{isAr?'تعذّر تحميل العملاء':'Unable to load customers'}</p><Button variant="outline" onClick={()=>{if(filtered.length)void loadMore();else setReload(v=>v+1)}}>{isAr?'إعادة المحاولة':'Retry'}</Button></div>}
+      {loading || !visible ? <div role="status" className="flex justify-center py-12"><Spinner size="lg" /></div> : filtered.length === 0 ? (
         <EmptyState icon={<Users size={48} />}
           title={isAr ? 'لا يوجد عملاء' : 'No customers'}
           description={isAr ? 'أضف أول عميل للبدء' : 'Add your first customer to get started'} />
@@ -283,9 +288,10 @@ export function CustomersClient({ locale }: CustomersClientProps) {
           <div className="px-6 py-3 border-t border-surface-border">
             <span className="text-xs text-slate-400">
               {isAr
-                ? `${formatCount(filtered.length, fmtLocale)} من ${formatCount(customers.length, fmtLocale)} عميل`
-                : `${filtered.length} of ${customers.length} customers`}
+                ? `${formatCount(filtered.length, fmtLocale)} من ${formatCount(total, fmtLocale)} عميل`
+                : `${filtered.length} of ${total} customers`}
             </span>
+            {pagination && pagination.page<pagination.totalPages && <Button variant="ghost" disabled={loadingMore} onClick={()=>void loadMore()}>{loadingMore?<Spinner size="sm"/>:isAr?'تحميل المزيد':'Load more'}</Button>}
           </div>
         </Card>
       )}

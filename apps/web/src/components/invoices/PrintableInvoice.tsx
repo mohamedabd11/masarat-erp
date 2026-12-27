@@ -28,7 +28,7 @@ interface PrintableInvoiceData {
   uuid: string;
   issueDate: Date;
   dueDate?: Date;
-  invoiceTypeCode: '388' | '381' | '383';
+  invoiceTypeCode: '380' | '388' | '381' | '383';
   currency: 'SAR';
   seller: {
     nameAr: string;
@@ -60,6 +60,7 @@ interface PrintableInvoiceData {
     totalVatHalalas: number;
     grandTotalHalalas: number;
   };
+  settlement?: {paidHalalas:number;creditedHalalas:number;remainingHalalas:number;asOf:string};
   qrCodeData?: string;
   digitalSignature?: string;
   zatcaStatus?: string;
@@ -280,7 +281,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
           </div>
 
           {/* ══ LINE ITEMS TABLE ════════════════════════════════════════════════ */}
-          <div className="rounded-xl border border-slate-200 overflow-hidden">
+          <div className="rounded-xl border border-slate-200 overflow-hidden print:overflow-visible">
             <table className="w-full text-sm" dir={isAr ? 'rtl' : 'ltr'}>
               <thead>
                 <tr className="bg-slate-700 text-white">
@@ -377,13 +378,24 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
               )}>
                 <p className="text-xs opacity-80">
                   {isAr
-                    ? (isVatRegistered ? 'الإجمالي شامل الضريبة' : 'إجمالي المبلغ المستحق')
-                    : (isVatRegistered ? 'Total including VAT' : 'Total amount due')}
+                    ? (isVatRegistered ? 'إجمالي المستند الأصلي شامل الضريبة' : 'إجمالي المستند الأصلي')
+                    : (isVatRegistered ? 'Original document total including VAT' : 'Original document total')}
                 </p>
                 <p className="text-xl tabular-nums font-black">
                   {formatCurrency(invoice.totals.grandTotalHalalas, fmtLocale)}
                 </p>
               </div>
+              {invoice.settlement&&<div className="mt-3 rounded-xl border border-slate-200 p-4 text-xs space-y-2" data-testid="invoice-settlement">
+                <p className="font-bold">{isAr?'حالة التسوية عند جلب المستند':'Settlement when document was fetched'}</p>
+                {invoice.invoiceTypeCode==='381'?<p>{isAr?'إشعار دائن — لا يمثل مطالبة تحصيل':'Credit note — not a collection demand'}</p>:<>
+                  {[
+                    [isAr?'صافي المحصّل بعد الاستردادات':'Net collected after refunds',invoice.settlement.paidHalalas],
+                    [isAr?'تخفيضات الإشعارات الدائنة':'Credit note reductions',invoice.settlement.creditedHalalas],
+                    [isAr?'المتبقي المستحق للتحصيل':'Remaining collectible',invoice.settlement.remainingHalalas],
+                  ].map(([label,value])=><div key={String(label)} className="flex justify-between gap-2"><span>{label}</span><strong>{formatCurrency(Number(value),fmtLocale)}</strong></div>)}
+                </>}
+                <p className="text-slate-500">{new Date(invoice.settlement.asOf).toLocaleString(fmtLocale)} · {isAr?'لقطة للتسوية؛ إجمالي المستند الأصلي أعلاه ثابت':'Settlement snapshot; the original document total above is unchanged'}</p>
+              </div>}
             </div>
           </div>
 
@@ -430,12 +442,22 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
       {/* ── Print CSS ── */}
       <style>{`
         @media print {
+          html, body { height: auto !important; overflow: visible !important; }
           body * { visibility: hidden; }
+          /* Keep the invoice in normal page flow so long tables can paginate.
+             Remove dashboard siblings and reset its ancestors, not its contents. */
+          body *:not(#printable-invoice):not(#printable-invoice *):not(:has(#printable-invoice)) { display: none !important; }
+          body *:has(#printable-invoice) {
+            display: block !important; position: static !important;
+            height: auto !important; min-height: 0 !important; max-height: none !important;
+            overflow: visible !important; margin: 0 !important; padding: 0 !important;
+            width: 100% !important; transform: none !important;
+          }
           #printable-invoice, #printable-invoice * { visibility: visible; }
+          #printable-invoice thead { display: table-header-group; }
+          #printable-invoice tr, #printable-invoice [data-testid="invoice-settlement"] { break-inside: avoid; }
           #printable-invoice {
-            position: fixed;
-            top: 0;
-            left: 0;
+            position: static;
             width: 100%;
             max-width: 100%;
             box-shadow: none;
