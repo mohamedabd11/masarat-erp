@@ -83,12 +83,18 @@ function InfoField({ label, value, mono }: { label: string; value: string; mono?
   );
 }
 
+// Encode text as CSS string escapes; document references remain text inside page margin boxes.
+function printCssText(value: string): string {
+  return '"' + Array.from(value, char => '\\' + char.codePointAt(0)!.toString(16) + ' ').join('') + '"';
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
   const locale = useLocale();
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
+  const ltrStart = String.fromCodePoint(0x2066), ltrEnd = String.fromCodePoint(0x2069);
   const isVatRegistered = invoice.seller.isVatRegistered === true;
   const isBuyerBusiness = isVatRegistered && !!(invoice.buyer.vatNumber?.trim());
   const typeLabel = invoiceDocumentLabel(invoice.invoiceTypeCode, isVatRegistered, isBuyerBusiness);
@@ -373,7 +379,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
                 </div>
               )}
               <div className={cn(
-                'flex items-center justify-between px-5 py-4 rounded-xl text-white font-bold',
+                'flex flex-col gap-2 px-5 py-4 rounded-xl text-white font-bold',
                 isVatRegistered ? 'bg-brand-600' : 'bg-slate-800'
               )}>
                 <p className="text-xs opacity-80">
@@ -381,7 +387,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
                     ? (isVatRegistered ? 'إجمالي المستند الأصلي شامل الضريبة' : 'إجمالي المستند الأصلي')
                     : (isVatRegistered ? 'Original document total including VAT' : 'Original document total')}
                 </p>
-                <p className="text-xl tabular-nums font-black">
+                <p className="text-xl tabular-nums font-black self-end whitespace-nowrap">
                   {formatCurrency(invoice.totals.grandTotalHalalas, fmtLocale)}
                 </p>
               </div>
@@ -465,7 +471,17 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             print-color-adjust: exact;
             -webkit-print-color-adjust: exact;
           }
-          @page { size: A4; margin: 8mm; }
+          @page {
+            size: A4;
+            margin: 8mm 8mm 12mm;
+            @bottom-center {
+              content: ${printCssText(ltrStart + invoice.invoiceNumber + ltrEnd)} "  |  " ${printCssText(isAr ? 'صفحة ' : 'Page ')} ${printCssText(ltrStart)} counter(page) " / " counter(pages) ${printCssText(ltrEnd)};
+              font: 8pt Arial, sans-serif;
+              color: #475569;
+              direction: ${isAr ? 'rtl' : 'ltr'};
+              white-space: nowrap;
+            }
+          }
         }
       `}</style>
     </>
