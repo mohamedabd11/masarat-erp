@@ -131,6 +131,8 @@
     "buildId": "uat32-erp-10a613a9",
     "syntheticDataOnly": true,
     "nativePrintDialogTested": false,
-    "liveQrIncluded": false
+    "liveQrIncluded": false,
+    "publicDownloadVerified": true,
+    "downloadAuthenticationRequired": false
   }
 }
