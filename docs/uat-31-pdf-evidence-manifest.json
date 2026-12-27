@@ -1,0 +1,578 @@
+{
+  "artifact": "UAT31_SYNTHETIC_LOCAL_PRINT_ENGINE_EVIDENCE",
+  "applicationSourceCommit": "bcca799e3bd63dfecfe91fa81a8367a1cd442abf",
+  "buildId": "uat31-erp-bcca799e",
+  "fileCount": 36,
+  "totalPages": 54,
+  "localChromiumPrintEngine": true,
+  "syntheticDataOnly": true,
+  "liveAcceptanceRecordsIncluded": false,
+  "nativePrintDialogAcceptance": false,
+  "liveQrAcceptance": false,
+  "files": [
+    {
+      "file": "pdfs/invoice-credit-after-ar-1280.pdf",
+      "bytes": 201740,
+      "sha256": "c4fe3b32721ac950a24bd04efd256e27597cde9937641cee9f591de564361874",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "ar",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 0,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-after-ar-360.pdf",
+      "bytes": 201751,
+      "sha256": "273fb71360e9bdfee7fa87f6e2f95af2030d63e653cb26934e934956e826eeb3",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "ar",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 0,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-after-ar-390.pdf",
+      "bytes": 201603,
+      "sha256": "60799e954e7795dc9f030d01cf7f2218da905fe506bccd22038e30766e954768",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "ar",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 0,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-after-en-1280.pdf",
+      "bytes": 67016,
+      "sha256": "f696a2ae20c793e31975e5c62a38aeed9d973a885555738c20377f8f784146d6",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "en",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 0,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-after-en-360.pdf",
+      "bytes": 67247,
+      "sha256": "02ef3cdb05932970ab38d8851f6f31982526fe60720a375a94795e8bfed6e211",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "en",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 0,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-after-en-390.pdf",
+      "bytes": 67017,
+      "sha256": "4fb0875b9703ddc6141b86ed9cd73c567036c139e07764d45829362a6ca8e457",
+      "pages": 1,
+      "scenario": "credit-after",
+      "locale": "en",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 0,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-ar-1280.pdf",
+      "bytes": 227121,
+      "sha256": "e08eadc15c7a3a060da233535343cec3d69f7ba4ae1de9ca085a8da0ffebf203",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "ar",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 1150,
+        "collectibleHalalas": null,
+        "refundableHalalas": null
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-ar-360.pdf",
+      "bytes": 227149,
+      "sha256": "a88b957a0bb52d8da8f760a4374369c53dfdb43c9b7df948fce38a2769ebfc4d",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "ar",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 1150,
+        "collectibleHalalas": null,
+        "refundableHalalas": null
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-ar-390.pdf",
+      "bytes": 227300,
+      "sha256": "b51850cfaa7a2c2b126d45fa6439e64603671598eb3b9186e3b0e8d74346e736",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "ar",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 1150,
+        "collectibleHalalas": null,
+        "refundableHalalas": null
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-before-ar-1280.pdf",
+      "bytes": 201887,
+      "sha256": "831eb0bd20719e3a44944655f190660a280c06141a75edcee05dca9fa1387455",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "ar",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 400
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-before-ar-360.pdf",
+      "bytes": 201900,
+      "sha256": "e78a9779ce8dc42dbfecb07b9976e6a4ebcb00f0b20887d54330ce06b08792af",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "ar",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 400
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-before-ar-390.pdf",
+      "bytes": 201747,
+      "sha256": "8016db8b9024b5510a435270c7d5277fcadea92067ddfb3ddc7204123aabc83a",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "ar",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 400
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-before-en-1280.pdf",
+      "bytes": 67148,
+      "sha256": "10afa719fe64be0cd880afc3e5955bda09bb0b18ce2184c2d9aa919b49568667",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "en",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 400
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-before-en-360.pdf",
+      "bytes": 67243,
+      "sha256": "07f1811315399487c9949592317f2e9fc9a7c2a1f4a04809e38bd57fda7682bb",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "en",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 400
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-before-en-390.pdf",
+      "bytes": 67149,
+      "sha256": "b416d1e841e78ea3911aa663c3058c30e31a5a3dc5e544b1f22bb21b51e2e3c6",
+      "pages": 1,
+      "scenario": "credit-before",
+      "locale": "en",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 1000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 1000,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 400
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-en-1280.pdf",
+      "bytes": 70184,
+      "sha256": "e7225233b4cbb30b1e623191bb5fb51bc0468e1b562ed8cd6eb8c62b798aa73b",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "en",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 1150,
+        "collectibleHalalas": null,
+        "refundableHalalas": null
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-en-360.pdf",
+      "bytes": 70280,
+      "sha256": "ff2c661f98923f126fcd2bb532265fe9574e3a1dc39a422b84641898111bc65d",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "en",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 1150,
+        "collectibleHalalas": null,
+        "refundableHalalas": null
+      }
+    },
+    {
+      "file": "pdfs/invoice-credit-en-390.pdf",
+      "bytes": 70185,
+      "sha256": "4aad44250db4999ad6787770b31a3f62c17369579cce892ffd9dd79bd90f8c06",
+      "pages": 1,
+      "scenario": "credit",
+      "locale": "en",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 1150,
+        "collectibleHalalas": null,
+        "refundableHalalas": null
+      }
+    },
+    {
+      "file": "pdfs/invoice-long-ar-1280.pdf",
+      "bytes": 233776,
+      "sha256": "92ab151fe76327a6808df33eb9177a7a8da6b69259b58fb4ca50f3b118107f38",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "ar",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 69000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 68600,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-long-ar-360.pdf",
+      "bytes": 233782,
+      "sha256": "135d9218c91bc0bd51c44b8fff4eb5ef70cef950992644b1c33de1ece58574e5",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "ar",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 69000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 68600,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-long-ar-390.pdf",
+      "bytes": 233635,
+      "sha256": "4420520f6d03e6efdff4f2959186bd91657539c101696d05a9357688815c7410",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "ar",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 69000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 68600,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-long-en-1280.pdf",
+      "bytes": 80310,
+      "sha256": "ec46fcb78ce9e1405c3860fd12abece87860bf212c23783249b82a2be8d13466",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "en",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 69000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 68600,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-long-en-360.pdf",
+      "bytes": 80410,
+      "sha256": "de074257700586c7d246a8399fe395404b4b238021c4765d2d2fd602d61b0548",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "en",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 69000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 68600,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-long-en-390.pdf",
+      "bytes": 80312,
+      "sha256": "edef796fad483dc25cd4e2c01ff5cb2049a338a42db160167eb1a3d605249829",
+      "pages": 4,
+      "scenario": "long",
+      "locale": "en",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 69000,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 68600,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-paid-ar-1280.pdf",
+      "bytes": 203222,
+      "sha256": "8e1d158a929725e0c339fe685d2ee6f9302764ca6824e0ca56e678ffb71d7e3e",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "ar",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 12000,
+        "netCollectedHalalas": 12000,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-paid-ar-360.pdf",
+      "bytes": 203222,
+      "sha256": "fd9478e734a6cb099102764bef1ee22dfef66333f4fa86c654235d72e05025c8",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "ar",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 12000,
+        "netCollectedHalalas": 12000,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-paid-ar-390.pdf",
+      "bytes": 203225,
+      "sha256": "2418cf2531bb8469efb78620c286a4022f52eccecf0769b2a01be10fbdcc648b",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "ar",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 12000,
+        "netCollectedHalalas": 12000,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-paid-en-1280.pdf",
+      "bytes": 66776,
+      "sha256": "5dc06d13ecb33348c8251ce170268af46025d30fe42c93a23459d1c3b3218f5c",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "en",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 12000,
+        "netCollectedHalalas": 12000,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-paid-en-360.pdf",
+      "bytes": 66872,
+      "sha256": "79bb0a365cce78c58bbcd44a3ce6fabad401fdf0710d95648b29d3d52fcb29c8",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "en",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 12000,
+        "netCollectedHalalas": 12000,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-paid-en-390.pdf",
+      "bytes": 66777,
+      "sha256": "353e41d4d4f7cdde7466706267e57d7d82cf201f33302609d34bc0ec756d1c0d",
+      "pages": 1,
+      "scenario": "paid",
+      "locale": "en",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 12000,
+        "netCollectedHalalas": 12000,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 0,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-partial-ar-1280.pdf",
+      "bytes": 222764,
+      "sha256": "e30e79c7f8f2f6fb4dd6c2dcafc08c9ef32372adaef2ca97fb56d94f594a5a9e",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "ar",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 1150,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 750,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-partial-ar-360.pdf",
+      "bytes": 222757,
+      "sha256": "34b2d2114516b0d863095731ff1998ea7fe3364d742e890010ee788511fb9f09",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "ar",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 1150,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 750,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-partial-ar-390.pdf",
+      "bytes": 222908,
+      "sha256": "82e0f82e6c97822d4850b24179902d3e0bdcdeedbb24af26358e4ba3a6106c7b",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "ar",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 1150,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 750,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-partial-en-1280.pdf",
+      "bytes": 71106,
+      "sha256": "5d12610995b98b3eeeda1604079c8b5b5cd785bab24d43bd3391e3a388063c06",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "en",
+      "viewportWidth": 1280,
+      "expected": {
+        "totalHalalas": 1150,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 750,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-partial-en-360.pdf",
+      "bytes": 71208,
+      "sha256": "c40d1987870d0727485bf320aae757530107462080934ec85bf11fbcbfa627f8",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "en",
+      "viewportWidth": 360,
+      "expected": {
+        "totalHalalas": 1150,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 750,
+        "refundableHalalas": 0
+      }
+    },
+    {
+      "file": "pdfs/invoice-partial-en-390.pdf",
+      "bytes": 71108,
+      "sha256": "254126646eb9928372007b4e42a9d7d0243c9242e3fe149fcf4974b31f4b22c8",
+      "pages": 1,
+      "scenario": "partial",
+      "locale": "en",
+      "viewportWidth": 390,
+      "expected": {
+        "totalHalalas": 1150,
+        "netCollectedHalalas": 400,
+        "creditedHalalas": 0,
+        "collectibleHalalas": 750,
+        "refundableHalalas": 0
+      }
+    }
+  ]
+}
