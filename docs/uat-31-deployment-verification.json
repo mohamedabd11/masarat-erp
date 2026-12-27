@@ -1,0 +1,113 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_3wc2eGqUXjkuCQjseqCjNdDdk4ZD",
+  "deploymentUrl": "https://masarat-erp-preview-1339-lt9u6xt96-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "bcca799e3bd63dfecfe91fa81a8367a1cd442abf",
+  "buildId": "uat31-erp-bcca799e",
+  "sourceMatchedFiles": 955,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "targetedTestsPassed": 77,
+  "targetedTestFilesPassed": 7,
+  "fullSuiteRerun": false,
+  "browserFixtureChecksPassed": 108,
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "settingsHttpStatus": 200,
+  "compiledPresentationChecks": {
+    "customers": true,
+    "invoice-detail": true,
+    "invoice-print": true
+  },
+  "developerAccessUnauthenticatedStatus": 401,
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "applicationCodeChanged": true,
+  "schemaChanged": false,
+  "productionChanged": false,
+  "publicBuildIdVerifiedInServedAssets": true,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicChecks": [
+    {
+      "path": "/api/health",
+      "status": 200
+    },
+    {
+      "path": "/ar/customers",
+      "status": 200
+    },
+    {
+      "path": "/ar/settings?tab=zatca",
+      "status": 200
+    },
+    {
+      "path": "/ar/bookings",
+      "status": 200
+    },
+    {
+      "path": "/ar/help",
+      "status": 200
+    },
+    {
+      "path": "/en/bookings",
+      "status": 200
+    }
+  ],
+  "accessVerification": {
+    "superAdminAccessStatus": 200,
+    "ordinaryAdminAccessStatus": 403,
+    "unauthenticatedAccessStatus": 403,
+    "registrationClosedStatus": 403,
+    "frontendIdentityConfigured": true,
+    "configurationScope": "preview only",
+    "productionChanged": false,
+    "existingUsersChanged": false,
+    "financialOperationsPerformed": false
+  },
+  "readonlyApiVerification": {
+    "ordinaryContextStatus": 200,
+    "ownAccountStatus": 200,
+    "accountStatusMetadataOnly": true,
+    "accountStatusIgnoresForeignSelector": true,
+    "paginatedBookingsStatus": 200,
+    "paginatedBookingShapeVerified": true,
+    "missingBuyerStatus": 404,
+    "missingSupplierPreviewStatus": 404,
+    "financialWritesPerformed": false,
+    "existingUsersChanged": false,
+    "paginatedCustomersStatus": 200,
+    "customerSummaryMatchesTotal": true,
+    "missingOpeningDocumentStatus": 404
+  },
+  "eslint": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "typescript": "passed",
+  "browserPdfFilesVerified": 36,
+  "historicalRecordsChanged": false,
+  "liveUatPerformed": false,
+  "loadTestPerformed": false,
+  "disasterRecoveryPerformed": false
+}
