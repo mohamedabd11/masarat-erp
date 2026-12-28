@@ -1,0 +1,54 @@
+{
+  "teamId": "team_c4TrdGnWLAqAGuT9scWsdfUQ",
+  "plan": "hobby",
+  "paidUpgrade": false,
+  "costPolicy": "free resources only; no paid subscription or automatic upgrade",
+  "loadOrRestoreExecuted": false,
+  "syntheticOnly": true,
+  "existingAgencyDataCopied": false,
+  "newDeploymentsCreated": false,
+  "resources": {
+    "load": {
+      "projectName": "masarat-uat35-isolated",
+      "projectId": "prj_NRQBp5qMOaFqsC57Rt8H0gsm2ivT",
+      "privateBlobStoreId": "store_ECsZFB774kjUmLOp",
+      "blobAccess": "private",
+      "environment": "preview",
+      "gitConnected": false,
+      "database": null,
+      "firebaseProject": null,
+      "applicationDeployed": false
+    },
+    "restore": {
+      "projectName": "masarat-uat35-restore",
+      "projectId": "prj_S7RhGbf9Phprj41PHYPjrSl55y5t",
+      "privateBlobStoreId": "store_kaDmXEeD6abJW4bF",
+      "blobAccess": "private",
+      "environment": "preview",
+      "gitConnected": false,
+      "database": null,
+      "firebaseProject": null,
+      "applicationDeployed": false
+    }
+  },
+  "remaining": [
+    "Connect a Neon account with free capacity and create empty isolated project/branch and dedicated compute plus separate recovery target",
+    "Provide or connect a separate Firebase Spark test project; do not reuse A/B identities",
+    "Configure only synthetic environment variables and verify no shared target before deployment",
+    "Run managed measurements and full restore only after all providers are isolated; no SLA acceptance without agreed targets"
+  ],
+  "projectSettings": {
+    "framework": "nextjs",
+    "rootDirectory": "apps/web",
+    "nodeVersion": "24.x",
+    "sourceFilesOutsideRootDirectory": true
+  },
+  "acceptanceLimits": {
+    "maxConcurrency": 8,
+    "measuredRequests": 120,
+    "financialWrites": 20,
+    "loadMinutes": 10,
+    "maxSyntheticCustomers": 1000,
+    "stopAtFirstError": true
+  }
+}

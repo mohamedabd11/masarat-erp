@@ -473,7 +473,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
           </Card>
 
           {/* Service Lines — per-line breakdown with operational statuses */}
-          <BookingLinesSection
+          <BookingLinesSection key={`${bookingId}:${booking.status}`}
             customTypeName={booking.customTypeName}
             bookingId={bookingId}
             locale={locale}
@@ -496,8 +496,9 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
             hasInvoice={hasInvoice}
             locale={locale}
             isCancelled={booking.status === 'cancelled'}
-            totalHalalas={grandTotalHalalas}
+            totalHalalas={financialTotalHalalas}
             paidHalalas={paidHalalas}
+            outstandingHalalas={outstandingHalalas}
           />}
 
           {/* Customer Messages — outbound communication log */}

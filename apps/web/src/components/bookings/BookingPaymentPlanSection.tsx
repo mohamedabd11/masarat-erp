@@ -4,7 +4,7 @@ import { todayIsoDate } from '@/lib/report-dates';
 
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { CalendarDays, Plus, Banknote, Building2, CreditCard, Globe, CheckCircle2, Clock, AlertTriangle, Trash2 } from 'lucide-react';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -54,6 +54,7 @@ interface Props {
   isCancelled:    boolean;
   totalHalalas:   number;
   paidHalalas:    number;
+  outstandingHalalas: number;
 }
 
 // ── Payment method helpers ─────────────────────────────────────────────────────
@@ -333,10 +334,13 @@ export function BookingPaymentPlanSection({
   isCancelled,
   totalHalalas,
   paidHalalas,
+  outstandingHalalas,
 }: Props) {
   const path = invoiceId ? `/api/invoices/${invoiceId}/payment-plan` : `/api/bookings/${bookingId}/payment-plan`;
   const isAr = locale === 'ar';
 
+  const version = useRef(0);
+  const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const [plan, setPlan]               = useState<PaymentPlan | null>(null);
   const [installments, setInstallments] = useState<Installment[]>([]);
   const [loading, setLoading]         = useState(true);
@@ -347,21 +351,24 @@ export function BookingPaymentPlanSection({
   const [cancellingPlan, setCancellingPlan]         = useState(false);
   const [cancelError, setCancelError]               = useState<string | null>(null);
 
+  useEffect(() => { setShowCreateModal(false); }, [isCancelled,outstandingHalalas,path]);
+
   const load = useCallback(async () => {
+    const request = ++version.current;
     setLoading(true);
     setError(null);
     try {
-      const data = await apiFetch<{ plan: PaymentPlan | null; installments: Installment[] }>(
-        path,
-      );
+      const data = await apiFetch<{ plan: PaymentPlan | null; installments: Installment[] }>(path, {cache:'no-store'});
+      if (request !== version.current) return;
       setPlan(data.plan);
       setInstallments(data.installments);
     } catch (err) {
-      setError(err instanceof Error ? err.message : (isAr ? 'حدث خطأ' : 'An error occurred'));
+      if (request === version.current) setError(err instanceof Error ? err.message : (isAr ? 'حدث خطأ' : 'An error occurred'));
     } finally {
-      setLoading(false);
+      if (request === version.current) { setLoadedPath(path);setLoading(false); }
     }
   }, [path, isAr]);
+  const pending = loading || loadedPath !== path;
 
   useEffect(() => { void load(); }, [load, paidHalalas]);
   useEffect(() => onDataChange('finance', () => { void load(); }), [load]);
@@ -382,7 +389,7 @@ export function BookingPaymentPlanSection({
   }
 
   // Don't render the section if no invoice and no plan
-  if (!loading && !plan && !hasInvoice) return null;
+  if (!pending && !plan && !hasInvoice) return null;
 
   // ── Compute paid / remaining from installments ─────────────────────────────
   const paidInstallmentsCount = installments.filter((i) => ['paid','settled'].includes(i.status)).length;
@@ -403,7 +410,7 @@ export function BookingPaymentPlanSection({
                 <CalendarDays size={16} className="text-brand-600" />
                 {isAr ? 'خطة الأقساط' : 'Payment Plan'}
               </div>
-              {!isCancelled && !plan && hasInvoice && (
+              {!pending && !error && !isCancelled && !plan && hasInvoice && outstandingHalalas > 0 && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -418,7 +425,7 @@ export function BookingPaymentPlanSection({
           </CardTitle>
         </CardHeader>
 
-        {!loading && !error && <p className="mb-3 text-xs text-slate-600">{isAr ? 'صافي المحصل النقدي للفاتورة: ' : 'Net cash collected on invoice: '}{formatCurrency(plan?.invoicePaidHalalas ?? paidHalalas, isAr ? 'ar-SA' : 'en-SA')}
+        {!pending && !error && <p className="mb-3 text-xs text-slate-600">{isAr ? 'صافي المحصل النقدي للفاتورة: ' : 'Net cash collected on invoice: '}{formatCurrency(plan?.invoicePaidHalalas ?? paidHalalas, isAr ? 'ar-SA' : 'en-SA')}
           {!!plan?.invoiceCreditedHalalas && <>{' · '}{isAr ? 'تسوية بإشعارات دائنة: ' : 'Credit-note settlement: '}{formatCurrency(plan.invoiceCreditedHalalas, isAr ? 'ar-SA' : 'en-SA')}</>}
           {' · '}{isAr ? 'الخطة الجديدة توزّع الرصيد المتبقي فقط؛ الدفعات السابقة لا تتحول إلى أقساط مؤرخة بأثر رجعي.' : 'A new plan schedules only the remaining balance; previous payments are not converted into historical installments.'}</p>}
 
@@ -427,7 +434,7 @@ export function BookingPaymentPlanSection({
           {' '}<a className="underline" href={`/${locale}/invoices/${plan.invoiceId}`}>{isAr ? 'فتح الفاتورة' : 'Open invoice'}</a>
         </p>}
 
-        {loading ? (
+        {pending ? (
           <div className="flex justify-center py-6">
             <Spinner />
           </div>
@@ -435,7 +442,7 @@ export function BookingPaymentPlanSection({
           <p className="text-sm text-red-600 py-2">{error}</p>
         ) : !plan ? (
           <div className="py-6 text-center text-slate-400 text-sm">
-            {isCancelled
+            {outstandingHalalas === 0 && hasInvoice && !isCancelled ? (isAr ? 'تمت تسوية الفاتورة؛ لا توجد خطة أقساط نشطة' : 'Invoice settled; no active payment plan') : isCancelled
               ? (invoiceId
                 ? invoiceStatus === 'cancelled'
                   ? (isAr ? 'الفاتورة ملغاة؛ لا توجد خطة أقساط نشطة' : 'Invoice cancelled; no active payment plan')
@@ -556,7 +563,7 @@ export function BookingPaymentPlanSection({
         )}
       </Card>
 
-      {showCreateModal && (
+      {showCreateModal && !pending && !error && !isCancelled && outstandingHalalas > 0 && (
         <CreatePlanModal
           path={path}
           isAr={isAr}

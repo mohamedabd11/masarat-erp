@@ -80,7 +80,7 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
   const load = useCallback(async () => {
     try {
       setError(null);
-      const data = await apiFetch<{ lines: BookingLine[] }>(`/api/bookings/${bookingId}/lines`);
+      const data = await apiFetch<{ lines: BookingLine[] }>(`/api/bookings/${bookingId}/lines`, {cache:'no-store'});
       setLines(data.lines);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

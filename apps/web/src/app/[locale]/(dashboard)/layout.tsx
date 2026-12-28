@@ -1,5 +1,6 @@
 'use client';
 
+import { AppLoadingState } from '@/components/ui/AppLoadingState';
 import type { ReactNode } from 'react';
 import { useLocale } from 'next-intl';
 import { notifyDataChange } from '@/lib/data-refresh';
@@ -26,7 +27,7 @@ function DashboardInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { feature } = featureForPath(pathname ?? '');
 
-  if (isLoading) return <main role="status" className="min-h-screen bg-white p-8 text-slate-900">{isAr ? 'جارٍ التحقق من حالة الحساب…' : 'Checking account status…'}</main>;
+  if (isLoading) return <AppLoadingState locale={isAr ? 'ar' : 'en'} fullScreen />;
   if (isExpired) return <SubscriptionExpiredOverlay />;
 
   return (
@@ -66,7 +67,7 @@ function DashboardInner({ children }: { children: ReactNode }) {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-6 print:p-0 print:max-w-none">
             {!isExpired && (accountStatusUnavailable ? (
               <div role="alert" className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
-                <p>{isAr ? 'تعذّر التحقق من حالة حساب الوكالة.' : 'Could not verify your agency account status.'}</p>
+                <p>{isAr ? 'تعذّر تحميل حسابك. أعد المحاولة.' : 'Unable to load your account. Please retry.'}</p>
                 <button type="button" className="font-medium text-brand-700 underline"
                   onClick={() => notifyDataChange('/api/settings', 'PATCH')}>
                   {isAr ? 'إعادة المحاولة' : 'Retry'}

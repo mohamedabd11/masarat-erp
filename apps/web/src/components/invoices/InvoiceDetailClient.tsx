@@ -45,6 +45,9 @@ interface FirestoreInvoice {
   agencyId: string;
   bookingId: string | null;
   bookingNumber?: string | null;
+  originalInvoiceId?: string | null;
+  originalInvoiceNumber?: string | null;
+  notes?: string | null;
   type: string;
   invoiceNumber: string;
   status: string;
@@ -278,7 +281,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               {invoice.invoiceNumber}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              {invoice.bookingId ? (canReadBookings ? <Link href={`/${locale}/bookings/${invoice.bookingId}`} className="hover:text-brand-600 hover:underline font-mono"><bdi>{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi></Link> : <bdi className="font-mono text-sm">{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi>) : <span>{isAr?'فاتورة مستقلة':'Standalone invoice'}</span>}
+              {isCreditNote ? <span>{isAr ? 'إشعار دائن' : 'Credit note'}</span> : invoice.bookingId ? (canReadBookings ? <Link href={`/${locale}/bookings/${invoice.bookingId}`} className="hover:text-brand-600 hover:underline font-mono"><bdi>{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi></Link> : <bdi className="font-mono text-sm">{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi>) : <span>{isAr?'فاتورة مستقلة':'Standalone invoice'}</span>}
             </p>
           </div>
         </div>
@@ -325,9 +328,17 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
         bookingNumber={invoice.bookingNumber ?? invoice.invoiceNumber} locale={locale} hasInvoice
         invoiceStatus={invoice.status}
         isCancelled={['cancelled', 'refunded', 'credit_noted', 'draft'].includes(invoice.status)}
-        totalHalalas={invoice.totalHalalas} paidHalalas={invoice.paidHalalas}
+        totalHalalas={invoice.totalHalalas} paidHalalas={invoice.paidHalalas} outstandingHalalas={amountDue}
         onChanged={() => setPlanRefresh(value => value + 1)} />}
 
+      {isCreditNote && <Card>
+        <h2 className="font-bold text-slate-900">{isAr ? 'بيانات الإشعار الدائن' : 'Credit note details'}</h2>
+        <dl className="mt-3 space-y-3 text-sm">
+          <div><dt className="font-semibold text-slate-600">{isAr ? 'الفاتورة الأصلية' : 'Original invoice'}</dt><dd className="mt-1">{invoice.originalInvoiceNumber && invoice.originalInvoiceId ? <Link href={`/${locale}/invoices/${encodeURIComponent(invoice.originalInvoiceId)}`} className="font-mono text-brand-700 underline"><bdi>{invoice.originalInvoiceNumber}</bdi></Link> : (isAr ? 'لا يوجد مرجع فاتورة أصلية مسجل' : 'No original invoice reference is recorded')}</dd></div>
+          <div><dt className="font-semibold text-slate-600">{isAr ? 'سبب الإصدار' : 'Reason for issue'}</dt><dd className="mt-1 whitespace-pre-wrap break-words">{invoice.notes || (isAr ? 'لم يُسجل سبب إصدار' : 'No issue reason was recorded')}</dd></div>
+        </dl>
+        <p className="mt-3 text-sm text-slate-600">{isAr ? 'إشعار تخفيض على الفاتورة الأصلية؛ لا يمثل تحصيلًا نقديًا أو مطالبة بالدفع.' : 'A reduction of the original invoice, not a cash collection or payment demand.'}</p>
+      </Card>}
       {/* ── Invoice meta card ────────────────────────────────────────────────── */}
       <Card>
         <div className="flex flex-col sm:flex-row sm:items-start gap-6">
@@ -335,10 +346,10 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
             {/* Number + status badges */}
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-mono text-lg font-bold text-slate-900">{invoice.invoiceNumber}</span>
-              <InvoiceStatusBadge
+              {!isCreditNote && <InvoiceStatusBadge
                 status={(!isCreditNote && settlementStatus === 'settled') ? 'settled' : (invoice.paymentStatus ?? invoice.status)}
                 locale={locale}
-              />
+              />}
               {isCreditNote && (
                 <span className="text-[11px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-semibold">
                   {isAr ? 'إشعار دائن' : 'Credit Note'}
@@ -499,9 +510,9 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               </div>
             )}
             <div>
-              <dt className="text-xs text-slate-400">{isAr ? 'رقم الحجز' : 'Booking Ref'}</dt>
+              <dt className="text-xs text-slate-400">{isCreditNote ? (isAr ? 'نوع المستند' : 'Document type') : (isAr ? 'رقم الحجز' : 'Booking Ref')}</dt>
               <dd className="mt-0.5" dir="rtl">
-                {invoice.bookingId ? (canReadBookings ? <Link href={`/${locale}/bookings/${invoice.bookingId}`} className="text-brand-700 font-mono hover:underline text-sm"><bdi>{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi></Link> : <bdi className="font-mono text-sm">{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi>) : <span>{isAr?'فاتورة مستقلة':'Standalone invoice'}</span>}
+                {isCreditNote ? <span>{isAr ? 'إشعار دائن' : 'Credit note'}</span> : invoice.bookingId ? (canReadBookings ? <Link href={`/${locale}/bookings/${invoice.bookingId}`} className="text-brand-700 font-mono hover:underline text-sm"><bdi>{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi></Link> : <bdi className="font-mono text-sm">{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi>) : <span>{isAr?'فاتورة مستقلة':'Standalone invoice'}</span>}
               </dd>
             </div>
           </dl>
@@ -512,7 +523,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
       <Card padding="none">
         <div className="px-6 py-4 border-b border-surface-border">
           <h2 className="text-base font-semibold text-slate-900">
-            {isAr ? 'بنود الفاتورة' : 'Invoice Items'}
+            {isCreditNote ? (isAr ? 'بنود الإشعار الدائن' : 'Credit note items') : (isAr ? 'بنود الفاتورة' : 'Invoice Items')}
           </h2>
         </div>
         <div className="overflow-x-auto">
@@ -623,7 +634,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               </div>
 
               {/* Payment summary */}
-              {amountPaid > 0 && (
+              {amountPaid > 0 && !isCreditNote && (
                 <div className="flex items-center justify-between text-sm text-emerald-700 font-medium">
                   <span>{isAr ? 'صافي المحصّل' : 'Net collected'}</span>
                   <span className="tabular-nums">{formatCurrency(amountPaid, fmtLocale)}</span>
@@ -662,7 +673,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               )}
 
               {/* Payment action */}
-              {invoice.status === 'cancelled' ? (
+              {isCreditNote ? <p className="mt-3 text-sm font-semibold text-amber-800">{isAr ? 'إشعار دائن — لا يمثل تحصيلًا نقديًا' : 'Credit note — not a cash collection'}</p> : invoice.status === 'cancelled' ? (
                 <p className="text-sm text-slate-600">{isAr ? 'فاتورة ملغاة' : 'Invoice cancelled'}</p>
               ) : invoice.status === 'refunded' ? (
                 <div className="mt-3 flex items-center justify-center gap-2 text-sm text-amber-700 font-medium">

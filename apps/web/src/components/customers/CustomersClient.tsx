@@ -116,7 +116,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
       </div>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {[
+        {loading || !visible ? [0,1,2,3].map(i => <div key={i} role="status" aria-label={isAr ? 'جارٍ التحميل…' : 'Loading…'} className="h-28 rounded-xl bg-slate-100 animate-pulse" />) : [
           { icon: Users,     bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'إجمالي العملاء' : 'Total Customers', value: formatCount(total, fmtLocale) },
           { icon: Crown,     bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'عملاء نشطين' : 'Active Customers',   value: formatCount(vipCount, fmtLocale) },
           { icon: TrendingUp,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'قيمة الحجوزات غير الملغاة' : 'Non-cancelled Booking Value',   value: formatCurrency(totalSpent, fmtLocale) },

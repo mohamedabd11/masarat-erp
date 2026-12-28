@@ -1,0 +1,92 @@
+{
+  "scope": "local synthetic developer verification; not independent UAT",
+  "fullSuite": {
+    "passed": 1426,
+    "files": 131
+  },
+  "targeted": {
+    "passed": 49,
+    "files": 4
+  },
+  "ui": {
+    "passed": 44,
+    "creditLabelRecheck": 8,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "widths": [
+      390,
+      1363
+    ],
+    "liveWrites": false
+  },
+  "typeScript": true,
+  "scopedEslint": true,
+  "print": {
+    "pdfFiles": 36,
+    "pages": 58,
+    "allWordsInsidePaper": true,
+    "shortDocumentsOnePage": true,
+    "longLinesOnceAndInOrder": true,
+    "qrDecodes": 48,
+    "qrDpi": [
+      96,
+      150,
+      300
+    ],
+    "englishTotalLabelChecks": 18,
+    "minimumTotalLabelGapPoints": 9.26,
+    "syntheticOnly": true,
+    "nativeUserPrintProven": false
+  },
+  "screen": [
+    {
+      "locale": "ar",
+      "width": 360,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 390,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 430,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 1280,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 360,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 390,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 430,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 1280,
+      "noHorizontalOverflow": true
+    }
+  ],
+  "independentUat": {
+    "pass": 52,
+    "fail": 0,
+    "partial": 2,
+    "total": 54
+  },
+  "releaseDecision": "NO-GO"
+}

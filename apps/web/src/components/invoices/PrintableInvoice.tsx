@@ -118,6 +118,11 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
 
   function handlePrint() { window.print(); }
 
+  const originalTotal = (invoice.settlement?.creditedHalalas ?? 0) > 0 || (invoice.settlement?.refundedHalalas ?? 0) > 0;
+  const totalTitle = invoice.invoiceTypeCode === '381' ? (isAr ? 'إجمالي الإشعار الدائن' : 'Credit note total')
+    : invoice.invoiceTypeCode === '383' ? (isAr ? 'إجمالي الإشعار المدين' : 'Debit note total')
+    : originalTotal ? (isAr ? 'إجمالي المستند الأصلي' : 'Original document total') : (isAr ? 'إجمالي الفاتورة' : 'Invoice total');
+
   const renderLineTable = (lines: PrintableInvoiceData['lines'], offset = 0) => (
 <div className="invoice-lines rounded-xl border border-slate-200 overflow-hidden print:overflow-visible">
             <table className="w-full text-sm" dir={isAr ? 'rtl' : 'ltr'}>
@@ -393,9 +398,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
                 isVatRegistered ? 'bg-brand-600' : 'bg-slate-800'
               )}>
                 <p className="text-xs opacity-80">
-                  {isAr
-                    ? (isVatRegistered ? 'إجمالي المستند الأصلي شامل الضريبة' : 'إجمالي المستند الأصلي')
-                    : (isVatRegistered ? 'Original document total including VAT' : 'Original document total')}
+                  {totalTitle}{isVatRegistered ? (isAr ? ' شامل الضريبة' : ' including VAT') : ''}
                 </p>
                 <p className="text-xl tabular-nums font-black self-end whitespace-nowrap">
                   {formatCurrency(invoice.totals.grandTotalHalalas, fmtLocale)}

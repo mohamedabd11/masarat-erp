@@ -1,5 +1,6 @@
 'use client';
 
+import { AppLoadingState } from '@/components/ui/AppLoadingState';
 import { useLocale } from 'next-intl';
 import Link from 'next/link';
 import { AccessDenied } from './SectionAccess';
@@ -19,7 +20,7 @@ export function UpgradeGate({ feature, children }: UpgradeGateProps) {
   const locale = useLocale();
   const isAr = locale === 'ar';
 
-  if (isLoading) return null;
+  if (isLoading) return <AppLoadingState locale={locale} />;
   if (!hasSectionPermission(feature)) return <AccessDenied />;
   if (canAccess(feature)) return <>{children}</>;
 

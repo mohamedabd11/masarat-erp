@@ -16,7 +16,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { cn, formatDate } from '@/lib/utils';
-import { formatTrialDaysRemaining, remainingDaysUnit } from '@/lib/subscription-copy';
+import { AppLoadingState } from '@/components/ui/AppLoadingState';
+import { formatSubscriptionDaysRemaining, formatTrialDaysRemaining, remainingDaysUnit } from '@/lib/subscription-copy';
 import { validateVatSettings, vatSettingsIssueMessage } from '@/lib/vat-settings';
 import {
   Building2,
@@ -2244,6 +2245,7 @@ function AgencySettings() {
 
           {/* ── Billing ──────────────────────────────────────────────────── */}
           {activeTab === 'billing' && (() => {
+            if (!agencyLoaded || !billingAgency) return agencyLoadError ? <p role="alert" className="text-sm text-red-700">{isAr ? 'تعذّر تحميل بيانات الاشتراك. أعد المحاولة.' : 'Unable to load subscription details. Please retry.'}</p> : <AppLoadingState locale={locale} />;
             const billingStatus = billingAgency?.status ?? 'loading';
             const plan = billingAgency?.plan ?? '';
             const subscriptionEndDate = billingAgency?.end ?? null;
@@ -2294,7 +2296,7 @@ function AgencySettings() {
                       <dl className="mt-3 space-y-2 text-sm text-slate-700">
                         <div><dt className="inline font-semibold">{isAr ? 'الخطة: ' : 'Plan: '}</dt><dd className="inline">{plan === 'lifetime' ? (isAr ? 'مدى الحياة' : 'Lifetime') : plan === 'trial' ? (isAr ? 'تجريبية' : 'Trial') : (isAr ? 'اشتراك محدد المدة' : 'Fixed-term subscription')}</dd></div>
                         <div><dt className="inline font-semibold">{isAr ? 'تاريخ النهاية: ' : 'End date: '}</dt><dd className="inline">{isLifetime ? (isAr ? 'لا ينتهي' : 'No expiry') : subscriptionEndDate ? formatDate(subscriptionEndDate, locale) : (isAr ? 'لم يُحدد تاريخ نهاية في سجل الوكالة' : 'No end date is recorded for this agency')}</dd></div>
-                        {!isLifetime && subscriptionEndDate && <p>{isAr ? `المتبقي: ${Math.max(0, Math.ceil((new Date(subscriptionEndDate).getTime() - Date.now()) / 86400000))} يوم` : `${Math.max(0, Math.ceil((new Date(subscriptionEndDate).getTime() - Date.now()) / 86400000))} days remaining`}</p>}
+                        {!isLifetime && subscriptionEndDate && <p>{formatSubscriptionDaysRemaining(daysRemaining ?? 0, locale)}</p>}
                       </dl>
                     </div>
                     {plan === 'trial' && billingStatus !== 'trial' && <p className="px-6 text-sm text-slate-600">{isAr ? 'اسم الخطة تجريبية في السجل، لكن حالة وصول الوكالة مختلفة. لا يُفترض تاريخ انتهاء أو اشتراك مدفوع من اسم الخطة وحده.' : 'The stored plan is trial, while agency access has a different status. The plan name alone does not imply an expiry date or a paid subscription.'}</p>}

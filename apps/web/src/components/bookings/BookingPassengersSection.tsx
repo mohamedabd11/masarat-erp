@@ -400,9 +400,9 @@ export function BookingPassengersSection({
                 {/* Main info */}
                 <div className="flex-1 min-w-0 space-y-0.5">
                   <p className="text-sm font-semibold text-slate-900 leading-tight">
-                    {isAr ? (p.nameAr || p.nameEn) : (p.nameEn || p.nameAr)}
+                    <bdi>{isAr ? (p.nameAr || p.nameEn) : (p.nameEn || p.nameAr)}</bdi>
                     {p.nameEn && p.nameAr && (
-                      <span className="text-xs text-slate-400 font-normal ms-2">
+                      <span className="block text-xs text-slate-500 font-normal" dir={isAr ? 'ltr' : 'rtl'}>
                         {isAr ? p.nameEn : p.nameAr}
                       </span>
                     )}
