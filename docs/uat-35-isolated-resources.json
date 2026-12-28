@@ -19,17 +19,24 @@
         "projectId": "fragrant-dew-51640886",
         "endpointId": "ep-proud-art-bmb632vl",
         "connectionVerified": true,
-        "publicTables": 0,
+        "publicTables": 59,
         "plan": "Free",
         "available": true,
         "marketplaceResourceId": "store_gCuUT6DdswWZsqIX",
         "environment": "preview",
-        "schemaInitialized": false,
+        "schemaInitialized": true,
         "dataCopied": false,
-        "authProviderReplaced": false
+        "authProviderReplaced": false,
+        "runtimeRole": "masarat_uat35_runtime",
+        "runtimeSuperuser": false,
+        "runtimeBypassRls": false,
+        "forcedRlsTables": 55,
+        "businessRowsEmpty": true
       },
-      "firebaseProject": null,
-      "applicationDeployed": false
+      "firebaseProject": "masarat-staging",
+      "applicationDeployed": false,
+      "firebaseScope": "shared test authentication explicitly accepted by user; previous A/B users untouched",
+      "firebaseServerCredentialConfigured": false
     },
     "restore": {
       "projectName": "masarat-uat35-restore",
@@ -51,14 +58,17 @@
         "dataCopied": false,
         "authProviderReplaced": false
       },
-      "firebaseProject": null,
-      "applicationDeployed": false
+      "firebaseProject": "masarat-staging",
+      "applicationDeployed": false,
+      "firebaseScope": "shared test authentication explicitly accepted by user; previous A/B users untouched",
+      "firebaseServerCredentialConfigured": false
     }
   },
   "remaining": [
-    "Connect an independent Firebase Spark test project; do not reuse A/B identities or substitute Neon Auth",
-    "Configure synthetic environment variables and initialize only the new load database after checking all targets",
-    "Deploy isolated application and run managed load/full restore only after identity isolation; no SLA acceptance without agreed targets"
+    "Add FIREBASE_SERVICE_ACCOUNT_JSON to Preview in both new projects directly in Vercel; existing project sensitive value is redacted",
+    "Deploy frozen source to load project; create only new synthetic identities in the shared Firebase test project",
+    "Run bounded managed load and restore into separate database/blob targets; retain shared Firebase and explicitly exclude independent Auth disaster recovery from claims",
+    "Create a restricted runtime role on restore target before deploying it; no runtime deployment with Neon owner credentials"
   ],
   "projectSettings": {
     "framework": "nextjs",
@@ -74,7 +84,8 @@
     "maxSyntheticCustomers": 1000,
     "stopAtFirstError": true
   },
-  "databaseVerification": {
+  "neonCreationExplicitlyApprovedByUser": true,
+  "initialDatabaseVerification": {
     "checkedAt": "2026-12-28T20:52:25.812Z",
     "queriesReadOnly": true,
     "distinctProjects": true,
@@ -84,5 +95,26 @@
     "bothPlansFree": true,
     "previewOnlyDatabaseAndBlobKeys": true
   },
-  "neonCreationExplicitlyApprovedByUser": true
+  "latestPreparation": {
+    "verifiedAt": "2026-12-28T21:11:08.957Z",
+    "loadBusinessRows": {
+      "agencies": 0,
+      "users": 0,
+      "customers": 0,
+      "invoices": 0,
+      "payments": 0,
+      "journals": 0,
+      "can_create_tables": false
+    },
+    "forcedRlsTables": 55,
+    "restorePublicTables": 0,
+    "authProjectSharedByUserDecision": true,
+    "authUsersCreated": 0,
+    "sharedABDatabaseTouched": false,
+    "applicationDeployed": false,
+    "loadExecuted": false,
+    "recoveryExecuted": false,
+    "missingConfiguration": "FIREBASE_SERVICE_ACCOUNT_JSON in the two new Preview projects"
+  },
+  "firebaseSharingExplicitlyAcceptedByUser": true
 }
