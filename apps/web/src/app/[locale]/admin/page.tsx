@@ -472,6 +472,10 @@ export default function SuperAdminPage() {
   }
 
   async function doAction(agencyId: string, action: AdminAction, value?: number) {
+    if (action === 'activate_month' || action === 'activate_year') {
+      const term = action === 'activate_month' ? (isAr ? 'شهر' : 'one month') : (isAr ? 'سنة' : 'one year');
+      if (!window.confirm(isAr ? `سيُفعّل الاشتراك لمدة ${term} من اليوم. تُستبدل تواريخ الاشتراك الحالية وتصبح الخطة نشطة. هل تريد المتابعة؟` : `Activate a new ${term} subscription starting today? Existing subscription dates will be replaced and the plan set to active.`)) return;
+    }
     setActing(agencyId + action);
     try {
       const token = await getIdToken();
@@ -703,7 +707,7 @@ export default function SuperAdminPage() {
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 rounded-lg text-xs font-semibold transition-colors"
                     >
                       {isActingThis && acting?.endsWith('activate_month') ? <Spinner size="sm" /> : <CalendarCheck size={13} />}
-                      {isAr ? 'تمديد الاشتراك شهرًا' : 'Extend subscription one month'}
+                      {isAr ? 'تفعيل شهر من اليوم' : 'Activate one month from today'}
                     </button>
 
                     <button
@@ -712,7 +716,7 @@ export default function SuperAdminPage() {
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 rounded-lg text-xs font-semibold transition-colors"
                     >
                       {isActingThis && acting?.endsWith('activate_year') ? <Spinner size="sm" /> : <Zap size={13} />}
-                      {isAr ? 'تمديد الاشتراك سنة' : 'Extend subscription one year'}
+                      {isAr ? 'تفعيل سنة من اليوم' : 'Activate one year from today'}
                     </button>
 
                     <button
