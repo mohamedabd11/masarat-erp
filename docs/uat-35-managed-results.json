@@ -1,0 +1,2774 @@
+{
+  "verifiedAt": "2026-12-28T21:42:10.179610+00:00",
+  "scope": "developer managed synthetic data/blob restore and bounded load; shared Firebase retained by explicit user decision",
+  "sourceCommit": "1cb142bbd268029d5d26cc369558f8423dcaf3d2",
+  "load": {
+    "startedAt": "2026-12-28T21:28:51.585083+00:00",
+    "sourceCommit": "1cb142bbd268029d5d26cc369558f8423dcaf3d2",
+    "buildId": "uat35-load-1cb142bb",
+    "deploymentId": "dpl_6ZV3acdDqhpAYXBDF8ipVVhqoXUY",
+    "authScope": "shared Firebase test project; four new identities only",
+    "syntheticCustomers": 1000,
+    "existingABDataChanged": false,
+    "slaTargetsAgreed": false,
+    "financialPostRequests": 6,
+    "duplicatePaymentResponsesSameId": true,
+    "isolationBothWays": true,
+    "stages": [
+      {
+        "concurrency": 1,
+        "requests": 16,
+        "errors": 0,
+        "p50Seconds": 0.29822,
+        "p95Seconds": 0.450777,
+        "maxSeconds": 0.450777,
+        "driverWallSeconds": 26.459
+      },
+      {
+        "concurrency": 2,
+        "requests": 16,
+        "errors": 0,
+        "p50Seconds": 0.322341,
+        "p95Seconds": 0.504304,
+        "maxSeconds": 0.504304,
+        "driverWallSeconds": 13.963
+      },
+      {
+        "concurrency": 4,
+        "requests": 16,
+        "errors": 0,
+        "p50Seconds": 0.352449,
+        "p95Seconds": 1.773988,
+        "maxSeconds": 1.773988,
+        "driverWallSeconds": 11.527
+      },
+      {
+        "concurrency": 8,
+        "requests": 16,
+        "errors": 0,
+        "p50Seconds": 0.411734,
+        "p95Seconds": 0.576775,
+        "maxSeconds": 0.576775,
+        "driverWallSeconds": 11.04
+      }
+    ],
+    "complete": true,
+    "managedLoadPassedWithinMeasuredScope": true,
+    "finishedAt": "2026-12-28T21:30:32.965632+00:00",
+    "durationSeconds": 101.381,
+    "measuredRequests": 88,
+    "checks": [
+      {
+        "index": 1,
+        "target": "load",
+        "identity": "anonymous",
+        "method": "GET",
+        "category": "health",
+        "status": 200,
+        "httpSeconds": 0.413272,
+        "ttfbSeconds": 0.413091,
+        "driverSeconds": 2.107158,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 2,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "identity",
+        "status": 200,
+        "httpSeconds": 0.456388,
+        "ttfbSeconds": 0.456213,
+        "driverSeconds": 1.819716,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 3,
+        "target": "load",
+        "identity": "accountant1",
+        "method": "GET",
+        "category": "identity",
+        "status": 200,
+        "httpSeconds": 0.295306,
+        "ttfbSeconds": 0.295104,
+        "driverSeconds": 1.478733,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 4,
+        "target": "load",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "identity",
+        "status": 200,
+        "httpSeconds": 0.219023,
+        "ttfbSeconds": 0.218812,
+        "driverSeconds": 1.735625,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 5,
+        "target": "load",
+        "identity": "viewer2",
+        "method": "GET",
+        "category": "identity",
+        "status": 200,
+        "httpSeconds": 0.509673,
+        "ttfbSeconds": 0.508597,
+        "driverSeconds": 1.688136,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 6,
+        "target": "load",
+        "identity": "viewer2",
+        "method": "GET",
+        "category": "role-denial",
+        "status": 403,
+        "httpSeconds": 0.309165,
+        "ttfbSeconds": 0.308556,
+        "driverSeconds": 1.708571,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "index": 7,
+        "target": "load",
+        "identity": "accountant1",
+        "method": "GET",
+        "category": "role-denial",
+        "status": 403,
+        "httpSeconds": 0.31337,
+        "ttfbSeconds": 0.31317,
+        "driverSeconds": 1.665668,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "index": 8,
+        "target": "load",
+        "identity": "owner1",
+        "method": "POST",
+        "category": "synthetic-invoice",
+        "status": 200,
+        "httpSeconds": 0.459961,
+        "ttfbSeconds": 0.459753,
+        "driverSeconds": 1.736687,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 9,
+        "target": "load",
+        "identity": "owner2",
+        "method": "POST",
+        "category": "synthetic-invoice",
+        "status": 200,
+        "httpSeconds": 0.371255,
+        "ttfbSeconds": 0.370815,
+        "driverSeconds": 1.7207,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 13,
+        "target": "load",
+        "identity": "owner1",
+        "method": "POST",
+        "category": "concurrent-payment",
+        "status": 200,
+        "httpSeconds": 0.49295,
+        "ttfbSeconds": 0.49262,
+        "driverSeconds": 2.924535,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 10,
+        "target": "load",
+        "identity": "owner1",
+        "method": "POST",
+        "category": "concurrent-payment",
+        "status": 200,
+        "httpSeconds": 0.480453,
+        "ttfbSeconds": 0.479489,
+        "driverSeconds": 2.942845,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 11,
+        "target": "load",
+        "identity": "owner1",
+        "method": "POST",
+        "category": "concurrent-payment",
+        "status": 200,
+        "httpSeconds": 0.248694,
+        "ttfbSeconds": 0.248486,
+        "driverSeconds": 3.217471,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 12,
+        "target": "load",
+        "identity": "owner1",
+        "method": "POST",
+        "category": "concurrent-payment",
+        "status": 200,
+        "httpSeconds": 0.315675,
+        "ttfbSeconds": 0.315223,
+        "driverSeconds": 3.357429,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 14,
+        "target": "load",
+        "identity": "owner1",
+        "method": "POST",
+        "category": "attachment-upload",
+        "status": 201,
+        "httpSeconds": 0.50702,
+        "ttfbSeconds": 0.504273,
+        "driverSeconds": 1.839005,
+        "expected": 201,
+        "pass": true
+      },
+      {
+        "index": 15,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "attachment-download",
+        "status": 200,
+        "httpSeconds": 0.40671,
+        "ttfbSeconds": 0.40642,
+        "driverSeconds": 1.798239,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 16,
+        "target": "load",
+        "identity": "owner2",
+        "method": "POST",
+        "category": "attachment-upload",
+        "status": 201,
+        "httpSeconds": 0.303589,
+        "ttfbSeconds": 0.301963,
+        "driverSeconds": 1.820364,
+        "expected": 201,
+        "pass": true
+      },
+      {
+        "index": 17,
+        "target": "load",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "attachment-download",
+        "status": 200,
+        "httpSeconds": 0.371899,
+        "ttfbSeconds": 0.371643,
+        "driverSeconds": 1.789602,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 18,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "foreign-invoice",
+        "status": 404,
+        "httpSeconds": 0.26549,
+        "ttfbSeconds": 0.265264,
+        "driverSeconds": 1.466037,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "index": 19,
+        "target": "load",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "foreign-invoice",
+        "status": 404,
+        "httpSeconds": 0.381975,
+        "ttfbSeconds": 0.380383,
+        "driverSeconds": 1.629913,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "index": 20,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "foreign-attachment",
+        "status": 404,
+        "httpSeconds": 0.224998,
+        "ttfbSeconds": 0.224807,
+        "driverSeconds": 1.400089,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "index": 21,
+        "target": "load",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "foreign-attachment",
+        "status": 404,
+        "httpSeconds": 0.27696,
+        "ttfbSeconds": 0.276036,
+        "driverSeconds": 1.694207,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "index": 22,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.431557,
+        "ttfbSeconds": 0.392098,
+        "driverSeconds": 1.709249,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 23,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.240824,
+        "ttfbSeconds": 0.240549,
+        "driverSeconds": 1.44136,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 24,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.395651,
+        "ttfbSeconds": 0.395455,
+        "driverSeconds": 1.751686,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 25,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.419305,
+        "ttfbSeconds": 0.418533,
+        "driverSeconds": 1.645904,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 26,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.296062,
+        "ttfbSeconds": 0.29069,
+        "driverSeconds": 1.393136,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 27,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.243772,
+        "ttfbSeconds": 0.24355,
+        "driverSeconds": 1.516319,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 28,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.264685,
+        "ttfbSeconds": 0.26426,
+        "driverSeconds": 1.409058,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 29,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.342201,
+        "ttfbSeconds": 0.341207,
+        "driverSeconds": 1.985784,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 30,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.227285,
+        "ttfbSeconds": 0.221382,
+        "driverSeconds": 1.317112,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 31,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.307828,
+        "ttfbSeconds": 0.307543,
+        "driverSeconds": 1.594354,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 32,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.290915,
+        "ttfbSeconds": 0.290585,
+        "driverSeconds": 1.790154,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 33,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.450777,
+        "ttfbSeconds": 0.450585,
+        "driverSeconds": 1.766624,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 34,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.29822,
+        "ttfbSeconds": 0.286079,
+        "driverSeconds": 1.618094,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 35,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.257485,
+        "ttfbSeconds": 0.25588,
+        "driverSeconds": 1.644733,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 36,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.368492,
+        "ttfbSeconds": 0.366664,
+        "driverSeconds": 2.16725,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 37,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c1",
+        "status": 200,
+        "httpSeconds": 0.39664,
+        "ttfbSeconds": 0.396128,
+        "driverSeconds": 1.696985,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 38,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.322341,
+        "ttfbSeconds": 0.311161,
+        "driverSeconds": 1.987736,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 39,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.493835,
+        "ttfbSeconds": 0.493588,
+        "driverSeconds": 2.046233,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 40,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.296373,
+        "ttfbSeconds": 0.296073,
+        "driverSeconds": 1.675417,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 41,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.340857,
+        "ttfbSeconds": 0.34065,
+        "driverSeconds": 1.741696,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 42,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.289693,
+        "ttfbSeconds": 0.285255,
+        "driverSeconds": 1.576285,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 43,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.281845,
+        "ttfbSeconds": 0.281223,
+        "driverSeconds": 1.577624,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 44,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.260526,
+        "ttfbSeconds": 0.259163,
+        "driverSeconds": 1.446777,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 45,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.426488,
+        "ttfbSeconds": 0.426167,
+        "driverSeconds": 1.799848,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 46,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.270652,
+        "ttfbSeconds": 0.266923,
+        "driverSeconds": 1.639709,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 47,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.299659,
+        "ttfbSeconds": 0.299438,
+        "driverSeconds": 1.805941,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 48,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.371673,
+        "ttfbSeconds": 0.3714,
+        "driverSeconds": 1.688138,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 49,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.383111,
+        "ttfbSeconds": 0.380416,
+        "driverSeconds": 1.605281,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 50,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.329517,
+        "ttfbSeconds": 0.325055,
+        "driverSeconds": 1.776813,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 51,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.247127,
+        "ttfbSeconds": 0.246763,
+        "driverSeconds": 1.646462,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 52,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.504304,
+        "ttfbSeconds": 0.504065,
+        "driverSeconds": 1.893292,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 53,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c2",
+        "status": 200,
+        "httpSeconds": 0.385047,
+        "ttfbSeconds": 0.384207,
+        "driverSeconds": 1.734747,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 57,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.386911,
+        "ttfbSeconds": 0.386502,
+        "driverSeconds": 2.582165,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 54,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 1.773988,
+        "ttfbSeconds": 1.754791,
+        "driverSeconds": 3.934973,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 55,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 1.191564,
+        "ttfbSeconds": 1.190276,
+        "driverSeconds": 3.988062,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 56,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 1.285263,
+        "ttfbSeconds": 1.284964,
+        "driverSeconds": 4.012034,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 58,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.410117,
+        "ttfbSeconds": 0.402582,
+        "driverSeconds": 2.205087,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 59,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.306269,
+        "ttfbSeconds": 0.305927,
+        "driverSeconds": 2.9055,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 61,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.456499,
+        "ttfbSeconds": 0.45593,
+        "driverSeconds": 3.072791,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 60,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.35163,
+        "ttfbSeconds": 0.35144,
+        "driverSeconds": 3.220723,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 62,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.346644,
+        "ttfbSeconds": 0.346015,
+        "driverSeconds": 2.776862,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 63,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.292765,
+        "ttfbSeconds": 0.291701,
+        "driverSeconds": 2.021769,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 64,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.352449,
+        "ttfbSeconds": 0.352182,
+        "driverSeconds": 2.424845,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 65,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.371315,
+        "ttfbSeconds": 0.37094,
+        "driverSeconds": 2.41895,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 66,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.320897,
+        "ttfbSeconds": 0.315765,
+        "driverSeconds": 2.228218,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 67,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.323296,
+        "ttfbSeconds": 0.322967,
+        "driverSeconds": 1.701845,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 68,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.289119,
+        "ttfbSeconds": 0.288866,
+        "driverSeconds": 1.706411,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 69,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c4",
+        "status": 200,
+        "httpSeconds": 0.380423,
+        "ttfbSeconds": 0.380145,
+        "driverSeconds": 1.89035,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 70,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.436897,
+        "ttfbSeconds": 0.43023,
+        "driverSeconds": 4.35335,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 75,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.467488,
+        "ttfbSeconds": 0.467282,
+        "driverSeconds": 4.361195,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 74,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.356048,
+        "ttfbSeconds": 0.317392,
+        "driverSeconds": 4.505334,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 76,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.440832,
+        "ttfbSeconds": 0.440543,
+        "driverSeconds": 4.78473,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 72,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.351093,
+        "ttfbSeconds": 0.350821,
+        "driverSeconds": 5.481726,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 77,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.482562,
+        "ttfbSeconds": 0.482188,
+        "driverSeconds": 5.543605,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 71,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.33147,
+        "ttfbSeconds": 0.331054,
+        "driverSeconds": 5.698751,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 73,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.516113,
+        "ttfbSeconds": 0.5159,
+        "driverSeconds": 5.965595,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 80,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.452203,
+        "ttfbSeconds": 0.451909,
+        "driverSeconds": 5.383853,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 79,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.445937,
+        "ttfbSeconds": 0.445678,
+        "driverSeconds": 5.59023,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 81,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.576775,
+        "ttfbSeconds": 0.576516,
+        "driverSeconds": 5.196587,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 78,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.411734,
+        "ttfbSeconds": 0.400945,
+        "driverSeconds": 5.781956,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 83,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.316155,
+        "ttfbSeconds": 0.315853,
+        "driverSeconds": 4.763674,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 82,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.226093,
+        "ttfbSeconds": 0.218841,
+        "driverSeconds": 5.128758,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 84,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.328134,
+        "ttfbSeconds": 0.323273,
+        "driverSeconds": 5.336821,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 85,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "load-c8",
+        "status": 200,
+        "httpSeconds": 0.410543,
+        "ttfbSeconds": 0.407582,
+        "driverSeconds": 5.071039,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 86,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "trial-balance",
+        "status": 200,
+        "httpSeconds": 0.308889,
+        "ttfbSeconds": 0.307591,
+        "driverSeconds": 1.511241,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 87,
+        "target": "load",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "trial-balance",
+        "status": 200,
+        "httpSeconds": 0.440432,
+        "ttfbSeconds": 0.435207,
+        "driverSeconds": 1.9583,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 88,
+        "target": "load",
+        "identity": "owner1",
+        "method": "PATCH",
+        "category": "last-write-marker",
+        "status": 200,
+        "httpSeconds": 0.242224,
+        "ttfbSeconds": 0.241978,
+        "driverSeconds": 1.63283,
+        "expected": 200,
+        "pass": true
+      }
+    ]
+  },
+  "recovery": {
+    "startedAt": "2026-12-28T21:30:56.856Z",
+    "deploymentId": "dpl_2vGMhUQiNQufoDHVGJ4x68QbKXpK",
+    "buildId": "uat35-restore-1cb142bb",
+    "authScope": "shared Firebase retained; fresh sign-ins using four synthetic identities",
+    "slaTargetsAgreed": false,
+    "serviceReadyAt": "2026-12-28T21:39:27.406946+00:00",
+    "observedRestoreToAuthenticatedReadSeconds": 510.551,
+    "paymentReplaySameId": true,
+    "complete": true,
+    "fourIdentitiesWork": true,
+    "attachmentsBothWaysIsolated": true,
+    "allJournalsBalanced": true,
+    "lastSyntheticWritePresent": true,
+    "observedLostSampleWrites": 0,
+    "independentFirebaseDisasterRecoveryProven": false,
+    "checks": [
+      {
+        "index": 1,
+        "target": "restore",
+        "identity": "anonymous",
+        "method": "GET",
+        "category": "restored-health",
+        "status": 200,
+        "httpSeconds": 0.580634,
+        "ttfbSeconds": 0.58041,
+        "driverSeconds": 3.671844,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 2,
+        "target": "restore",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "restored-identity",
+        "status": 200,
+        "httpSeconds": 1.969442,
+        "ttfbSeconds": 1.969186,
+        "driverSeconds": 3.020006,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 3,
+        "target": "restore",
+        "identity": "accountant1",
+        "method": "GET",
+        "category": "restored-identity",
+        "status": 200,
+        "httpSeconds": 0.307036,
+        "ttfbSeconds": 0.306754,
+        "driverSeconds": 1.49818,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 4,
+        "target": "restore",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "restored-identity",
+        "status": 200,
+        "httpSeconds": 0.21965,
+        "ttfbSeconds": 0.219301,
+        "driverSeconds": 1.429607,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 5,
+        "target": "restore",
+        "identity": "viewer2",
+        "method": "GET",
+        "category": "restored-identity",
+        "status": 200,
+        "httpSeconds": 0.465704,
+        "ttfbSeconds": 0.465423,
+        "driverSeconds": 1.850581,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 6,
+        "target": "restore",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "restored-invoice",
+        "status": 200,
+        "httpSeconds": 0.300742,
+        "ttfbSeconds": 0.299906,
+        "driverSeconds": 1.494972,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 7,
+        "target": "restore",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "restored-trial",
+        "status": 200,
+        "httpSeconds": 0.702966,
+        "ttfbSeconds": 0.699704,
+        "driverSeconds": 2.076075,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 8,
+        "target": "restore",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "restored-invoice",
+        "status": 200,
+        "httpSeconds": 0.27833,
+        "ttfbSeconds": 0.276601,
+        "driverSeconds": 1.515554,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 9,
+        "target": "restore",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "restored-trial",
+        "status": 200,
+        "httpSeconds": 0.534862,
+        "ttfbSeconds": 0.533761,
+        "driverSeconds": 1.608803,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 10,
+        "target": "restore",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "restored-foreign-invoice",
+        "status": 404,
+        "httpSeconds": 0.234116,
+        "ttfbSeconds": 0.233872,
+        "driverSeconds": 1.44278,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "index": 11,
+        "target": "restore",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "restored-foreign-invoice",
+        "status": 404,
+        "httpSeconds": 0.404992,
+        "ttfbSeconds": 0.404398,
+        "driverSeconds": 1.57332,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "index": 12,
+        "target": "restore",
+        "identity": "viewer2",
+        "method": "GET",
+        "category": "restored-role-denial",
+        "status": 403,
+        "httpSeconds": 0.23544,
+        "ttfbSeconds": 0.234366,
+        "driverSeconds": 1.532737,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "index": 13,
+        "target": "restore",
+        "identity": "accountant1",
+        "method": "GET",
+        "category": "restored-role-denial",
+        "status": 403,
+        "httpSeconds": 0.26533,
+        "ttfbSeconds": 0.265016,
+        "driverSeconds": 1.672769,
+        "expected": 403,
+        "pass": true
+      },
+      {
+        "index": 14,
+        "target": "restore",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "restored-attachment",
+        "status": 200,
+        "httpSeconds": 0.428147,
+        "ttfbSeconds": 0.427486,
+        "driverSeconds": 1.816469,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 15,
+        "target": "restore",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "restored-attachment",
+        "status": 200,
+        "httpSeconds": 0.468724,
+        "ttfbSeconds": 0.468347,
+        "driverSeconds": 1.960951,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 16,
+        "target": "restore",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "restored-foreign-attachment",
+        "status": 404,
+        "httpSeconds": 0.248605,
+        "ttfbSeconds": 0.248324,
+        "driverSeconds": 1.496019,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "index": 17,
+        "target": "restore",
+        "identity": "owner2",
+        "method": "GET",
+        "category": "restored-foreign-attachment",
+        "status": 404,
+        "httpSeconds": 0.345964,
+        "ttfbSeconds": 0.345047,
+        "driverSeconds": 1.447289,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "index": 18,
+        "target": "restore",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "restored-last-write",
+        "status": 200,
+        "httpSeconds": 0.25808,
+        "ttfbSeconds": 0.257848,
+        "driverSeconds": 1.449671,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 19,
+        "target": "restore",
+        "identity": "owner1",
+        "method": "POST",
+        "category": "restored-payment-replay",
+        "status": 200,
+        "httpSeconds": 0.294613,
+        "ttfbSeconds": 0.294411,
+        "driverSeconds": 1.628551,
+        "expected": 200,
+        "pass": true
+      }
+    ],
+    "finishedAt": "2026-12-28T21:39:54.909799+00:00"
+  },
+  "dataRestore": {
+    "startedAt": "2026-12-28T21:30:56.856Z",
+    "snapshotAt": "2026-12-28T21:30:55.860Z",
+    "dataRestoreCompletedAt": "2026-12-28T21:33:02.582Z",
+    "dataRestoreSeconds": 125.726,
+    "tableCount": 59,
+    "allTableHashesMatch": true,
+    "tables": [
+      {
+        "table": "accounting_periods",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "agencies",
+        "rows": 2,
+        "sha256": "9ddf1b46a8607353057f2811dc4e25f9f36a16cc031fbeaca1a9e1c2d1fbd71b",
+        "restoredSha256": "9ddf1b46a8607353057f2811dc4e25f9f36a16cc031fbeaca1a9e1c2d1fbd71b",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "agency_counters",
+        "rows": 8,
+        "sha256": "2094c9a422e4878706a0a6a754e3b1a60d9f8da9bc5a9ac1024c5751d7121430",
+        "restoredSha256": "2094c9a422e4878706a0a6a754e3b1a60d9f8da9bc5a9ac1024c5751d7121430",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "agency_features",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "appointments",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "attendance_records",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "audit_log",
+        "rows": 4,
+        "sha256": "ef50a404c082c1aef8f62c52b03095cc495748f77c45fb08e5bf8767ec613412",
+        "restoredSha256": "ef50a404c082c1aef8f62c52b03095cc495748f77c45fb08e5bf8767ec613412",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "bank_accounts",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "bank_transactions",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "booking_lines",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "booking_passengers",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "bookings",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "bsp_adjustments",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "bsp_billings",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "chart_of_accounts",
+        "rows": 96,
+        "sha256": "d5a5fd3361c41441fc7d35bc4455063a44adb616cd133487c34e14aec62abc2c",
+        "restoredSha256": "d5a5fd3361c41441fc7d35bc4455063a44adb616cd133487c34e14aec62abc2c",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "cheques",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "cost_centers",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "customer_messages",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "customers",
+        "rows": 1000,
+        "sha256": "c3892184d92fd64431fefaa4bcc72eb4634feb38c0c3133fa20bc9e02e4b81d4",
+        "restoredSha256": "c3892184d92fd64431fefaa4bcc72eb4634feb38c0c3133fa20bc9e02e4b81d4",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "departments",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "documents",
+        "rows": 2,
+        "sha256": "fdeefbea6decd2cde024a0b6cf5366afc27afe9bee82ada415d42b0723f550c5",
+        "restoredSha256": "fdeefbea6decd2cde024a0b6cf5366afc27afe9bee82ada415d42b0723f550c5",
+        "match": true,
+        "normalization": "two Blob host URLs rewritten; all other columns exact"
+      },
+      {
+        "table": "employee_contracts",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "employee_terminations",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "employees",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "eosb_accruals",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "eosb_employee_provisions",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "exchange_rates",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "gosi_rate_periods",
+        "rows": 7,
+        "sha256": "f9b7958bf2bc3a3382feeaef8a7d579205cf5e4415aed6c533754017e4ad5d87",
+        "restoredSha256": "f9b7958bf2bc3a3382feeaef8a7d579205cf5e4415aed6c533754017e4ad5d87",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "group_trip_members",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "group_trips",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "idempotency_keys",
+        "rows": 6,
+        "sha256": "7b5956db00137d2b2f802afb640eeaecc58debf39a53066b09379d4bd88d51eb",
+        "restoredSha256": "7b5956db00137d2b2f802afb640eeaecc58debf39a53066b09379d4bd88d51eb",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "invoices",
+        "rows": 2,
+        "sha256": "81f65d7df1cbc3f05b761d8bc4a7fd2d419901d870d7eda46c2e1717a39c4972",
+        "restoredSha256": "81f65d7df1cbc3f05b761d8bc4a7fd2d419901d870d7eda46c2e1717a39c4972",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "journal_entries",
+        "rows": 3,
+        "sha256": "b50e96e0409be55baf07e889f77a090ca4a91466199ca9814f7251fdea199f7e",
+        "restoredSha256": "b50e96e0409be55baf07e889f77a090ca4a91466199ca9814f7251fdea199f7e",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "journal_lines",
+        "rows": 6,
+        "sha256": "1bde0d6c4a309ee88729d4808a15b0f8d9c4f9e05c64328e87bb4cfe4c621953",
+        "restoredSha256": "1bde0d6c4a309ee88729d4808a15b0f8d9c4f9e05c64328e87bb4cfe4c621953",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "leave_balances",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "leave_requests",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "payment_plan_installments",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "payment_plans",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "payments",
+        "rows": 1,
+        "sha256": "f7bbd23b0a58cd858e5cd1b48d0dd94296f3e30a279356e9e8f5bc11b1beece4",
+        "restoredSha256": "f7bbd23b0a58cd858e5cd1b48d0dd94296f3e30a279356e9e8f5bc11b1beece4",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "payslips",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "pnr_records",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "provider_credentials",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "provider_sync_log",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "quotes",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "receipt_vouchers",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "recurring_invoices",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "salary_advance_installments",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "salary_advances",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "salary_payments",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "service_types",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "shifts",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "supplier_payments",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "suppliers",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "ticket_coupons",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "tickets",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "travel_events",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "users",
+        "rows": 4,
+        "sha256": "80d060a0469b94ca14140cb8a410ac5d1bfc94c85d436d8e33b9600be4a63887",
+        "restoredSha256": "80d060a0469b94ca14140cb8a410ac5d1bfc94c85d436d8e33b9600be4a63887",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "zatca_developer_documents",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      },
+      {
+        "table": "zatca_profiles",
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "restoredSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "match": true,
+        "normalization": "none"
+      }
+    ],
+    "attachments": [
+      {
+        "documentId": "5936695a-ebb5-4834-9e63-5dc099822aea",
+        "bytes": 38,
+        "sha256": "0bed904bec2c1868ce5e6687a0beaeeee21970b6f96611b7a8ca79450ee25491",
+        "restoredPrivate": true,
+        "pathPreserved": true
+      },
+      {
+        "documentId": "65c1a0c4-bfe3-4fec-9130-4aa2917823eb",
+        "bytes": 38,
+        "sha256": "9579cd419f93991713588c4575dd1feb36b8c135b31f99320da7728208f9cf92",
+        "restoredPrivate": true,
+        "pathPreserved": true
+      }
+    ],
+    "backupSha256": "32e958135873a8b11f1f57a019d73586633c0a49d80ddb17b10eafcf912321d3",
+    "duplicatePaymentRows": 1,
+    "paymentJournals": 1,
+    "postedJournalEntries": 3,
+    "allJournalsBalanced": true,
+    "lastSyntheticWritePresent": true,
+    "observedLostSampleWrites": 0,
+    "runtimeRole": {
+      "role": "masarat_uat35_runtime",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "can_create_tables": false
+    },
+    "bootMigrations": {
+      "total": 183,
+      "failed": 0
+    },
+    "firstAttempt": {
+      "complete": false,
+      "stage": "restore-rows",
+      "code": "23505",
+      "reason": "Canonical bootstrap pre-seeds gosi_rate_periods; initial insert-only import conflicted"
+    },
+    "procedureCorrection": "Clear only fresh recovery-target bootstrap rows in the same transaction before importing snapshot; refuse if business data exists",
+    "elapsedIncludesFailedAttemptAndRepair": true,
+    "firebaseIdentityRecordsRestored": false,
+    "firebaseIdentityRecordsRetained": true,
+    "sourceDatabaseDroppedOrMutated": false,
+    "complete": true
+  },
+  "finalDataVerification": {
+    "checkedAt": "2026-12-28T21:41:42.953Z",
+    "targets": {
+      "load": {
+        "all59TableHashesMatchSnapshot": true,
+        "tables": [
+          {
+            "table": "accounting_periods",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "agencies",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "agency_counters",
+            "rows": 8,
+            "match": true
+          },
+          {
+            "table": "agency_features",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "appointments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "attendance_records",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "audit_log",
+            "rows": 4,
+            "match": true
+          },
+          {
+            "table": "bank_accounts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bank_transactions",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "booking_lines",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "booking_passengers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bookings",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bsp_adjustments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bsp_billings",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "chart_of_accounts",
+            "rows": 96,
+            "match": true
+          },
+          {
+            "table": "cheques",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "cost_centers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "customer_messages",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "customers",
+            "rows": 1000,
+            "match": true
+          },
+          {
+            "table": "departments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "documents",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "employee_contracts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "employee_terminations",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "employees",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "eosb_accruals",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "eosb_employee_provisions",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "exchange_rates",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "gosi_rate_periods",
+            "rows": 7,
+            "match": true
+          },
+          {
+            "table": "group_trip_members",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "group_trips",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "idempotency_keys",
+            "rows": 6,
+            "match": true
+          },
+          {
+            "table": "invoices",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "journal_entries",
+            "rows": 3,
+            "match": true
+          },
+          {
+            "table": "journal_lines",
+            "rows": 6,
+            "match": true
+          },
+          {
+            "table": "leave_balances",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "leave_requests",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payment_plan_installments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payment_plans",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payments",
+            "rows": 1,
+            "match": true
+          },
+          {
+            "table": "payslips",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "pnr_records",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "provider_credentials",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "provider_sync_log",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "quotes",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "receipt_vouchers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "recurring_invoices",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_advance_installments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_advances",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_payments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "service_types",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "shifts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "supplier_payments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "suppliers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "ticket_coupons",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "tickets",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "travel_events",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "users",
+            "rows": 4,
+            "match": true
+          },
+          {
+            "table": "zatca_developer_documents",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "zatca_profiles",
+            "rows": 0,
+            "match": true
+          }
+        ],
+        "paymentRows": 1
+      },
+      "restore": {
+        "all59TableHashesMatchSnapshot": true,
+        "tables": [
+          {
+            "table": "accounting_periods",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "agencies",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "agency_counters",
+            "rows": 8,
+            "match": true
+          },
+          {
+            "table": "agency_features",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "appointments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "attendance_records",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "audit_log",
+            "rows": 4,
+            "match": true
+          },
+          {
+            "table": "bank_accounts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bank_transactions",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "booking_lines",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "booking_passengers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bookings",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bsp_adjustments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bsp_billings",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "chart_of_accounts",
+            "rows": 96,
+            "match": true
+          },
+          {
+            "table": "cheques",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "cost_centers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "customer_messages",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "customers",
+            "rows": 1000,
+            "match": true
+          },
+          {
+            "table": "departments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "documents",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "employee_contracts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "employee_terminations",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "employees",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "eosb_accruals",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "eosb_employee_provisions",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "exchange_rates",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "gosi_rate_periods",
+            "rows": 7,
+            "match": true
+          },
+          {
+            "table": "group_trip_members",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "group_trips",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "idempotency_keys",
+            "rows": 6,
+            "match": true
+          },
+          {
+            "table": "invoices",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "journal_entries",
+            "rows": 3,
+            "match": true
+          },
+          {
+            "table": "journal_lines",
+            "rows": 6,
+            "match": true
+          },
+          {
+            "table": "leave_balances",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "leave_requests",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payment_plan_installments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payment_plans",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payments",
+            "rows": 1,
+            "match": true
+          },
+          {
+            "table": "payslips",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "pnr_records",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "provider_credentials",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "provider_sync_log",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "quotes",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "receipt_vouchers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "recurring_invoices",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_advance_installments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_advances",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_payments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "service_types",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "shifts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "supplier_payments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "suppliers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "ticket_coupons",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "tickets",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "travel_events",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "users",
+            "rows": 4,
+            "match": true
+          },
+          {
+            "table": "zatca_developer_documents",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "zatca_profiles",
+            "rows": 0,
+            "match": true
+          }
+        ],
+        "paymentRows": 1
+      }
+    },
+    "newPaymentPostingOnRestoredReplay": false,
+    "complete": true
+  },
+  "deployments": {
+    "load": {
+      "deploymentId": "dpl_6ZV3acdDqhpAYXBDF8ipVVhqoXUY",
+      "projectId": "prj_NRQBp5qMOaFqsC57Rt8H0gsm2ivT",
+      "target": "preview",
+      "apiTarget": "staging",
+      "state": "READY",
+      "buildId": "uat35-load-1cb142bb",
+      "sourceCommit": "1cb142bbd268029d5d26cc369558f8423dcaf3d2",
+      "sourceFilesMatched": 1003,
+      "sourceMismatches": 0,
+      "privateBlobBuildCheckPassed": true,
+      "firebaseCredentialNamePresent": true,
+      "sharedPreviewAliasChanged": false,
+      "deploymentUrl": "https://masarat-uat35-isolated-c5bmwdfd9-masarat-projects.vercel.app"
+    },
+    "restore": {
+      "deploymentId": "dpl_2vGMhUQiNQufoDHVGJ4x68QbKXpK",
+      "projectId": "prj_S7RhGbf9Phprj41PHYPjrSl55y5t",
+      "target": "preview",
+      "apiTarget": "staging",
+      "state": "READY",
+      "buildId": "uat35-restore-1cb142bb",
+      "sourceCommit": "1cb142bbd268029d5d26cc369558f8423dcaf3d2",
+      "sourceFilesMatched": 1003,
+      "sourceMismatches": 0,
+      "privateBlobBuildCheckPassed": true,
+      "firebaseCredentialNamePresent": true,
+      "sharedPreviewAliasChanged": false,
+      "deploymentUrl": "https://masarat-uat35-restore-4acrlmy8e-masarat-projects.vercel.app"
+    }
+  },
+  "firebaseConnection": {
+    "checkedAt": "2026-12-28T21:18:07.569Z",
+    "firebaseProjectId": "masarat-staging",
+    "adminConnectionVerified": true,
+    "credentialValuePrinted": false,
+    "checks": [
+      {
+        "environment": "load",
+        "projectId": "prj_NRQBp5qMOaFqsC57Rt8H0gsm2ivT",
+        "variablePresent": true,
+        "sensitive": true,
+        "target": [
+          "preview"
+        ]
+      },
+      {
+        "environment": "restore",
+        "projectId": "prj_S7RhGbf9Phprj41PHYPjrSl55y5t",
+        "variablePresent": true,
+        "sensitive": true,
+        "target": [
+          "preview"
+        ]
+      }
+    ],
+    "accountsCreated": 0,
+    "existingAccountsChanged": false
+  },
+  "seed": {
+    "seededAt": "2026-12-28T21:21:31.789Z",
+    "agencies": 2,
+    "identities": 4,
+    "customers": 1000,
+    "existingFirebaseUsersChanged": false,
+    "sharedABDatabaseUsed": false,
+    "externalDocumentsSent": false
+  },
+  "resourceScope": {
+    "resourcePlans": [
+      {
+        "resource": "load",
+        "neonPlan": "Free",
+        "paidUpgrade": false
+      },
+      {
+        "resource": "restore",
+        "neonPlan": "Free",
+        "paidUpgrade": false
+      }
+    ],
+    "mainPreviewAliasUnchanged": true,
+    "mainPreviewDeploymentId": "dpl_Cn15AM9Mmt474cuZ5KREL6iiQ7xF"
+  },
+  "readinessFirstAttempt": {
+    "startedAt": "2026-12-28T21:25:48.640418+00:00",
+    "sourceCommit": "1cb142bbd268029d5d26cc369558f8423dcaf3d2",
+    "buildId": "uat35-load-1cb142bb",
+    "deploymentId": "dpl_6ZV3acdDqhpAYXBDF8ipVVhqoXUY",
+    "authScope": "shared Firebase test project; four new identities only",
+    "syntheticCustomers": 1000,
+    "existingABDataChanged": false,
+    "slaTargetsAgreed": false,
+    "financialPostRequests": 0,
+    "complete": false,
+    "failure": "HTTP expectation failed: identity 302",
+    "finishedAt": "2026-12-28T21:25:55.900648+00:00",
+    "durationSeconds": 7.26,
+    "measuredRequests": 2,
+    "checks": [
+      {
+        "index": 1,
+        "target": "load",
+        "identity": "anonymous",
+        "method": "GET",
+        "category": "health",
+        "status": 200,
+        "httpSeconds": 0.571559,
+        "ttfbSeconds": 0.570604,
+        "driverSeconds": 5.297088,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "index": 2,
+        "target": "load",
+        "identity": "owner1",
+        "method": "GET",
+        "category": "identity",
+        "status": 302,
+        "httpSeconds": 0.428538,
+        "ttfbSeconds": 0.399094,
+        "driverSeconds": 1.962101,
+        "expected": 200,
+        "pass": false
+      }
+    ]
+  },
+  "readinessDiagnosis": {
+    "provider": "Vercel Authentication",
+    "applicationReached": false,
+    "controlledSameRequestStatus": 200,
+    "protectionDisabled": false,
+    "restoreUsesShortLivedSameProjectDevelopmentTrustedHeader": true
+  },
+  "firstDeploymentAutoPromotionsCanceled": [
+    {
+      "deploymentId": "dpl_PC4jAWtHKW5bHqwuGFnCPjcFg8JZ",
+      "projectId": "prj_NRQBp5qMOaFqsC57Rt8H0gsm2ivT",
+      "requestedApiTarget": null,
+      "actualApiTarget": "production",
+      "finalState": "CANCELED",
+      "readyProductionServiceCreated": false
+    },
+    {
+      "deploymentId": "dpl_7XimMrCQfwuxMAHLNPXacSKok9hF",
+      "projectId": "prj_S7RhGbf9Phprj41PHYPjrSl55y5t",
+      "requestedApiTarget": "staging",
+      "actualApiTarget": "production",
+      "finalState": "CANCELED",
+      "readyProductionServiceCreated": false
+    }
+  ],
+  "readLoadP95Seconds": 0.576775,
+  "independentUserAcceptanceUnchanged": {
+    "PASS": 52,
+    "FAIL": 0,
+    "PARTIAL": 2
+  },
+  "releaseDecision": "NO-GO",
+  "paidUpgrade": false,
+  "existingABFinancialDataCopiedOrChanged": false,
+  "newIndependentFirebaseDisasterRecoveryProven": false
+}
