@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
 import type { Customer } from '@/lib/schema';
@@ -46,6 +47,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const { user }  = useAuth();
+  const { canWrite } = useSubscription();
 
   const [customers, setCustomers]   = useState<CustomerWithStats[]>([]);
   const [loading, setLoading]       = useState(true);
@@ -108,9 +110,9 @@ export function CustomersClient({ locale }: CustomersClientProps) {
           <input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} />
           {isAr ? 'إظهار العملاء المعطّلين' : 'Show inactive customers'}
         </label>
-        <Link href={`/${locale}/customers/new`}>
+        {canWrite('customers') && <Link href={`/${locale}/customers/new`}>
           <Button size="sm"><Plus size={15} />{isAr ? 'عميل جديد' : 'New Customer'}</Button>
-        </Link>
+        </Link>}
       </div>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
@@ -162,7 +164,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
             <input aria-label={isAr?'البحث في جميع العملاء':'Search all customers'} type="search" value={search} onChange={e => setSearch(e.target.value)}
               placeholder={isAr ? 'ابحث...' : 'Search...'}
               className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2 text-sm w-full sm:w-56 focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            {search && <button onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
+            {search && <button aria-label={isAr ? 'مسح البحث' : 'Clear search'} onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
           </div>
           <select aria-label={isAr?'ترتيب العملاء':'Sort customers'} value={sort} onChange={e => setSort(e.target.value as SortKey)}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">

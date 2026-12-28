@@ -144,7 +144,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
   const { user } = useAuth();
 
-  const { canAccess, isLoading } = useSubscription();
+  const { canAccess, canWrite, isLoading } = useSubscription();
   const canReadStatement = !isLoading && canAccess('invoices') && canAccess('payments');
   const [reloadCustomer,setReloadCustomer]=useState(0);
   const canPostOpening=!isLoading&&canAccess('accounting')&&['owner','admin','manager','accountant'].includes(user?.claims?.role??'');
@@ -440,7 +440,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
             <Printer size={14} />
             {isAr ? 'طباعة الكشف' : 'Print Statement'}
           </button>}
-          {canReadBookings && customer.isActive && <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
+          {canWrite('bookings') && customer.isActive && <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
             <Button size="sm">
               <BookOpen size={14} />
               {isAr ? 'حجز جديد' : 'New Booking'}
@@ -600,11 +600,11 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                 <p className="text-slate-400 text-sm font-medium">
                   {isAr ? 'لا توجد معاملات بعد' : 'No transactions yet'}
                 </p>
-                <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
+                {canWrite('bookings') && <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
                   <Button size="sm" variant="outline">
                     {isAr ? 'إنشاء حجز جديد' : 'Create First Booking'}
                   </Button>
-                </Link>
+                </Link>}
               </div>
             </Card>
           )}

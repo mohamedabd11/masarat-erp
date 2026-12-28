@@ -31,7 +31,7 @@ function NewCustomerForm() {
   const router      = useRouter();
   const isAr        = locale === 'ar';
   const { user }    = useAuth();
-  const { canAccess, isLoading } = useSubscription();
+  const { canAccess, canWrite, isLoading } = useSubscription();
   const canManageBalance = !isLoading && canAccess('accounting') && ['owner','admin','manager','accountant'].includes(user?.claims?.role ?? '');
   const requestKey = useRef<{intent:string;key:string}|null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -96,6 +96,9 @@ function NewCustomerForm() {
       setSubmitting(false);
     }
   }
+
+  if (isLoading) return null;
+  if (!canWrite('customers')) return <p role="status">{isAr ? 'هذه الصفحة غير متاحة للقراءة فقط.' : 'Creating customers is not available with read-only access.'}</p>;
 
   return (
     <div className="max-w-2xl mx-auto space-y-5 pb-10">

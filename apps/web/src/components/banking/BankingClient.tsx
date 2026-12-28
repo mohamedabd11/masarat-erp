@@ -553,7 +553,7 @@ export function BankingClient({ locale }: BankingClientProps) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'إدارة البنوك والصناديق' : 'Banks & Cash Management'}</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'البنوك والصناديق' : 'Banks & Cash'}</h1>
           <p className="text-slate-500 text-sm mt-0.5">
             {isAr ? 'رصيد الحسابات البنكية والصناديق النقدية ومتابعة الحركات المالية' : 'Bank accounts, cash boxes, and transaction ledger'}
           </p>

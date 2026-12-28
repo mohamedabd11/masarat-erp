@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import { cn } from '@/lib/utils';
 
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
@@ -13,7 +13,8 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
   ({ className, label, error, hint, placeholder, options, id, ...props }, ref) => {
-    const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
 
     return (
       <div className="space-y-1">
@@ -26,6 +27,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
         <select
           ref={ref}
           id={inputId}
+          aria-invalid={error ? true : props['aria-invalid']}
+          aria-describedby={error || hint ? `${inputId}-description` : props['aria-describedby']}
           className={cn(
             'block w-full rounded-lg border bg-white text-slate-900 text-sm',
             'ps-3.5 pe-10 py-2.5',
@@ -54,8 +57,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             </option>
           ))}
         </select>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-        {hint && !error && <p className="text-xs text-slate-500">{hint}</p>}
+        {error && <p id={`${inputId}-description`} role="alert" className="text-xs text-red-600">{error}</p>}
+        {hint && !error && <p id={`${inputId}-description`} className="text-xs text-slate-500">{hint}</p>}
       </div>
     );
   }

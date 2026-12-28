@@ -157,7 +157,7 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
               {isAr ? 'إضافة عميل سريع' : 'Quick Add Customer'}
             </p>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
+          <button aria-label={isAr ? 'إغلاق' : 'Close'} onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
             <X size={15} />
           </button>
         </div>
@@ -171,7 +171,7 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
               {isAr ? 'الاسم *' : 'Name *'}
             </label>
             <input
-              value={nameAr}
+              aria-label={isAr ? 'اسم العميل' : 'Customer name'} value={nameAr}
               onChange={e => { setNameAr(e.target.value); setErrors(v => ({ ...v, nameAr: '' })); }}
               placeholder={isAr ? 'الاسم الكامل' : 'Full name'}
               className={cn(
@@ -190,7 +190,7 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
               </label>
               <input
                 type="tel"
-                value={phone}
+                aria-label={isAr ? 'رقم الجوال' : 'Mobile number'} value={phone}
                 onChange={e => { setPhone(e.target.value); setErrors(v => ({ ...v, phone: '' })); }}
                 placeholder="05xxxxxxxx"
                 dir="ltr"
@@ -206,7 +206,7 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
                 {isAr ? 'الجنسية' : 'Nationality'}
               </label>
               <select
-                value={nat}
+                aria-label={isAr ? 'الجنسية' : 'Nationality'} value={nat}
                 onChange={e => setNat(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white"
               >
@@ -226,7 +226,7 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
             </label>
             <input
               type="email"
-              value={email}
+              aria-label={isAr ? 'البريد الإلكتروني' : 'Email'} value={email}
               onChange={e => setEmail(e.target.value)}
               placeholder={isAr ? 'اختياري' : 'Optional'}
               dir="ltr"
@@ -245,7 +245,7 @@ function QuickCreateModal({ agencyId, initialName, isAr, onCreated, onClose }: Q
         <div className="flex gap-2 px-5 py-4 border-t border-slate-100 bg-slate-50/60">
           <button
             type="button"
-            onClick={onClose}
+            aria-label={isAr ? 'إغلاق' : 'Close'} onClick={onClose}
             className="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
           >
             {isAr ? 'إلغاء' : 'Cancel'}
@@ -348,7 +348,7 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className, sea
           <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
             type="text"
-            value={query}
+            aria-label={isAr ? 'البحث عن عميل' : 'Search customers'} value={query}
             onFocus={() => setOpen(true)}
             onChange={e => {
               if (e.target.value.trim() !== term) setAnswer(undefined);

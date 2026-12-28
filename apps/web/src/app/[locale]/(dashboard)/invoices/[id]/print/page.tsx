@@ -30,7 +30,7 @@ export default function PrintInvoicePage({
     async function load() {
       try {
         const [{ invoice: inv }, settingsResult] = await Promise.all([
-          apiFetch<{ invoice: Invoice }>(`/api/invoices/${params.id}`),
+          apiFetch<{ invoice: Invoice & {refundedHalalas?:number} }>(`/api/invoices/${params.id}`),
           apiFetch<{ agency: Record<string, unknown> }>('/api/settings?view=document'),
         ]);
         const ag = settingsResult.agency;
@@ -124,7 +124,7 @@ export default function PrintInvoicePage({
             totalVatHalalas:        totalVat,
             grandTotalHalalas:      grandTotal,
           },
-          settlement:{paidHalalas:inv.paidHalalas,creditedHalalas:inv.creditedHalalas,remainingHalalas:invoiceOutstanding(inv),refundableCreditHalalas:refundableCustomerCredit(inv),asOf:new Date().toISOString()},
+          settlement:{refundedHalalas:inv.refundedHalalas,paidHalalas:inv.paidHalalas,creditedHalalas:inv.creditedHalalas,remainingHalalas:invoiceOutstanding(inv),refundableCreditHalalas:refundableCustomerCredit(inv),asOf:new Date().toISOString()},
           qrCodeData:  zatcaQrDataUrl,
           zatcaStatus: 'not_submitted',
         };
@@ -158,7 +158,7 @@ export default function PrintInvoicePage({
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 py-6">
+    <div className="min-h-screen min-w-0 bg-slate-100 py-3 sm:py-6">
       <PrintableInvoice invoice={invoice} />
     </div>
   );

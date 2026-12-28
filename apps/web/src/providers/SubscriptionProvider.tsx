@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import { effectiveSubscriptionStatus } from '@/lib/subscription-state';
 import { REPORT_DENIED } from '@/lib/report-session';
 import { onDataChange } from '@/lib/data-refresh';
+import { roleCanWrite } from '@/lib/role-write-access';
 import { useAuth } from '@masarat/firebase';
 import type { FeatureKey } from '@/lib/plan-features';
 import { agencyModuleAllowsFeature, userHasFeature, parsePermissions, parseEnabledModules, moduleEnabled as moduleEnabledFn } from '@/lib/user-permissions';
@@ -27,6 +28,9 @@ interface SubscriptionContextValue {
   plan:          string;
   agencyName:    string;
   maxUsers:      number;
+  subscriptionEndDate: string | null;
+  isSuperAdmin: boolean;
+  canWrite: (feature: FeatureKey) => boolean;
   daysRemaining: number | null;
   isExpired:     boolean;
   isLifetime:    boolean;
@@ -47,6 +51,9 @@ const SubscriptionContext = createContext<SubscriptionContextValue>({
   plan:          '',
   agencyName:    '',
   maxUsers:      5,
+  subscriptionEndDate: null,
+  isSuperAdmin: false,
+  canWrite: () => false,
   daysRemaining: null,
   isExpired:     false,
   isLifetime:    false,
@@ -79,6 +86,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const [status,        setStatus]        = useState<SubscriptionStatus>('loading');
   const [plan,          setPlan]          = useState('');
   const [agencyName,    setAgencyName]    = useState('');
+  const [subscriptionEndDate, setSubscriptionEndDate] = useState<string | null>(null);
   const [maxUsers,      setMaxUsers]      = useState(5);
   const [daysRemaining, setDaysRemaining] = useState<number | null>(null);
   const [isLoading,     setIsLoading]     = useState(true);
@@ -133,6 +141,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         setAgencyName(agency.nameAr ?? agency.nameEn ?? '');
         setPlan(agency.plan ?? '');
         setMaxUsers(agency.maxUsers ?? 5);
+        setSubscriptionEndDate(agency.subscriptionStatus === 'trial' ? agency.trialEndDate ?? null : agency.subscriptionEndDate ?? null);
 
         // Compute trial days remaining
         const trialDaysLeft = agency.trialEndDate
@@ -176,6 +185,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setDenied(new Set());
     setReportIdentity(null);
+    setSubscriptionEndDate(null);
     if (authLoading) return;
     if (isSuperAdmin) {
       setStatus('active'); setPlan('super_admin'); setIsLoading(false);
@@ -241,7 +251,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
 
   return (
     <SubscriptionContext.Provider value={{
-      status, plan, agencyName, maxUsers, daysRemaining,
+      status, plan, agencyName, maxUsers, daysRemaining, subscriptionEndDate, isSuperAdmin,
+      canWrite: feature => canAccess(feature) && (isSuperAdmin || roleCanWrite(userRole)),
       isExpired, isLifetime, isLoading, accountStatusUnavailable, financialReportsAvailable, hasSectionPermission, canAccess, moduleEnabled,
       reportSubject: financialReportsAvailable ? identity : null,
       managerReportsAvailable: !denied.has('manager'),

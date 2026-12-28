@@ -15,7 +15,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
-import { cn } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import { formatTrialDaysRemaining, remainingDaysUnit } from '@/lib/subscription-copy';
 import { validateVatSettings, vatSettingsIssueMessage } from '@/lib/vat-settings';
 import {
@@ -299,7 +299,7 @@ function AgencySettings() {
   const router = useRouter();
   const { user } = useAuth();
   const agencyId = user?.agencyId ?? null;
-  const { status: subStatus, agencyName: subAgencyName, daysRemaining, maxUsers } = useSubscription();
+  const { status: subStatus, agencyName: subAgencyName, daysRemaining, maxUsers, subscriptionEndDate, plan } = useSubscription();
 
   // Support ?tab=service_types URL param
   const tabParam = searchParams.get('tab') as Tab | null;
@@ -2300,6 +2300,11 @@ function AgencySettings() {
                         {statusBadge}
                       </div>
                       {statusLine && <p className="text-sm text-slate-500 mt-1">{statusLine}</p>}
+                      <dl className="mt-3 space-y-2 text-sm text-slate-700">
+                        <div><dt className="inline font-semibold">{isAr ? 'الخطة: ' : 'Plan: '}</dt><dd className="inline">{plan === 'lifetime' ? (isAr ? 'مدى الحياة' : 'Lifetime') : plan === 'trial' ? (isAr ? 'تجريبية' : 'Trial') : (isAr ? 'اشتراك محدد المدة' : 'Fixed-term subscription')}</dd></div>
+                        <div><dt className="inline font-semibold">{isAr ? 'تاريخ النهاية: ' : 'End date: '}</dt><dd className="inline">{isLifetime ? (isAr ? 'لا ينتهي' : 'No expiry') : subscriptionEndDate ? formatDate(subscriptionEndDate, locale) : (isAr ? 'غير متاح — تواصل مع الدعم' : 'Unavailable — contact support')}</dd></div>
+                        {!isLifetime && subscriptionEndDate && <p>{isAr ? `المتبقي: ${Math.max(0, Math.ceil((new Date(subscriptionEndDate).getTime() - Date.now()) / 86400000))} يوم` : `${Math.max(0, Math.ceil((new Date(subscriptionEndDate).getTime() - Date.now()) / 86400000))} days remaining`}</p>}
+                      </dl>
                     </div>
                     {isTrial && daysRemaining !== null && (
                       <div className={cn(

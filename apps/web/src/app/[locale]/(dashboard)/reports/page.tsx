@@ -259,8 +259,8 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
         {monthly.length === 0 ? <p className="text-sm text-slate-400 text-center py-12">{isAr ? 'لا توجد حركة لهذه السنة' : 'No activity for this year'}</p> :
           <div className="overflow-x-auto"><table className="w-full text-sm whitespace-nowrap">
             <thead><tr className="bg-slate-50 border-b border-surface-border">
-              {(isAr ? ['الشهر','الحجوزات','مستندات الفوترة','صافي الفواتير','ضريبة الفواتير','الإيرادات المحاسبية','المصروفات','صافي الربح / الخسارة']
-                : ['Month','Bookings','Invoice docs','Net invoices','Invoice VAT','Accounting revenue','Expenses','Net profit / loss'])
+              {(isAr ? ['الشهر','الحجوزات','مستندات الفوترة','صافي الفواتير','ضريبة الفواتير','إيرادات الشهر','المصروفات','صافي الربح / الخسارة']
+                : ['Month','Bookings','Invoice docs','Net invoices','Invoice VAT','Monthly recognized revenue','Expenses','Net profit / loss'])
                 .map((label, i) => <th key={label} className={cn('py-3 px-3 text-xs font-semibold text-slate-500', i ? 'text-end' : 'text-start ps-6')}>{label}</th>)}
             </tr></thead>
             <tbody className="divide-y divide-surface-border">{monthly.map(m => <tr key={m.month}>
@@ -1065,7 +1065,7 @@ function ProfitabilityTab({ monthly, typeMix, loading, error, isAr, fmtLocale }:
         <KpiCard icon={<Receipt size={20} />} iconBg="bg-amber-50" iconColor="text-amber-600"
           label={isAr ? 'صافي ضريبة الفواتير' : 'Net Invoice VAT'} value={formatCurrency(totalVat, fmtLocale)} />
         <KpiCard icon={<Wallet size={20} />} iconBg="bg-sky-50" iconColor="text-sky-600"
-          label={isAr ? 'الإيرادات المحاسبية' : 'Accounting Revenue'} value={formatCurrency(totalRevenue, fmtLocale)} />
+          label={isAr ? 'إيرادات الشهر' : 'Accounting Revenue'} value={formatCurrency(totalRevenue, fmtLocale)} />
         <KpiCard icon={<Scale size={20} />} iconBg={totalNet >= 0 ? 'bg-emerald-50' : 'bg-red-50'}
           iconColor={totalNet >= 0 ? 'text-emerald-600' : 'text-red-600'}
           label={isAr ? 'صافي الربح / الخسارة' : 'Net Profit / Loss'} value={formatCurrency(totalNet, fmtLocale)}

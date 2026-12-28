@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { useLocale } from 'next-intl';
 import { useAuth } from '@masarat/firebase';
 import { getAuth } from 'firebase/auth';
@@ -578,6 +579,7 @@ export default function SuperAdminPage() {
         </button>
       </div>
 
+      <Link href={`/${locale}/dashboard`} className="mb-5 inline-flex rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800">{isAr ? 'العودة إلى الوكالة' : 'Return to agency'}</Link>
       {/* Stats bar */}
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6">
         {[

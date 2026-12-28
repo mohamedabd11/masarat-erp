@@ -1,5 +1,6 @@
 'use client';
 
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Paperclip, Upload, Trash2, FileText, FileImage, File, ExternalLink } from 'lucide-react';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
@@ -44,8 +45,10 @@ function FileIcon({ mimeType }: { mimeType: string | null }) {
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
-export function DocumentsSection({ entityType, entityId, locale, readOnly = false }: DocumentsSectionProps) {
+export function DocumentsSection({ entityType, entityId, locale, readOnly: requestedReadOnly = false }: DocumentsSectionProps) {
   const isAr = locale === 'ar';
+  const { canWrite } = useSubscription();
+  const readOnly = requestedReadOnly || !canWrite(entityType === 'customer' ? 'customers' : entityType === 'supplier' ? 'suppliers' : 'bookings');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [docs,        setDocs]        = useState<DocItem[]>([]);

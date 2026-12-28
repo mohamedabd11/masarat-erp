@@ -105,7 +105,7 @@ export default function HelpPage() {
             </p>
             <p className="text-slate-500 text-xs mt-1 leading-snug">
               {isAr ? 'الأحد – الخميس' : 'Sun – Thu'}
-              <br />9:00 – 18:00
+              <br /><bdi dir="ltr">09:00 → 18:00</bdi><br />{isAr ? 'من 9 صباحًا إلى 6 مساءً — توقيت الرياض (UTC+3)' : '9 am to 6 pm — Riyadh time (UTC+3)'}
             </p>
           </div>
         </div>

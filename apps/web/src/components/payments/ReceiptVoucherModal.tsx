@@ -1,5 +1,6 @@
 'use client';
 
+import { ChequeEntryHint } from './ChequeEntryHint';
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 
 import { useRef, useState } from 'react';
@@ -209,6 +210,7 @@ export function ReceiptVoucherModal({
               options={paymentMethodOptions}
               error={errors.paymentMethod?.message}
             />
+            <ChequeEntryHint locale={locale} />
             {treasury.field}
 
             <Input

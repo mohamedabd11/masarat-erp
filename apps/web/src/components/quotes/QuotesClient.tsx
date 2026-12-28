@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import type { PresentedQuote as Quote, QuoteItem, QuoteStatus } from '@/lib/quote-presentation';
@@ -74,6 +75,7 @@ function QuoteRow({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
   onStatusChange: (id: string, status: QuoteStatus) => Promise<void>;
   onConvert: (id: string) => Promise<void>;
 }) {
+  const { canWrite } = useSubscription();
   const [expanded, setExpanded] = useState(false);
   const now = Date.now();
   const expired = q.status === 'sent' && q.expiryDate < now;
@@ -188,7 +190,7 @@ function QuoteRow({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
                   >
                     <Printer size={12} /> {isAr ? 'طباعة' : 'Print'}
                   </button>
-                  {q.status === 'draft' && (
+                  {canWrite('quotes') && q.status === 'draft' && (
                     <button
                       onClick={e => { e.stopPropagation(); onStatusChange(q.id, 'sent'); }}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 transition-colors"
@@ -196,7 +198,7 @@ function QuoteRow({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
                       <Send size={12} /> {isAr ? 'إرسال للعميل' : 'Send to Customer'}
                     </button>
                   )}
-                  {q.status === 'sent' && (
+                  {canWrite('quotes') && q.status === 'sent' && (
                     <>
                       <button
                         onClick={e => { e.stopPropagation(); onStatusChange(q.id, 'accepted'); }}
@@ -212,7 +214,7 @@ function QuoteRow({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
                       </button>
                     </>
                   )}
-                  {q.status === 'accepted' && (
+                  {canWrite('quotes') && q.status === 'accepted' && (
                     <button
                       type="button"
                       onClick={e => { e.stopPropagation(); void onConvert(q.id); }}
@@ -238,6 +240,7 @@ function QuoteMobileCard({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
   onStatusChange: (id: string, status: QuoteStatus) => Promise<void>;
   onConvert: (id: string) => Promise<void>;
 }) {
+  const { canWrite } = useSubscription();
   const [expanded, setExpanded] = useState(false);
   const now = Date.now();
   const expired = q.status === 'sent' && q.expiryDate < now;
@@ -282,13 +285,13 @@ function QuoteMobileCard({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600">
               <Printer size={12} /> {isAr ? 'طباعة' : 'Print'}
             </button>
-            {q.status === 'draft' && (
+            {canWrite('quotes') && q.status === 'draft' && (
               <button onClick={() => onStatusChange(q.id, 'sent')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-semibold">
                 <Send size={12} /> {isAr ? 'إرسال للعميل' : 'Send'}
               </button>
             )}
-            {q.status === 'sent' && (
+            {canWrite('quotes') && q.status === 'sent' && (
               <>
                 <button onClick={() => onStatusChange(q.id, 'accepted')}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">
@@ -300,7 +303,7 @@ function QuoteMobileCard({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
                 </button>
               </>
             )}
-            {q.status === 'accepted' && (
+            {canWrite('quotes') && q.status === 'accepted' && (
               <button
                 type="button"
                 onClick={() => { void onConvert(q.id); }}
@@ -414,7 +417,7 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
             <FileText size={20} className="text-brand-600" />
             {isAr ? 'إنشاء عرض سعر جديد' : 'New Price Quotation'}
           </h2>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"><X size={18} /></button>
+          <button aria-label={isAr ? 'إغلاق' : 'Close'} onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 transition-colors"><X size={18} /></button>
         </div>
 
         {/* Body */}
@@ -424,27 +427,27 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="lg:col-span-2">
               <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'اسم العميل (عربي) *' : "Customer Name (AR) *"}</label>
-              <input className={inputCls} dir="rtl" value={customerNameAr} onChange={e => setCustomerNameAr(e.target.value)} />
+              <input className={inputCls} dir="rtl" aria-label={isAr ? "اسم العميل بالعربية" : "Customer name in Arabic"} value={customerNameAr} onChange={e => setCustomerNameAr(e.target.value)} />
             </div>
             <div className="lg:col-span-2">
               <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'اسم العميل (إنجليزي)' : "Customer Name (EN)"}</label>
-              <input className={inputCls} value={customerNameEn} onChange={e => setCustomerNameEn(e.target.value)} />
+              <input className={inputCls} aria-label={isAr ? "اسم العميل بالإنجليزية" : "Customer name in English"} value={customerNameEn} onChange={e => setCustomerNameEn(e.target.value)} />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'الجوال' : 'Phone'}</label>
-              <input className={inputCls} dir="ltr" type="tel" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} />
+              <input className={inputCls} dir="ltr" type="tel" aria-label={isAr ? "رقم الجوال" : "Mobile number"} value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'البريد الإلكتروني' : 'Email'}</label>
-              <input className={inputCls} dir="ltr" type="email" value={customerEmail} onChange={e => setCustomerEmail(e.target.value)} />
+              <input className={inputCls} dir="ltr" type="email" aria-label={isAr ? "البريد الإلكتروني" : "Email"} value={customerEmail} onChange={e => setCustomerEmail(e.target.value)} />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'تاريخ الإصدار' : 'Issue Date'}</label>
-              <input className={inputCls} type="date" value={issueDate} onChange={e => setIssueDate(e.target.value)} />
+              <input className={inputCls} type="date" aria-label={isAr ? "تاريخ الإصدار" : "Issue date"} value={issueDate} onChange={e => setIssueDate(e.target.value)} />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'تاريخ انتهاء الصلاحية' : 'Expiry Date'}</label>
-              <input className={inputCls} type="date" value={expiryDate} onChange={e => setExpiryDate(e.target.value)} />
+              <input className={inputCls} type="date" aria-label={isAr ? "تاريخ انتهاء العرض" : "Quote expiry date"} value={expiryDate} onChange={e => setExpiryDate(e.target.value)} />
             </div>
           </div>
 
@@ -472,13 +475,13 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
                   {items.map((item, idx) => (
                     <tr key={idx}>
                       <td className="ps-4 pe-2 py-2">
-                        <select value={item.serviceType} onChange={e => updateItem(idx, 'serviceType', e.target.value)}
+                        <select aria-label={isAr ? 'نوع الخدمة' : 'Service type'} value={item.serviceType} onChange={e => updateItem(idx, 'serviceType', e.target.value)}
                           className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-brand-400">
                           {SERVICE_TYPES.map(s => <option key={s.key} value={s.key}>{isAr ? s.ar : s.en}</option>)}
                         </select>
                         {item.serviceType === 'other' && (
                           <input
-                            value={item.customLabel ?? ''}
+                            aria-label={isAr ? 'اسم الخدمة المخصص' : 'Custom service name'} value={item.customLabel ?? ''}
                             onChange={e => updateItem(idx, 'customLabel', e.target.value)}
                             placeholder={isAr ? 'اسم الخدمة…' : 'Service name…'}
                             dir={isAr ? 'rtl' : 'ltr'}
@@ -487,17 +490,17 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
                         )}
                       </td>
                       <td className="px-2 py-2">
-                        <input value={item.description} onChange={e => updateItem(idx, 'description', e.target.value)}
+                        <input aria-label={isAr ? "وصف الخدمة" : "Service description"} value={item.description} onChange={e => updateItem(idx, 'description', e.target.value)}
                           placeholder={isAr ? 'مثال: رياض → دبي ذهاب وإياب' : 'e.g. Riyadh → Dubai return'}
                           dir={isAr ? 'rtl' : 'ltr'}
                           className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-400" />
                       </td>
                       <td className="px-2 py-2">
-                        <input type="number" min="1" value={item.quantity} onChange={e => updateItem(idx, 'quantity', Number(e.target.value))}
+                        <input type="number" min="1" aria-label={isAr ? "الكمية" : "Quantity"} value={item.quantity} onChange={e => updateItem(idx, 'quantity', Number(e.target.value))}
                           className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs text-end font-mono text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-400" />
                       </td>
                       <td className="px-2 py-2">
-                        <input type="number" min="0" step="0.01" value={item.unitPriceSAR || ''} onChange={e => updateItem(idx, 'unitPriceSAR', Number(e.target.value))}
+                        <input type="number" min="0" step="0.01" aria-label={isAr ? 'سعر الوحدة' : 'Unit price'} value={item.unitPriceSAR || ''} onChange={e => updateItem(idx, 'unitPriceSAR', Number(e.target.value))}
                           placeholder="0.00"
                           className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs text-end font-mono text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-400" />
                       </td>
@@ -546,7 +549,7 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'ملاحظات خاصة' : 'Special Notes'}</label>
-              <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} dir={isAr ? 'rtl' : 'ltr'}
+              <textarea aria-label={isAr ? "ملاحظات العرض" : "Quote notes"} value={notes} onChange={e => setNotes(e.target.value)} rows={3} dir={isAr ? 'rtl' : 'ltr'}
                 placeholder={isAr ? 'ملاحظات إضافية للعميل...' : 'Additional notes for the customer...'}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 resize-none" />
             </div>
@@ -582,7 +585,7 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
                 </div>
               ) : (
                 <textarea
-                  value={terms}
+                  aria-label={isAr ? "شروط العرض" : "Quote terms"} value={terms}
                   onChange={e => setTerms(e.target.value)}
                   rows={4}
                   dir={isAr ? 'rtl' : 'ltr'}
@@ -601,7 +604,7 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
             {isAr ? 'الإجمالي:' : 'Total:'} <span className="font-bold text-brand-700">{formatCurrency(grandTotalHalalas, fmtLocale)}</span>
           </p>
           <div className="flex items-center gap-3">
-            <button onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors font-medium">
+            <button aria-label={isAr ? 'إغلاق' : 'Close'} onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors font-medium">
               {isAr ? 'إلغاء' : 'Cancel'}
             </button>
             <Button onClick={handleSave} disabled={saving}>
@@ -621,6 +624,7 @@ export function QuotesClient({ locale }: QuotesClientProps) {
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const { user }  = useAuth();
+  const { canWrite } = useSubscription();
   const router = useRouter();
 
   const [quotes, setQuotes]         = useState<Quote[]>([]);
@@ -732,15 +736,15 @@ export function QuotesClient({ locale }: QuotesClientProps) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex-1">
-          <h2 className="text-2xl font-bold text-slate-900">{isAr ? 'عروض الأسعار' : 'Quotations'}</h2>
+          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'عروض الأسعار' : 'Quotations'}</h1>
           <p className="text-slate-500 text-sm mt-0.5">
             {isAr ? 'أرسل عروض أسعار احترافية للعملاء وحوّلها لحجوزات بضغطة واحدة' : 'Send professional price quotes to customers and convert to bookings in one click'}
           </p>
         </div>
-        <Button onClick={() => setShowModal(true)}>
+        {canWrite('quotes') && <Button onClick={() => setShowModal(true)}>
           <Plus size={15} />
           {isAr ? 'عرض سعر جديد' : 'New Quotation'}
-        </Button>
+        </Button>}
       </div>
 
       {actionError && (
@@ -811,10 +815,10 @@ export function QuotesClient({ locale }: QuotesClientProps) {
         </div>
         <div className="relative flex-shrink-0">
           <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+          <input aria-label={isAr ? "البحث في عروض الأسعار" : "Search quotations"} type="search" value={search} onChange={e => setSearch(e.target.value)}
             placeholder={isAr ? 'ابحث بالاسم أو رقم العرض...' : 'Search by name or quote #...'}
             className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2.5 text-sm w-60 focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          {search && <button onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
+          {search && <button aria-label={isAr ? 'مسح البحث' : 'Clear search'} onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
         </div>
       </div>
 
@@ -822,8 +826,8 @@ export function QuotesClient({ locale }: QuotesClientProps) {
       {filtered.length === 0 ? (
         <EmptyState
           icon={<FileText size={48} />}
-          title={isAr ? 'لا توجد عروض أسعار' : 'No quotations yet'}
-          description={isAr ? 'أنشئ أول عرض سعر وأرسله للعميل' : 'Create your first quote and send it to a customer'}
+          title={search || statusFilter !== 'all' ? (isAr ? 'لا توجد نتائج' : 'No results') : (isAr ? 'لا توجد عروض أسعار بعد' : 'No quotations yet')}
+          description={search || statusFilter !== 'all' ? (isAr ? 'غيّر البحث أو الحالة لعرض نتائج أخرى.' : 'Change the search or status to see other results.') : canWrite('quotes') ? (isAr ? 'أنشئ أول عرض سعر من الزر أعلى الصفحة.' : 'Create your first quotation using the button above.') : (isAr ? 'ستظهر العروض هنا عند إضافتها.' : 'Quotations will appear here when added.')}
         />
       ) : (
         <Card padding="none">

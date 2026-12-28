@@ -156,14 +156,14 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
         <div className="flex-1 relative">
           <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
-            type="search"
+            aria-label={isAr ? "البحث في الحجوزات" : "Search bookings"} type="search"
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder={isAr ? 'ابحث بالاسم أو رقم الحجز...' : 'Search by name or booking #...'}
             className="w-full rounded-xl border border-slate-200 bg-white ps-9 pe-10 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
           {search && (
-            <button onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+            <button aria-label={isAr ? 'مسح البحث' : 'Clear search'} onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
               <X size={14} />
             </button>
           )}
@@ -210,8 +210,8 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
       {loading ? <div role="status" className="flex justify-center py-12"><Spinner size="lg"/></div> : error && !bookings.length ? <p role="alert" className="text-red-700">{error}</p> : filtered.length === 0 ? (
         <EmptyState
           icon={<BookOpen size={48} />}
-          title={isAr ? 'لا توجد نتائج' : 'No results'}
-          description={isAr ? 'جرب تغيير الفلتر أو البحث' : 'Try adjusting your search or filters'}
+          title={search || statusFilter !== 'all' || from || to ? (isAr ? 'لا توجد نتائج' : 'No results') : (isAr ? 'لا توجد حجوزات بعد' : 'No bookings yet')}
+          description={search || statusFilter !== 'all' || from || to ? (isAr ? 'جرب تغيير الفلتر أو البحث' : 'Try adjusting your search or filters') : canCreate ? (isAr ? 'ابدأ بتقديم أول خدمة من زر حجز جديد.' : 'Create your first service using New booking.') : (isAr ? 'ستظهر الحجوزات هنا عند إضافتها بواسطة الموظف المخوّل.' : 'Bookings will appear here when added by authorized staff.') }
         />
       ) : (
         <Card padding="none">

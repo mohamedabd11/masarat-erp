@@ -48,7 +48,7 @@ export function StatsCard({
           {subtitle && (
             <p className="text-xs text-content-secondary [overflow-wrap:anywhere]">{subtitle}</p>
           )}
-          {description && <p className="mt-1 text-xs text-content-secondary">{description}</p>}
+          {description && <details className="mt-2 text-xs text-content-secondary"><summary className="cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-brand-500">{title} — ⓘ</summary><p className="mt-2 leading-relaxed">{description}</p></details>}
           {trend && (
             <div className={cn(
               'inline-flex items-center gap-1 mt-2 text-xs font-semibold px-2 py-0.5 rounded-full',

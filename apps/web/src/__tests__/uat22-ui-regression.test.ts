@@ -17,7 +17,7 @@ import { BookingsClient } from '@/components/bookings/BookingsClient';
 
 const bookingFixture = vi.hoisted(() => ({ rows: [] as any[], refresh: vi.fn(), canBook:true, canFinance:true }));
 vi.mock('@/hooks/useFirestoreBookings', () => ({ useFirestoreBookings: () => ({bookings:bookingFixture.rows,loading:false,error:null,refresh:bookingFixture.refresh}) }));
-vi.mock('@/providers/SubscriptionProvider', () => ({ useSubscription: () => ({isLoading:false,hasSectionPermission:()=>true,canAccess:(feature:string)=>feature==='bookings'?bookingFixture.canBook:feature==='receipt_vouchers'?false:['invoices','payments','accounting','reports','supplier_payments','suppliers'].includes(feature)?bookingFixture.canFinance:true}) }));
+vi.mock('@/providers/SubscriptionProvider', () => ({ useSubscription: () => ({isLoading:false,hasSectionPermission:()=>true,canWrite:(feature:string)=>feature==='bookings'?bookingFixture.canBook:true,canAccess:(feature:string)=>feature==='bookings'?bookingFixture.canBook:feature==='receipt_vouchers'?false:['invoices','payments','accounting','reports','supplier_payments','suppliers'].includes(feature)?bookingFixture.canFinance:true}) }));
 
 vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }));
 vi.mock('next/link', () => ({ default: ({ children, ...props }: any) => createElement('a', props, children) }));

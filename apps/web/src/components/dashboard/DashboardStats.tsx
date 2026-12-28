@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { onDataChange } from '@/lib/data-refresh';
 import { apiFetch } from '@/lib/api-client';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { StatsCard } from '@/components/dashboard/StatsCard';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency, formatCount } from '@/lib/utils';
@@ -21,6 +22,7 @@ interface DashboardStatsData {
 
 export function DashboardStats({ locale }: { locale: string }) {
   const { user } = useAuth();
+  const { canAccess } = useSubscription();
   const isAr     = locale === 'ar';
   const loc2     = isAr ? 'ar-SA' : 'en-SA';
 
@@ -66,7 +68,7 @@ export function DashboardStats({ locale }: { locale: string }) {
        * Subtitle shows gross bookings (حجم الأعمال) as a management indicator.
        */}
       <StatsCard
-        title={isAr ? 'الإيراد المحاسبي هذا الشهر' : 'Posted Revenue This Month'}
+        title={isAr ? 'إيرادات الشهر' : 'Monthly revenue'}
         value={formatCurrency(stats.monthRevenue, loc2)}
         icon={TrendingUp}
         iconBg="bg-brand-50"
@@ -76,8 +78,8 @@ export function DashboardStats({ locale }: { locale: string }) {
           ? `صافي الفواتير دون الضريبة · ${formatCurrency(stats.monthGrossBookings, loc2)}`
           : `Net invoiced before VAT · ${formatCurrency(stats.monthGrossBookings, loc2)}`}
         description={stats.revenueBridge ? (isAr
-          ? `يُطرح من صافي الفواتير فرق الفوترة عن الإيراد المرحّل (${formatCurrency(stats.revenueBridge.invoiceDifferenceHalalas, loc2)})، وتُضاف القيود اليدوية (${formatCurrency(stats.revenueBridge.manualRevenueHalalas, loc2)}) والإيرادات الأخرى (${formatCurrency(stats.revenueBridge.otherRevenueHalalas, loc2)}).`
-          : `Less billing-to-revenue difference (${formatCurrency(stats.revenueBridge.invoiceDifferenceHalalas, loc2)}), plus manual (${formatCurrency(stats.revenueBridge.manualRevenueHalalas, loc2)}) and other revenue (${formatCurrency(stats.revenueBridge.otherRevenueHalalas, loc2)}).`) : undefined}
+          ? `الإيرادات المعترف بها من القيود المحاسبية المرحّلة. يُطرح من صافي الفواتير فرق الفوترة عن الإيراد المرحّل (${formatCurrency(stats.revenueBridge.invoiceDifferenceHalalas, loc2)})، وتُضاف القيود اليدوية (${formatCurrency(stats.revenueBridge.manualRevenueHalalas, loc2)}) والإيرادات الأخرى (${formatCurrency(stats.revenueBridge.otherRevenueHalalas, loc2)}).`
+          : `Recognized revenue from posted journals. Less billing-to-revenue difference (${formatCurrency(stats.revenueBridge.invoiceDifferenceHalalas, loc2)}), plus manual (${formatCurrency(stats.revenueBridge.manualRevenueHalalas, loc2)}) and other revenue (${formatCurrency(stats.revenueBridge.otherRevenueHalalas, loc2)}).`) : undefined}
       />
       <StatsCard
         title={isAr ? 'ضريبة القيمة المضافة' : 'VAT Collected'}
@@ -88,15 +90,15 @@ export function DashboardStats({ locale }: { locale: string }) {
         accentColor="border-amber-500"
         subtitle={isAr ? 'هذا الشهر' : 'This month'}
       />
-      <StatsCard
+      {canAccess('bookings') && <StatsCard
         title={isAr ? 'خدمات نشطة' : 'Active Services'}
         value={formatCount(stats.activeBookings, loc2)}
         icon={CheckCircle2}
         iconBg="bg-emerald-50"
         iconColor="text-emerald-600"
         accentColor="border-emerald-500"
-        subtitle={isAr ? 'مؤكدة وجارية' : 'Confirmed & in progress'}
-      />
+        subtitle={isAr ? 'مؤكدة خلال الشهر' : 'Confirmed this month'}
+      />}
       <StatsCard
         title={isAr ? 'ذمم مدينة مستحقة' : 'Outstanding AR'}
         value={formatCurrency(stats.arOutstanding, loc2)}

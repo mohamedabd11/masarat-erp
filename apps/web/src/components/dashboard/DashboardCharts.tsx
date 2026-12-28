@@ -148,7 +148,7 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
       {/* ── Revenue bar chart ───────────────────────────────────────────── */}
       <Card className="xl:col-span-2">
         <CardHeader>
-          <CardTitle>{isAr ? 'حجم الأعمال (آخر 6 أشهر)' : 'Gross Bookings – Last 6 Months'}</CardTitle>
+          <CardTitle>{isAr ? 'إجمالي الفواتير (آخر 6 أشهر)' : 'Invoice totals — Last 6 Months'}</CardTitle>
         </CardHeader>
 
         {hasRevenue ? (
@@ -178,7 +178,7 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
           </div>
         ) : (
           <div className="h-52 flex items-center justify-center text-sm text-slate-400">
-            {isAr ? 'لا توجد إيرادات مسجّلة بعد' : 'No revenue recorded yet'}
+            {isAr ? 'لا توجد فواتير بعد' : 'No invoices yet'}
           </div>
         )}
         <p className="text-[11px] text-slate-400 mt-2">
@@ -187,7 +187,7 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
       </Card>
 
       {/* ── Booking type donut ──────────────────────────────────────────── */}
-      <Card>
+      {showBookingTypes && <Card>
         <CardHeader>
           <CardTitle>{isAr ? 'توزيع الحجوزات' : 'Bookings by Type'}</CardTitle>
         </CardHeader>
@@ -225,7 +225,7 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
             {isAr ? 'لا توجد حجوزات بعد' : 'No bookings yet'}
           </div>
         )}
-      </Card>
+      </Card>}
 
     </div>
   );

@@ -5,6 +5,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { useFirestoreBookings, type BookingListItem } from '@/hooks/useFirestoreBookings';
 import { useAuth } from '@masarat/firebase';
 import { onDataChange } from '@/lib/data-refresh';
+import { retryRead } from '@/lib/retry-read';
 import { apiFetch } from '@/lib/api-client';
 import type { AgingBuckets } from '@/lib/ar-aging';
 import { collectibleBalance, invoiceSettlementStatus } from '@/lib/invoice-presentation';
@@ -86,9 +87,10 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
   useEffect(() => {
     if (!user?.agencyId) return;
     let cancelled = false;
+    const controller = new AbortController();
     const agencyId = user.agencyId;
     setFinancial(null);
-    apiFetch<{ summary: CollectionSummary }>('/api/payments?limit=1', { cache: 'no-store' })
+    retryRead(() => apiFetch<{ summary: CollectionSummary }>('/api/payments?limit=1', { cache: 'no-store', signal: controller.signal }), controller.signal)
       .then(({ summary: next }) => {
         const buckets = next?.aging && [next.aging.current,next.aging.days1to30,next.aging.days31to60,next.aging.days61to90,next.aging.days91plus];
         if (!buckets || !Number.isSafeInteger(next.netCollected) || !Number.isSafeInteger(next.outstanding) ||
@@ -100,7 +102,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
         if (!cancelled) setFinancial({ agencyId, summary: next, failed: false });
       })
       .catch(() => { if (!cancelled) setFinancial({ agencyId, summary: null, failed: true }); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [user?.agencyId, reload]);
 
   useEffect(() => {
@@ -258,14 +260,14 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
           <input type="text" value={search} onChange={e => setSearch(e.target.value)}
             placeholder={isAr ? 'ابحث...' : 'Search...'}
             className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 w-56" />
-          {search && <button onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
+          {search && <button aria-label={isAr ? 'مسح البحث' : 'Clear search'} onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
         </div>
       </div>
 
       {filtered.length === 0 ? (
         <EmptyState icon={<Receipt size={48} />}
-          title={isAr ? 'لا توجد نتائج' : 'No results'}
-          description={isAr ? 'جرب تغيير الفلتر' : 'Try changing the filter'} />
+          title={search || filter !== 'all' ? (isAr ? 'لا توجد نتائج' : 'No results') : (isAr ? 'لا توجد خدمات للمتابعة بعد' : 'No services to track yet')}
+          description={search || filter !== 'all' ? (isAr ? 'جرب تغيير الفلتر أو البحث' : 'Try changing your search or filter') : (isAr ? 'ستظهر الخدمات هنا بعد إضافتها؛ تظهر أرصدة الفواتير المستقلة في الملخص وقائمة الفواتير.' : 'Services appear here once added; standalone invoice balances are in the summary and invoice list.') } />
       ) : (
         <Card padding="none">
           {/* Mobile cards */}

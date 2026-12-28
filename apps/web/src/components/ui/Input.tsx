@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import { cn } from '@/lib/utils';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -13,7 +13,8 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ className, label, error, hint, startIcon, endIcon, id, ...props }, ref) => {
-    const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
 
     return (
       <div className="space-y-1">
@@ -32,6 +33,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           <input
             ref={ref}
             id={inputId}
+            aria-invalid={error ? true : props['aria-invalid']}
+            aria-describedby={error || hint ? `${inputId}-description` : props['aria-describedby']}
             className={cn(
               'block w-full rounded-lg border bg-white text-slate-900 text-sm',
               'placeholder:text-slate-400',
@@ -54,8 +57,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             </div>
           )}
         </div>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-        {hint && !error && <p className="text-xs text-slate-500">{hint}</p>}
+        {error && <p id={`${inputId}-description`} role="alert" className="text-xs text-red-600">{error}</p>}
+        {hint && !error && <p id={`${inputId}-description`} className="text-xs text-slate-500">{hint}</p>}
       </div>
     );
   }

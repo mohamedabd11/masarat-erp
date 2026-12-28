@@ -146,7 +146,7 @@ export function InvoicesClient({ locale }: InvoicesClientProps) {
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex-1">
-          <h2 className="text-2xl font-bold text-slate-900">{isAr ? 'الفواتير' : 'Invoices'}</h2>
+          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'الفواتير' : 'Invoices'}</h1>
           <p className="text-slate-500 text-sm mt-0.5">{isAr ? 'إدارة فواتير العملاء وتتبع المدفوعات' : 'Manage customer invoices and track payments'}</p>
         </div>
         <button
@@ -205,17 +205,17 @@ export function InvoicesClient({ locale }: InvoicesClientProps) {
         </div>
         <div className="relative flex-shrink-0">
           <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+          <input aria-label={isAr ? "البحث في الفواتير" : "Search invoices"} type="search" value={search} onChange={e => setSearch(e.target.value)}
             placeholder={isAr ? 'ابحث بالاسم أو رقم الفاتورة...' : 'Search by name or invoice #...'}
             className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2.5 text-sm w-64 focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          {search && <button onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
+          {search && <button aria-label={isAr ? 'مسح البحث' : 'Clear search'} onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
         </div>
       </div>
 
       {filtered.length === 0 ? (
         <EmptyState icon={<FileText size={48} />}
-          title={isAr ? 'لا توجد فواتير' : 'No invoices yet'}
-          description={isAr ? 'ستظهر الفواتير هنا بعد تأكيد الحجوزات' : 'Invoices appear here after confirming bookings'} />
+          title={search || filter !== 'all' ? (isAr ? 'لا توجد نتائج' : 'No results') : (isAr ? 'لا توجد فواتير بعد' : 'No invoices yet')}
+          description={search || filter !== 'all' ? (isAr ? 'غيّر البحث أو الحالة لعرض نتائج أخرى.' : 'Change the search or status to see other results.') : (isAr ? 'أنشئ فاتورة مستقلة من زر إنشاء فاتورة، أو أصدر فاتورة لحجز مؤكد.' : 'Use New invoice for a standalone invoice, or issue one for a confirmed booking.') } />
       ) : (
         <Card padding="none">
 

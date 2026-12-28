@@ -20,6 +20,7 @@ import { InvoiceSupplier } from '@/components/invoices/InvoiceSupplier';
 import { RefundCustomerCreditModal } from '@/components/invoices/RefundCustomerCreditModal';
 import { invoiceOutstanding, invoiceSettlementStatus, isCreditNote as isCreditNoteDocument, refundableCustomerCredit, vatCategoryLabel } from '@/lib/invoice-presentation';
 import { ROLES_MANAGER_UP } from '@/lib/user-permissions';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useAuth } from '@masarat/firebase';
 import { BookingPaymentPlanSection } from '@/components/bookings/BookingPaymentPlanSection';
 
@@ -43,7 +44,7 @@ interface FirestoreInvoice {
   id: string;
   agencyId: string;
   bookingId: string | null;
-  bookingNumber?: string;
+  bookingNumber?: string | null;
   type: string;
   invoiceNumber: string;
   status: string;
@@ -102,6 +103,8 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const { user } = useAuth();
+  const { canAccess } = useSubscription();
+  const canReadBookings = canAccess('bookings');
   const [submittingZatca, setSubmittingZatca] = useState(false);
   const [zatcaFeedback, setZatcaFeedback] = useState('');
   async function sendZatca() {
@@ -183,7 +186,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
         // Resolve booking number from invoice or fetch booking
         if (inv.bookingNumber) {
           setResolvedBookingNumber(inv.bookingNumber);
-        } else if (inv.bookingId) {
+        } else if (inv.bookingId && canReadBookings) {
           try {
             const bkData = await apiFetch<{ booking: { bookingNumber?: string } }>(`/api/bookings/${inv.bookingId}`);
             if (!cancelled) setResolvedBookingNumber(bkData.booking.bookingNumber ?? null);
@@ -200,7 +203,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
 
     void load();
     return () => { cancelled = true; };
-  }, [invoiceId, planRefresh]);
+  }, [invoiceId, planRefresh, canReadBookings]);
 
   if (loading) {
     return <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
@@ -275,12 +278,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
               {invoice.invoiceNumber}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              {invoice.bookingId ? (<Link
-                href={`/${locale}/bookings/${invoice.bookingId}`}
-                className="hover:text-brand-600 hover:underline font-mono"
-              >
-                {resolvedBookingNumber ?? invoice.bookingId}
-              </Link>) : <span>{isAr?'غير مرتبط':'Not linked'}</span>}
+              {invoice.bookingId ? (canReadBookings ? <Link href={`/${locale}/bookings/${invoice.bookingId}`} className="hover:text-brand-600 hover:underline font-mono"><bdi>{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi></Link> : <bdi className="font-mono text-sm">{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi>) : <span>{isAr?'فاتورة مستقلة':'Standalone invoice'}</span>}
             </p>
           </div>
         </div>
@@ -503,12 +501,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
             <div>
               <dt className="text-xs text-slate-400">{isAr ? 'رقم الحجز' : 'Booking Ref'}</dt>
               <dd className="mt-0.5" dir="rtl">
-                {invoice.bookingId ? (<Link
-                  href={`/${locale}/bookings/${invoice.bookingId}`}
-                  className="text-brand-700 font-mono hover:underline text-sm"
-                >
-                  {resolvedBookingNumber ?? invoice.bookingId}
-                </Link>) : <span>{isAr?'غير مرتبط':'Not linked'}</span>}
+                {invoice.bookingId ? (canReadBookings ? <Link href={`/${locale}/bookings/${invoice.bookingId}`} className="text-brand-700 font-mono hover:underline text-sm"><bdi>{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi></Link> : <bdi className="font-mono text-sm">{resolvedBookingNumber || (isAr ? 'حجز مرتبط' : 'Linked booking')}</bdi>) : <span>{isAr?'فاتورة مستقلة':'Standalone invoice'}</span>}
               </dd>
             </div>
           </dl>

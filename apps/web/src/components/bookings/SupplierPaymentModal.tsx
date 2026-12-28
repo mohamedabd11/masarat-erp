@@ -1,5 +1,6 @@
 'use client';
 
+import { ChequeEntryHint } from '@/components/payments/ChequeEntryHint';
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 
 import { useRef, useState, useEffect } from 'react';
@@ -302,7 +303,7 @@ export function SupplierPaymentModal({
               error={errors.paymentMethod?.message}
               {...register('paymentMethod')}
             />
-            {supplier && <p className="text-xs text-slate-600">{isAr ? 'لسداد مورد بشيك استخدم سجل الشيكات.' : 'Use the cheque register to pay a supplier by cheque.'}</p>}
+            {supplier && <ChequeEntryHint locale={locale} outgoing />}
             {treasury.field}
 
             <Input

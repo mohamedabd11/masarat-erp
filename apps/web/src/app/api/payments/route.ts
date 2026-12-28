@@ -64,6 +64,10 @@ export async function GET(request: Request) {
     });
   } catch (err) {
     if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
-    return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
+    const reference = crypto.randomUUID();
+    const cause = (err as { cause?: { code?: unknown }; code?: unknown; name?: unknown });
+    const code = cause?.cause?.code ?? cause?.code;
+    console.error(JSON.stringify({ event: 'payments_list_failed', reference, code: typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? code : 'UNCLASSIFIED' }));
+    return NextResponse.json({ error: 'تعذر تحميل المدفوعات مؤقتًا. أعد المحاولة.', code: 'PAYMENTS_READ_FAILED', reference }, { status: 500 });
   }
 }
