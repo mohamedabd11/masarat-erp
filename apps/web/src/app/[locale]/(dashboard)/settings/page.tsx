@@ -299,7 +299,7 @@ function AgencySettings() {
   const router = useRouter();
   const { user } = useAuth();
   const agencyId = user?.agencyId ?? null;
-  const { status: subStatus, agencyName: subAgencyName, daysRemaining, maxUsers, subscriptionEndDate, plan } = useSubscription();
+  const { agencyName: subAgencyName, maxUsers, isSuperAdmin } = useSubscription();
 
   // Support ?tab=service_types URL param
   const tabParam = searchParams.get('tab') as Tab | null;
@@ -320,22 +320,7 @@ function AgencySettings() {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [serviceTypeError, setServiceTypeError] = useState('');
-  const [dbSetupRunning, setDbSetupRunning] = useState(false);
-  const [dbSetupResult, setDbSetupResult] = useState<{ ok: boolean; message?: string; error?: string } | null>(null);
 
-  async function handleDbSetup() {
-    setDbSetupRunning(true);
-    setDbSetupResult(null);
-    try {
-      const { apiFetch } = await import('@/lib/api-client');
-      const data = await apiFetch<{ ok: boolean; message?: string; error?: string }>('/api/setup-db', { method: 'POST' });
-      setDbSetupResult(data);
-    } catch (err) {
-      setDbSetupResult({ ok: false, error: err instanceof Error ? err.message : 'خطأ غير معروف' });
-    } finally {
-      setDbSetupRunning(false);
-    }
-  }
   // ── ZATCA Phase 2 onboarding state ─────────────────────────────────────
   type ZatcaStatus = {
     status: 'not_started' | 'pending_otp' | 'compliance' | 'production' | 'error';
@@ -366,6 +351,7 @@ function AgencySettings() {
   const [nameEn, setNameEn] = useState('');
   // Gate the Save button until agency data has loaded, so a save can't overwrite
   // real values with empty defaults during the initial fetch.
+  const [billingAgency, setBillingAgency] = useState<{status:string;plan:string;end:string|null} | null>(null);
   const [agencyLoaded, setAgencyLoaded] = useState(false);
   const [logoUrl, setLogoUrl] = useState('');
   const [logoUploading, setLogoUploading] = useState(false);
@@ -469,6 +455,7 @@ function AgencySettings() {
         const data = await apiFetch<{ agency: Agency & { developerZatcaAvailable?: boolean }; users: User[] }>('/api/settings');
         if (!current) return;
         const d = data.agency;
+        setBillingAgency({status:String(d.subscriptionStatus ?? ''),plan:String(d.plan ?? ''),end:(d.subscriptionStatus === 'trial' ? d.trialEndDate : d.subscriptionEndDate) ? String(d.subscriptionStatus === 'trial' ? d.trialEndDate : d.subscriptionEndDate) : null});
         if (d.nameAr)        setNameAr(d.nameAr);
         if (d.nameEn)        setNameEn(d.nameEn);
         setLogoUrl(d.logoUrl ?? '');
@@ -2257,18 +2244,22 @@ function AgencySettings() {
 
           {/* ── Billing ──────────────────────────────────────────────────── */}
           {activeTab === 'billing' && (() => {
-            const isTrial    = subStatus === 'trial';
-            const isLifetime = subStatus === 'lifetime';
-            const isBlocked  = ['expired', 'suspended', 'past_due', 'cancelled'].includes(subStatus);
+            const billingStatus = billingAgency?.status ?? 'loading';
+            const plan = billingAgency?.plan ?? '';
+            const subscriptionEndDate = billingAgency?.end ?? null;
+            const daysRemaining = subscriptionEndDate ? Math.max(0, Math.ceil((new Date(subscriptionEndDate).getTime() - Date.now()) / 86400000)) : null;
+            const isTrial    = billingStatus === 'trial';
+            const isLifetime = billingStatus === 'lifetime';
+            const isBlocked  = ['expired', 'suspended', 'past_due', 'cancelled'].includes(billingStatus);
 
             const statusBadge = (() => {
-              if (subStatus === 'trial')     return <Badge variant="info">{isAr ? 'تجريبي' : 'Trial'}</Badge>;
-              if (subStatus === 'active')    return <Badge variant="success">{isAr ? 'نشط' : 'Active'}</Badge>;
-              if (subStatus === 'lifetime')  return <Badge variant="success">{isAr ? 'مدى الحياة' : 'Lifetime'}</Badge>;
-              if (subStatus === 'suspended') return <Badge variant="warning">{isAr ? 'موقوف' : 'Suspended'}</Badge>;
-              if (subStatus === 'expired')   return <Badge variant="danger">{isAr ? 'منتهي' : 'Expired'}</Badge>;
-              if (subStatus === 'past_due')  return <Badge variant="warning">{isAr ? 'متأخر' : 'Past Due'}</Badge>;
-              if (subStatus === 'cancelled') return <Badge variant="danger">{isAr ? 'ملغى' : 'Cancelled'}</Badge>;
+              if (billingStatus === 'trial')     return <Badge variant="info">{isAr ? 'تجريبي' : 'Trial'}</Badge>;
+              if (billingStatus === 'active')    return <Badge variant="success">{isAr ? 'نشط' : 'Active'}</Badge>;
+              if (billingStatus === 'lifetime')  return <Badge variant="success">{isAr ? 'مدى الحياة' : 'Lifetime'}</Badge>;
+              if (billingStatus === 'suspended') return <Badge variant="warning">{isAr ? 'موقوف' : 'Suspended'}</Badge>;
+              if (billingStatus === 'expired')   return <Badge variant="danger">{isAr ? 'منتهي' : 'Expired'}</Badge>;
+              if (billingStatus === 'past_due')  return <Badge variant="warning">{isAr ? 'متأخر' : 'Past Due'}</Badge>;
+              if (billingStatus === 'cancelled') return <Badge variant="danger">{isAr ? 'ملغى' : 'Cancelled'}</Badge>;
               return null;
             })();
 
@@ -2277,7 +2268,7 @@ function AgencySettings() {
                 return formatTrialDaysRemaining(daysRemaining, locale);
               }
               if (isLifetime)  return isAr ? 'اشتراك مدى الحياة — لا تنتهي صلاحيته' : 'Lifetime subscription — never expires';
-              if (subStatus === 'active')  return isAr ? 'اشتراك نشط' : 'Active subscription';
+              if (billingStatus === 'active')  return isAr ? 'اشتراك نشط' : 'Active subscription';
               if (isBlocked)   return isAr ? 'تواصل مع فريق المبيعات لتفعيل اشتراكك' : 'Contact our sales team to activate your subscription';
               return '';
             })();
@@ -2302,10 +2293,11 @@ function AgencySettings() {
                       {statusLine && <p className="text-sm text-slate-500 mt-1">{statusLine}</p>}
                       <dl className="mt-3 space-y-2 text-sm text-slate-700">
                         <div><dt className="inline font-semibold">{isAr ? 'الخطة: ' : 'Plan: '}</dt><dd className="inline">{plan === 'lifetime' ? (isAr ? 'مدى الحياة' : 'Lifetime') : plan === 'trial' ? (isAr ? 'تجريبية' : 'Trial') : (isAr ? 'اشتراك محدد المدة' : 'Fixed-term subscription')}</dd></div>
-                        <div><dt className="inline font-semibold">{isAr ? 'تاريخ النهاية: ' : 'End date: '}</dt><dd className="inline">{isLifetime ? (isAr ? 'لا ينتهي' : 'No expiry') : subscriptionEndDate ? formatDate(subscriptionEndDate, locale) : (isAr ? 'غير متاح — تواصل مع الدعم' : 'Unavailable — contact support')}</dd></div>
+                        <div><dt className="inline font-semibold">{isAr ? 'تاريخ النهاية: ' : 'End date: '}</dt><dd className="inline">{isLifetime ? (isAr ? 'لا ينتهي' : 'No expiry') : subscriptionEndDate ? formatDate(subscriptionEndDate, locale) : (isAr ? 'لم يُحدد تاريخ نهاية في سجل الوكالة' : 'No end date is recorded for this agency')}</dd></div>
                         {!isLifetime && subscriptionEndDate && <p>{isAr ? `المتبقي: ${Math.max(0, Math.ceil((new Date(subscriptionEndDate).getTime() - Date.now()) / 86400000))} يوم` : `${Math.max(0, Math.ceil((new Date(subscriptionEndDate).getTime() - Date.now()) / 86400000))} days remaining`}</p>}
                       </dl>
                     </div>
+                    {plan === 'trial' && billingStatus !== 'trial' && <p className="px-6 text-sm text-slate-600">{isAr ? 'اسم الخطة تجريبية في السجل، لكن حالة وصول الوكالة مختلفة. لا يُفترض تاريخ انتهاء أو اشتراك مدفوع من اسم الخطة وحده.' : 'The stored plan is trial, while agency access has a different status. The plan name alone does not imply an expiry date or a paid subscription.'}</p>}
                     {isTrial && daysRemaining !== null && (
                       <div className={cn(
                         'rounded-xl px-5 py-3 text-center flex-shrink-0',
@@ -2357,45 +2349,8 @@ function AgencySettings() {
                   )}
                 </Card>
 
-                {/* ── Database setup — super-admin only ──────────────────── */}
-                {user?.email === process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL && <Card>
-                  <CardHeader>
-                    <CardTitle>{isAr ? 'تهيئة قاعدة البيانات' : 'Database Setup'}</CardTitle>
-                  </CardHeader>
-                  <div className="px-6 pb-6 space-y-3">
-                    <p className="text-sm text-slate-500">
-                      {isAr
-                        ? 'إذا ظهرت رسالة "خطأ في الخادم" في جميع الصفحات، اضغط الزر أدناه لإنشاء جداول قاعدة البيانات.'
-                        : 'If you see "Server Error" on all pages, click the button below to create the database tables.'}
-                    </p>
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <button
-                        onClick={handleDbSetup}
-                        disabled={dbSetupRunning}
-                        className="inline-flex items-center gap-2 px-4 py-2 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-sm font-medium rounded-lg transition-colors"
-                      >
-                        {dbSetupRunning
-                          ? (isAr ? 'جارٍ الإنشاء...' : 'Running...')
-                          : (isAr ? 'إنشاء الجداول' : 'Create Tables')}
-                      </button>
-                      <a
-                        href="/api/health"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-xs text-brand-600 hover:underline"
-                      >
-                        {isAr ? 'فحص حالة قاعدة البيانات' : 'Check DB Status'}
-                      </a>
-                    </div>
-                    {dbSetupResult && (
-                      <div className={`p-3 rounded-lg text-sm ${dbSetupResult.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>
-                        {dbSetupResult.ok
-                          ? (isAr ? '✓ تم إنشاء الجداول بنجاح. أعد تحميل الصفحة.' : '✓ Tables created successfully. Reload the page.')
-                          : (dbSetupResult.error ?? 'Error')}
-                      </div>
-                    )}
-                  </div>
-                </Card>}
+                {isSuperAdmin && <p className="text-sm text-slate-600">{isAr ? 'حالة الوكالة أعلاه مستقلة عن وصولك كسوبر أدمن. أدوات الصيانة في إدارة المنصة.' : 'Agency subscription above is separate from your platform administrator access. Maintenance tools are in platform administration.'}</p>}
+
               </div>
             );
           })()}

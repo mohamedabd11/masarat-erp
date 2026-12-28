@@ -2,6 +2,7 @@
 
 export const dynamic = 'force-dynamic';
 
+import { PlatformMaintenance } from '@/components/admin/PlatformMaintenance';
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
@@ -580,6 +581,7 @@ export default function SuperAdminPage() {
       </div>
 
       <Link href={`/${locale}/dashboard`} className="mb-5 inline-flex rounded-lg border border-slate-700 px-4 py-2 text-sm hover:bg-slate-800">{isAr ? 'العودة إلى الوكالة' : 'Return to agency'}</Link>
+      <PlatformMaintenance isAr={isAr} />
       {/* Stats bar */}
       <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6">
         {[
@@ -701,7 +703,7 @@ export default function SuperAdminPage() {
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 rounded-lg text-xs font-semibold transition-colors"
                     >
                       {isActingThis && acting?.endsWith('activate_month') ? <Spinner size="sm" /> : <CalendarCheck size={13} />}
-                      {isAr ? 'شهر' : 'One month'}
+                      {isAr ? 'تمديد الاشتراك شهرًا' : 'Extend subscription one month'}
                     </button>
 
                     <button
@@ -710,7 +712,7 @@ export default function SuperAdminPage() {
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 rounded-lg text-xs font-semibold transition-colors"
                     >
                       {isActingThis && acting?.endsWith('activate_year') ? <Spinner size="sm" /> : <Zap size={13} />}
-                      {isAr ? 'سنة' : 'One year'}
+                      {isAr ? 'تمديد الاشتراك سنة' : 'Extend subscription one year'}
                     </button>
 
                     <button
@@ -754,7 +756,7 @@ export default function SuperAdminPage() {
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 disabled:opacity-30 rounded-lg text-xs font-semibold text-slate-300 transition-colors"
                     >
                       {isActingThis && acting?.endsWith('expire') ? <Spinner size="sm" /> : <TimerOff size={13} />}
-                      {isAr ? 'إنهاء' : 'Expire'}
+                      {isAr ? 'إنهاء صلاحية الاشتراك' : 'Expire subscription'}
                     </button>
 
                     <button
@@ -788,7 +790,7 @@ export default function SuperAdminPage() {
                         className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-red-900/60 border border-slate-700 hover:border-red-700 disabled:opacity-30 rounded-lg text-xs font-semibold text-slate-400 hover:text-red-400 transition-colors"
                       >
                         <Trash2 size={13} />
-                        {isAr ? 'تصفير' : 'Reset'}
+                        {isAr ? 'حذف بيانات الوكالة' : 'Reset agency data'}
                       </button>
                     )}
                   </div>

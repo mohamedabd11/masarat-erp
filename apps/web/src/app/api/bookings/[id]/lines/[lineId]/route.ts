@@ -99,6 +99,7 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
 
     const opStatus = body['operationalStatus'] as string | undefined;
     if (opStatus !== undefined) {
+      if (booking.status === 'completed' || booking.status === 'cancelled') throw new BusinessError('لا يمكن تغيير التنفيذ لحجز مكتمل أو ملغى', 422);
       if (!VALID_OP_STATUSES.has(opStatus)) {
         return NextResponse.json({ error: 'operationalStatus غير صالح. القيم المقبولة: pending|confirmed|ticketed|issued|cancelled' }, { status: 400 });
       }
@@ -123,14 +124,18 @@ export async function PATCH(req: Request, { params }: RouteCtx) {
       return NextResponse.json({ error: 'لا توجد حقول للتحديث' }, { status: 400 });
     }
 
-    const [updated] = await db.transaction(async (tx) => tx.update(bookingLines)
+    const [updated] = await db.transaction(async (tx) => {
+      const [current] = await tx.select({status:bookings.status}).from(bookings).where(and(eq(bookings.id,bookingId),eq(bookings.agencyId,agencyId))).for('update');
+      if (opStatus !== undefined && (!current || ['completed','cancelled'].includes(current.status))) throw new BusinessError('لا يمكن تغيير التنفيذ لحجز مكتمل أو ملغى',422);
+      return tx.update(bookingLines)
       .set(updates)
       .where(and(
         eq(bookingLines.id, lineId),
         eq(bookingLines.bookingId, bookingId),
         eq(bookingLines.agencyId, agencyId),
       ))
-      .returning());
+      .returning();
+    });
 
     return NextResponse.json({ line: presentBookingData(updated, bookingVisibility(role, permissions)) });
   } catch (err) {

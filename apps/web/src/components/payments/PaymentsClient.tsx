@@ -165,7 +165,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
           { icon: Wallet,     bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'إجمالي المحصّل' : 'Total Collected',   value: formatCurrency(totalPaid,  fmtLocale) },
           { icon: AlertCircle,bg: 'bg-red-50',     color: 'text-red-600',     accent: 'border-red-500',     label: isAr ? 'إجمالي المستحق' : 'Total Outstanding', value: formatCurrency(totalDue,   fmtLocale) },
           { icon: TrendingUp, bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'نسبة التحصيل' : 'Collection Rate',    value: `${collectionRate}%` },
-          { icon: BarChart3,  bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'دفع جزئي' : 'Partial Payments',       value: formatCount(bookings.filter(b => paymentStatus(b) === 'partial').length, fmtLocale) },
+          { icon: BarChart3,  bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'حجوزات بدفع جزئي' : 'Bookings with partial payments',       value: formatCount(bookings.filter(b => paymentStatus(b) === 'partial').length, fmtLocale) },
         ].filter(k => showBookingList || k.icon !== BarChart3).map(k => (
           <div key={k.label} className={cn('bg-white rounded-xl border border-slate-200 shadow-sm p-4 border-s-4', k.accent)}>
             <div className="flex items-center justify-between">
@@ -181,6 +181,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
         ))}
       </div>}
 
+      <p className="text-xs text-slate-600">{isAr ? 'نسبة التحصيل = صافي تحصيل الفواتير ÷ (صافي التحصيل + مستحق الفواتير). أعداد الحالات تخص الحجوزات؛ الإجماليات تشمل الفواتير المستقلة.' : 'Collection rate = net invoice collections ÷ (net collections + invoice outstanding). Status counts refer to bookings; totals also include standalone invoices.'}</p>
       {summary && Number.isFinite(summary.invoiceCollected) && Number.isFinite(summary.unallocatedCollected) && <Card>
         <h2 className="text-sm font-bold">{isAr ? 'مطابقة المحصّل' : 'Collection reconciliation'}</h2>
         <p className="mt-2 text-sm text-slate-600">
@@ -306,7 +307,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
                   <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'العميل' : 'Customer'}</th>
                   <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden sm:table-cell">{isAr ? 'التاريخ' : 'Date'}</th>
                   <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'حالة الدفع' : 'Status'}</th>
-                  <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden md:table-cell">{isAr ? 'تقدم التحصيل' : 'Progress'}</th>
+                  <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden md:table-cell">{isAr ? 'تقدم التسوية' : 'Settlement progress'}</th>
                   <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'المدفوع' : 'Paid'}</th>
                   <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'إشعارات دائنة' : 'Credit Notes'}</th>
                   <th className="text-end pe-6 px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'المستحق' : 'Due'}</th>

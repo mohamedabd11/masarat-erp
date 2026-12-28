@@ -732,10 +732,10 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                             )}>
                               {entry.balance !== 0 ? formatCurrency(Math.abs(entry.balance), fmtLoc) : '—'}
                               {entry.balance > 0 && (
-                                <span className="text-[9px] ms-0.5 text-red-400">{isAr ? 'مدين' : 'DR'}</span>
+                                <span className="text-[9px] ms-0.5 text-red-400">{' '}{isAr ? 'مدين' : 'DR'}</span>
                               )}
                               {entry.balance < 0 && (
-                                <span className="text-[9px] ms-0.5 text-emerald-400">{isAr ? 'دائن' : 'CR'}</span>
+                                <span className="text-[9px] ms-0.5 text-emerald-400">{' '}{isAr ? 'دائن' : 'CR'}</span>
                               )}
                             </span>
                           </td>

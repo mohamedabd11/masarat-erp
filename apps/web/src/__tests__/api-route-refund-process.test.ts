@@ -143,7 +143,7 @@ const tables = vi.hoisted(() => ({
   paymentPlans: { name: 'paymentPlans', bookingId: 'bookingId', agencyId: 'agencyId', status: 'status' },
 }));
 
-vi.mock('@/lib/schema', () => tables);
+vi.mock('@/lib/schema', () => ({...tables, auditLog: {_name:'auditLog',table:'auditLog'}}));
 vi.mock('@/lib/db', () => ({
   db: { transaction: vi.fn((fn: (tx: typeof mockTx) => Promise<unknown>) => fn(mockTx)) },
 }));

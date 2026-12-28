@@ -70,6 +70,7 @@ vi.mock('drizzle-orm', () => ({
 }));
 
 vi.mock('@/lib/schema', () => ({
+  auditLog: { _name: 'auditLog', table: 'auditLog' },
   invoices:        { id: 'id', agencyId: 'agencyId', paidHalalas: 'paidHalalas', creditedHalalas: 'creditedHalalas', totalHalalas: 'totalHalalas' },
   bookings:        { id: 'id', paidHalalas: 'paidHalalas' },
   payments:        {},

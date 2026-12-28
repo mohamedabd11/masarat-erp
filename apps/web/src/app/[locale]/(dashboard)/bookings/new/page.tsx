@@ -484,6 +484,7 @@ function NewBookingContent() {
   const [formError, setFormError]   = useState('');
   const [agencyIsVatRegistered, setAgencyIsVatRegistered] = useState(false);
   const [agencyVatRate, setAgencyVatRate] = useState(15);
+  const [registerCustomer, setRegisterCustomer] = useState(true);
   const [selectedCustomer, setSelectedCustomer] = useState<{
     id: string; nameAr: string; nameEn: string; phone: string; email: string;
   } | null>(null);
@@ -533,12 +534,12 @@ function NewBookingContent() {
       if (!raw) return;
       const draft = JSON.parse(raw) as {
         step: number; type: string; names: typeof selNames; values: FormData;
-        customer: typeof selectedCustomer;
+        customer: typeof selectedCustomer; registerCustomer?: boolean;
       };
       if (!draft.type || !draft.names || !draft.values || ![0, 1, 2, 3].includes(draft.step)) return;
       loadedDraft.current = draftKey;
       reset(draft.values, { keepDefaultValues: true });
-      setSelectedCustomer(draft.customer ?? null);
+      setSelectedCustomer(draft.customer ?? null);setRegisterCustomer(draft.registerCustomer ?? true);
       setSelType(draft.type);
       setSelNames(draft.names);
       setStep(draft.step);
@@ -554,14 +555,14 @@ function NewBookingContent() {
       if (bookingDateError(values, selType, isAr)) return;
       try {
         sessionStorage.setItem(draftKey, JSON.stringify({
-          step, type: selType, names: selNames, values, customer: selectedCustomer,
+          step, type: selType, names: selNames, values, customer: selectedCustomer, registerCustomer,
         }));
       } catch { /* The unsaved changes warning still applies. */ }
     }
     saveDraft();
     const subscription = watch(saveDraft);
     return () => subscription.unsubscribe();
-  }, [draftKey, getValues, selType, selNames, selectedCustomer, step, watch, isAr]);
+  }, [draftKey, getValues, selType, selNames, selectedCustomer, registerCustomer, step, watch, isAr]);
 
   useEffect(() => {
     if (!isDirty && !selType) return;
@@ -729,6 +730,7 @@ function NewBookingContent() {
           customerPhone: data.customerPhone,
           customerEmail: data.customerEmail ?? '',
           customerId:    data.customerId ?? '',
+          customerRegistration: !data.customerId && registerCustomer && canAccess('customers') ? 'register' : 'unregistered',
           passengers: data.travelers.map((t, i) => ({
             order: i + 1, type: 'adult',
             nameAr: t.nameAr ?? '', nameEn: t.nameEn ?? t.nameAr ?? '',
@@ -928,11 +930,15 @@ function NewBookingContent() {
                 )}
 
                 <p className="text-xs text-slate-400 mt-2">
-                  {isAr ? 'أو أدخل بيانات عميل جديد أدناه' : 'Or enter new customer details below'}
+                  {selectedCustomer ? (isAr ? 'الحجز مرتبط بالعميل المختار؛ هذه البيانات تخص المستند ولا تعدل سجل العميل.' : 'Linked to the selected customer; document details do not edit the customer profile.') : (isAr ? 'أدخل البيانات وحدد حفظ العميل في السجل أو الحجز باسم غير مسجل.' : 'Enter details and choose whether to register the customer or use an unregistered name.')}
                 </p>
               </Card>
             )}
 
+            {!selectedCustomer && <div className="rounded-lg border p-3 text-sm">
+              {canAccess('customers') ? <label className="flex gap-2"><input type="checkbox" checked={registerCustomer} onChange={event => setRegisterCustomer(event.target.checked)} />{isAr ? 'حفظ عميل جديد وربطه بالحجز وكشف الحساب' : 'Register a new customer and link the booking and statement'}</label> : null}
+              {(!registerCustomer || !canAccess('customers')) && <p>{isAr ? 'حجز باسم غير مسجل؛ لن ينشأ سجل عميل أو كشف حساب مستقل.' : 'Unregistered customer: no customer profile or separate statement will be created.'}</p>}
+            </div>}
             {/* Customer fields */}
             <Card>
               <CardHeader>

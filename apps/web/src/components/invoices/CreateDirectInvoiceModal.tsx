@@ -2,6 +2,7 @@
 
 import { BUYER_ADDRESS_FIELDS, readBuyerAddress, type BuyerAddress } from '@/lib/buyer-address';
 import { directLineErrors } from '@/lib/direct-invoice-validation';
+import { isStrictIsoDate } from '@/lib/report-dates';
 import { formatDate } from '@/lib/utils';
 import { directInvoiceVat } from '@/lib/direct-invoice-vat';
 import { useState, useEffect, useRef } from 'react';
@@ -155,7 +156,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!vatInfo || submitting || loadingBuyer || hasLineErrors) return;
+    if (!vatInfo || submitting || loadingBuyer || hasLineErrors || (!!dueDate && !isStrictIsoDate(dueDate))) return;
     setError('');
 
     if (businessBuyer && (!/^3\d{13}3$/.test(buyerVatNumber.trim()) || !readBuyerAddress(buyerAddress))) {
@@ -328,11 +329,11 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
                   {isAr ? 'تاريخ الاستحقاق' : 'Due Date'}
                 </label>
                 <input
-                  type="date"
+                  type="text" inputMode="numeric" placeholder="YYYY-MM-DD"
                   className={IC}
-                  lang={locale} dir="ltr" aria-label={isAr ? 'تاريخ الاستحقاق' : 'Due date'} aria-describedby="direct-due-date-hint" value={dueDate}
+                  lang={locale} dir="ltr" aria-label={isAr ? 'تاريخ الاستحقاق' : 'Due date'} aria-invalid={!!dueDate && !isStrictIsoDate(dueDate)} aria-describedby="direct-due-date-hint" value={dueDate}
                   onChange={e => setDueDate(e.target.value)}
-                /><p id="direct-due-date-hint" className="mt-1 text-xs text-slate-600">{dueDate ? formatDate(dueDate, locale) : (isAr ? 'اختياري — اختر اليوم والشهر والسنة' : 'Optional — select day, month and year')}</p>
+                /><p id="direct-due-date-hint" className="mt-1 text-xs text-slate-600">{dueDate && isStrictIsoDate(dueDate) ? formatDate(dueDate, locale) : (isAr ? 'اختياري — أدخل سنة-شهر-يوم، مثال 2027-01-15' : 'Optional — year-month-day, e.g. 2027-01-15')}</p>
               </div>
             </div>
           </section>
@@ -550,7 +551,7 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
           <button
             type="submit"
             form="direct-invoice-form"
-            disabled={submitting || loadingBuyer || !vatInfo || !buyerNameAr.trim() || hasLineErrors || !validBusinessBuyer || !Number.isSafeInteger(totalHalalas) || totalHalalas <= 0}
+            disabled={submitting || loadingBuyer || !vatInfo || !buyerNameAr.trim() || hasLineErrors || (!!dueDate && !isStrictIsoDate(dueDate)) || !validBusinessBuyer || !Number.isSafeInteger(totalHalalas) || totalHalalas <= 0}
             className="flex-1 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
           >
             {submitting

@@ -91,7 +91,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
       await moveFunds(tx, treasury, -amount, date, 'refund', voucherId, description, voucherNumber);
       await tx.insert(auditLog).values({
         id: crypto.randomUUID(), agencyId, userId: uid, action: 'refund', resource: 'invoice', resourceId: invoiceId,
-        before: { paidHalalas: invoice.paidHalalas }, after: { paidHalalas, voucherId, amount, method },
+        before: { paidHalalas: invoice.paidHalalas }, after: { paidHalalas, voucherNumber, invoiceNumber: invoice.invoiceNumber, amountHalalas: amount, method, date, reference: voucherNumber },
+        metadata: { invoiceNumber: invoice.invoiceNumber, voucherNumber, reference: voucherNumber },
       });
       return { voucherId, voucherNumber, paidHalalas, refundableCreditHalalas: available - amount };
     });

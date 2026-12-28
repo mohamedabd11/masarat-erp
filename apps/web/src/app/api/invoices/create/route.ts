@@ -362,9 +362,9 @@ export async function POST(request: Request) {
         }
       }
 
-      // Update booking status
+      // Issuing an invoice does not complete delivery of the service.
       await tx.update(bookings)
-        .set({ status: 'completed', updatedAt: now })
+        .set({ updatedAt: now })
         .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId)));
 
       return { invoiceId, invoiceNumber };

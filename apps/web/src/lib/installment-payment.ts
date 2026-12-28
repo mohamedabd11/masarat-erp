@@ -1,3 +1,4 @@
+import { auditLog } from '@/lib/schema';
 
 import { todayIsoDate } from '@/lib/report-dates';
 import { reservePaymentReference } from '@/lib/payment-reference';
@@ -162,6 +163,11 @@ export async function payPlanInstallment(req: Request, params: InstallmentTarget
           .where(and(eq(paymentPlans.id, installment.planId), eq(paymentPlans.agencyId, agencyId)));
       }
 
+      await tx.insert(auditLog).values({
+        id: crypto.randomUUID(), agencyId, userId: uid, action: 'create', resource: 'payment', resourceId: paymentId,
+        after: { invoiceNumber: invoice.invoiceNumber, voucherNumber: receiptNumber, amountHalalas, reference, date: today },
+        metadata: { invoiceNumber: invoice.invoiceNumber, voucherNumber: receiptNumber, reference },
+      });
       return {
         paymentId,
         receiptNumber,

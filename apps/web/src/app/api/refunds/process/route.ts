@@ -1,3 +1,4 @@
+import { auditLog } from '@/lib/schema';
 
 import { todayIsoDate } from '@/lib/report-dates';
 import { createHash } from 'node:crypto';
@@ -393,6 +394,10 @@ export async function POST(request: Request) {
           .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId)));
       }
 
+      await tx.insert(auditLog).values({ id: crypto.randomUUID(), agencyId, userId: uid, action: 'refund', resource: 'invoice', resourceId: originalInvoiceId,
+        after: { invoiceNumber: invoice.invoiceNumber, voucherNumber: creditNoteNumber, amountHalalas: refundAmountHalalas, date: today },
+        metadata: { invoiceNumber: invoice.invoiceNumber, voucherNumber: creditNoteNumber, creditNoteNumber },
+      });
       return { creditNoteId, creditNoteNumber, refundAmountHalalas, cancellationFeeHalalas };
     }, deliveryUser(request, uid), async (tx, requestHash) => {
       // Check the permanent 381 note after acquiring the key, even when

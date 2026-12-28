@@ -226,6 +226,7 @@ export function ProcessPaymentModal({
               {...register('notes')}
             />
 
+            {amountHalalas > displayRemaining && <p role="alert" className="text-sm text-red-700">{isAr ? 'لا يمكن تجاوز المبلغ المتبقي' : 'Amount exceeds the remaining balance'}</p>}
             {error && (
               <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
                 <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
@@ -237,7 +238,7 @@ export function ProcessPaymentModal({
               <Button type="button" variant="outline" fullWidth onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" fullWidth loading={loading}>
+              <Button type="submit" fullWidth loading={loading} disabled={!Number.isSafeInteger(amountHalalas) || amountHalalas <= 0 || amountHalalas > displayRemaining || !paymentMethod}>
                 {loading
                   ? (isAr ? 'جارٍ التسجيل...' : 'Processing...')
                   : (isAr ? 'تسجيل الدفعة' : 'Record Payment')}

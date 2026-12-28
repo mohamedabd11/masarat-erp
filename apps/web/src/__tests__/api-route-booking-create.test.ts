@@ -57,6 +57,7 @@ vi.mock('@/lib/invoice-counter', () => ({
 vi.mock('@/lib/audit', () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock('@/lib/schema', () => ({
+  customers: {table:'customers',id:'customer_id',agencyId:'customer_agency_id',isActive:'active'},
   agencies: { id: 'agency_id', isVatRegistered: 'is_vat_registered', vatRate: 'vat_rate' },
   bookings: { table: 'bookings' },
   bookingLines: { table: 'bookingLines' },
@@ -86,7 +87,7 @@ describe('POST /api/bookings/create', () => {
     mockAgencySelect.mockResolvedValue([{ isVatRegistered: false, vatRate: 0 }]);
     mockSupplierSelect.mockResolvedValue([]);
     mockTransaction.mockImplementation(async (callback) => callback({
-      select: () => ({ from: () => ({ where: () => ({ for: mockSupplierSelect }) }) }),
+      select: () => ({ from: (table: {table?:string}) => ({ where: () => ({ for: table.table === 'customers' ? async () => [{id:'customer-1',isActive:true}] : mockSupplierSelect }) }) }),
       insert: (table: { table: string }) => ({
         values: async (values: unknown) => {
           inserted.set(table.table, Array.isArray(values) ? values : [values]);

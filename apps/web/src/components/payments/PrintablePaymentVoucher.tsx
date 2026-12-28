@@ -1,5 +1,6 @@
 'use client';
 
+import { amountInArabicWords } from '@/lib/sar-words';
 import { useLocale } from 'next-intl';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -36,47 +37,6 @@ export interface PaymentVoucherData {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const ONES_AR = [
-  '', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة',
-  'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر',
-  'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر',
-];
-const TENS_AR     = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
-const HUNDREDS_AR = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
-
-function intToArabic(n: number): string {
-  if (n === 0) return 'صفر';
-  let r = '';
-  if (n >= 1000000) {
-    const m = Math.floor(n / 1000000); n %= 1000000;
-    r += m === 1 ? 'مليون' : m === 2 ? 'مليونان' : m <= 10 ? ONES_AR[m] + ' ملايين' : intToArabic(m) + ' مليون';
-    if (n > 0) r += ' و';
-  }
-  if (n >= 1000) {
-    const t = Math.floor(n / 1000); n %= 1000;
-    r += t === 1 ? 'ألف' : t === 2 ? 'ألفان' : t <= 10 ? ONES_AR[t] + ' آلاف' : intToArabic(t) + ' ألف';
-    if (n > 0) r += ' و';
-  }
-  if (n >= 100) {
-    r += HUNDREDS_AR[Math.floor(n / 100)] + ' '; n %= 100;
-    if (n > 0) r += 'و';
-  }
-  if (n >= 20) {
-    r += TENS_AR[Math.floor(n / 10)] + ' '; n %= 10;
-    if (n > 0) r += 'و' + ONES_AR[n];
-  } else if (n > 0) {
-    r += ONES_AR[n];
-  }
-  return r.trim();
-}
-
-function amountInArabicWords(halalas: number): string {
-  const sr = Math.floor(halalas / 100);
-  const hal = halalas % 100;
-  const srWords = intToArabic(sr);
-  if (hal === 0) return `فقط ${srWords} ريالاً سعودياً لا غير`;
-  return `فقط ${srWords} ريالاً سعودياً و${intToArabic(hal)} هللة لا غير`;
-}
 
 function formatAmountSAR(halalas: number): string {
   return (halalas / 100).toLocaleString('en-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

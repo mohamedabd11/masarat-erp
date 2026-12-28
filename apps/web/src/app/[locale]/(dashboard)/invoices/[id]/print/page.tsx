@@ -30,7 +30,7 @@ export default function PrintInvoicePage({
     async function load() {
       try {
         const [{ invoice: inv }, settingsResult] = await Promise.all([
-          apiFetch<{ invoice: Invoice & {refundedHalalas?:number} }>(`/api/invoices/${params.id}`),
+          apiFetch<{ invoice: Invoice & {refundedHalalas?:number;originalInvoiceNumber?:string|null} }>(`/api/invoices/${params.id}`),
           apiFetch<{ agency: Record<string, unknown> }>('/api/settings?view=document'),
         ]);
         const ag = settingsResult.agency;
@@ -94,6 +94,8 @@ export default function PrintInvoicePage({
           dueDate:         inv.dueDate ? new Date(inv.dueDate) : undefined,
           invoiceTypeCode: (inv.type as '380' | '388' | '381' | '383') ?? '388',
           currency:        'SAR',
+          originalInvoiceNumber: inv.originalInvoiceNumber ?? undefined,
+          adjustmentReason: inv.type === '381' || inv.type === '383' ? inv.notes ?? undefined : undefined,
           seller: {
             nameAr:          (ag['nameAr'] as string | undefined) || inv.sellerNameAr || '',
             nameEn:          (ag['nameEn'] as string | undefined) || inv.sellerNameEn || '',

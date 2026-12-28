@@ -198,6 +198,11 @@ export async function PATCH(request: Request, { params }: { params: { id: string
         if (!STRIP.has(k)) patch[k] = v;
       }
 
+      if (body['status'] === 'completed' && existing.status !== 'completed') {
+        // Explicit operator confirmation completes delivery, independently of billing.
+        await tx.update(bookingLines).set({ operationalStatus: 'completed', updatedAt: now })
+          .where(and(eq(bookingLines.bookingId, params.id), eq(bookingLines.agencyId, agencyId), eq(bookingLines.status, 'active'), eq(bookingLines.isLegacy, false)));
+      }
       await tx
         .update(bookings)
         .set(patch as Partial<typeof bookings.$inferInsert>)

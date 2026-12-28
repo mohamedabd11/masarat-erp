@@ -178,8 +178,8 @@ export function CustomersClient({ locale }: CustomersClientProps) {
       {loadError && <div role="alert" className="flex flex-wrap gap-3 text-sm text-red-700"><p>{isAr?'تعذّر تحميل العملاء':'Unable to load customers'}</p><Button variant="outline" onClick={()=>{if(filtered.length)void loadMore();else setReload(v=>v+1)}}>{isAr?'إعادة المحاولة':'Retry'}</Button></div>}
       {loading || !visible ? <div role="status" className="flex justify-center py-12"><Spinner size="lg" /></div> : filtered.length === 0 ? (
         <EmptyState icon={<Users size={48} />}
-          title={isAr ? 'لا يوجد عملاء' : 'No customers'}
-          description={isAr ? 'أضف أول عميل للبدء' : 'Add your first customer to get started'} />
+          title={search || tierFilter !== 'all' ? (isAr ? 'لا توجد نتائج' : 'No results') : (isAr ? 'لا يوجد عملاء' : 'No customers')}
+          description={search || tierFilter !== 'all' ? (isAr ? 'جرّب تغيير البحث أو الفلتر' : 'Try changing the search or filter') : (isAr ? 'أضف أول عميل للبدء' : 'Add your first customer to get started')} />
       ) : (
         <Card padding="none">
           {/* Mobile cards */}
@@ -239,7 +239,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                           </div>
                           <div>
                             <p className="text-sm font-semibold text-slate-900">{name || '—'}{!c.isActive && <span className="ms-2 text-xs text-slate-500">{isAr ? 'معطّل' : 'Inactive'}</span>}</p>
-                            <p className="text-xs text-slate-400 mt-0.5 font-mono">{c.id.slice(0, 8)}…</p>
+
                           </div>
                         </div>
                       </td>
@@ -274,11 +274,11 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                       </td>
                       <td className="pe-5 px-3 py-4 text-end">
                         <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Link href={`/${locale}/bookings/new?customerId=${c.id}`}
+                          {canWrite('bookings') && <Link href={`/${locale}/bookings/new?customerId=${c.id}`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 text-xs font-semibold hover:bg-brand-100 transition-colors">
                             <Plus size={11} />
-                            {isAr ? 'حجز' : 'Book'}
-                          </Link>
+                            {isAr ? 'خدمة جديدة' : 'New service'}
+                          </Link>}
                           <Link href={`/${locale}/customers/${c.id}`}
                             className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors">
                             <ChevronRight size={15} />

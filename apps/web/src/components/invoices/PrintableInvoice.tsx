@@ -61,6 +61,8 @@ interface PrintableInvoiceData {
     grandTotalHalalas: number;
   };
   settlement?: {paidHalalas:number;creditedHalalas:number;remainingHalalas:number;refundableCreditHalalas:number;refundedHalalas?:number;asOf:string};
+  originalInvoiceNumber?: string;
+  adjustmentReason?: string;
   qrCodeData?: string;
   digitalSignature?: string;
   zatcaStatus?: string;
@@ -115,6 +117,78 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
   ].filter(Boolean).join(isAr ? '، ' : ', ');
 
   function handlePrint() { window.print(); }
+
+  const renderLineTable = (lines: PrintableInvoiceData['lines'], offset = 0) => (
+<div className="invoice-lines rounded-xl border border-slate-200 overflow-hidden print:overflow-visible">
+            <table className="w-full text-sm" dir={isAr ? 'rtl' : 'ltr'}>
+              <thead>
+                <tr className="bg-slate-700 text-white">
+                  <th className="text-start pe-3 ps-4 py-3 font-semibold text-xs uppercase tracking-wide rounded-se-none">
+                    {isAr ? 'تفاصيل السلع أو الخدمات' : 'Goods or services'}
+                  </th>
+                  <th className="text-center px-3 py-3 font-semibold text-xs uppercase tracking-wide">
+                    {isAr ? 'الكمية' : 'Quantity'}
+                  </th>
+                  <th className="text-end px-3 py-3 font-semibold text-xs uppercase tracking-wide">
+                    {isAr ? 'سعر الوحدة' : 'Unit price'}
+                  </th>
+                  {isVatRegistered && (
+                    <th className="text-center px-3 py-3 font-semibold text-xs uppercase tracking-wide">
+                      {isAr ? 'نسبة الضريبة' : 'VAT rate'}
+                    </th>
+                  )}
+                  {isVatRegistered && (
+                    <th className="text-end px-3 py-3 font-semibold text-xs uppercase tracking-wide">
+                      {isAr ? 'مبلغ الضريبة' : 'VAT amount'}
+                    </th>
+                  )}
+                  <th className="text-end px-3 pe-4 py-3 font-semibold text-xs uppercase tracking-wide">
+                    {isAr ? 'الإجمالي' : 'Total'}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {lines.map((line, idx) => (
+                  <tr key={line.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
+                    <td className="pe-3 ps-4 py-3">
+                      <p className="font-medium text-slate-900">
+                        {isAr ? (line.nameAr || line.nameEn) : (line.nameEn || line.nameAr)}
+                      </p>
+                    </td>
+                    <td data-label={isAr ? "الكمية" : "Quantity"} className="px-3 py-3 text-center text-slate-600 text-xs">
+                      {line.quantity}
+                    </td>
+                    <td data-label={isAr ? "سعر الوحدة" : "Unit price"} className="px-3 py-3 text-end text-slate-700 tabular-nums">
+                      {formatCurrency(line.unitPriceExclVatHalalas, fmtLocale)}
+                    </td>
+                    {isVatRegistered && (
+                      <td data-label={isAr ? "نسبة الضريبة" : "VAT rate"} className="px-3 py-3 text-center">
+                        {line.vatRate === 0 ? (
+                          <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded font-medium">
+                            {vatCategoryLabel(line.vatCategory, isAr)}
+                          </span>
+                        ) : (
+                          <span className="text-slate-700 font-semibold">{(line.vatRate * 100).toFixed(0)}%</span>
+                        )}
+                      </td>
+                    )}
+                    {isVatRegistered && (
+                      <td data-label={isAr ? "مبلغ الضريبة" : "VAT amount"} className="px-3 py-3 text-end text-slate-600 tabular-nums">
+                        {formatCurrency(line.vatAmountHalalas, fmtLocale)}
+                      </td>
+                    )}
+                    <td data-label={isAr ? "الإجمالي" : "Total"} className="px-3 pe-4 py-3 text-end font-bold text-slate-900 tabular-nums">
+                      {formatCurrency(
+                        isVatRegistered ? line.totalInclVatHalalas : line.totalExclVatHalalas,
+                        fmtLocale
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+  );
 
   return (
     <>
@@ -206,6 +280,10 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             )}
           </div>
 
+          {(invoice.originalInvoiceNumber || invoice.adjustmentReason) && <div className="rounded-lg border border-slate-200 p-3 text-sm space-y-1" data-testid="invoice-adjustment-reference">
+            {invoice.originalInvoiceNumber && <p>{isAr ? 'الفاتورة الأصلية: ' : 'Original invoice: '}<bdi dir="ltr" className="font-semibold">{invoice.originalInvoiceNumber}</bdi></p>}
+            {invoice.adjustmentReason && <p>{isAr ? 'سبب الإصدار: ' : 'Reason: '}{invoice.adjustmentReason}</p>}
+          </div>}
           {/* ══ PARTIES ══════════════════════════════════════════════════════════ */}
           <div className="invoice-parties grid grid-cols-1 sm:grid-cols-2 gap-4">
 
@@ -286,77 +364,9 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             </div>
           </div>
 
-          {/* ══ LINE ITEMS TABLE ════════════════════════════════════════════════ */}
-          <div className="rounded-xl border border-slate-200 overflow-hidden print:overflow-visible">
-            <table className="w-full text-sm" dir={isAr ? 'rtl' : 'ltr'}>
-              <thead>
-                <tr className="bg-slate-700 text-white">
-                  <th className="text-start pe-3 ps-4 py-3 font-semibold text-xs uppercase tracking-wide rounded-se-none">
-                    {isAr ? 'تفاصيل السلع أو الخدمات' : 'Goods or services'}
-                  </th>
-                  <th className="text-center px-3 py-3 font-semibold text-xs uppercase tracking-wide">
-                    {isAr ? 'الكمية' : 'Quantity'}
-                  </th>
-                  <th className="text-end px-3 py-3 font-semibold text-xs uppercase tracking-wide">
-                    {isAr ? 'سعر الوحدة' : 'Unit price'}
-                  </th>
-                  {isVatRegistered && (
-                    <th className="text-center px-3 py-3 font-semibold text-xs uppercase tracking-wide">
-                      {isAr ? 'نسبة الضريبة' : 'VAT rate'}
-                    </th>
-                  )}
-                  {isVatRegistered && (
-                    <th className="text-end px-3 py-3 font-semibold text-xs uppercase tracking-wide">
-                      {isAr ? 'مبلغ الضريبة' : 'VAT amount'}
-                    </th>
-                  )}
-                  <th className="text-end px-3 pe-4 py-3 font-semibold text-xs uppercase tracking-wide">
-                    {isAr ? 'الإجمالي' : 'Total'}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {invoice.lines.map((line, idx) => (
-                  <tr key={line.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
-                    <td className="pe-3 ps-4 py-3">
-                      <p className="font-medium text-slate-900">
-                        {isAr ? (line.nameAr || line.nameEn) : (line.nameEn || line.nameAr)}
-                      </p>
-                    </td>
-                    <td data-label={isAr ? "الكمية" : "Quantity"} className="px-3 py-3 text-center text-slate-600 text-xs">
-                      {line.quantity}
-                    </td>
-                    <td data-label={isAr ? "سعر الوحدة" : "Unit price"} className="px-3 py-3 text-end text-slate-700 tabular-nums">
-                      {formatCurrency(line.unitPriceExclVatHalalas, fmtLocale)}
-                    </td>
-                    {isVatRegistered && (
-                      <td data-label={isAr ? "نسبة الضريبة" : "VAT rate"} className="px-3 py-3 text-center">
-                        {line.vatRate === 0 ? (
-                          <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded font-medium">
-                            {vatCategoryLabel(line.vatCategory, isAr)}
-                          </span>
-                        ) : (
-                          <span className="text-slate-700 font-semibold">{(line.vatRate * 100).toFixed(0)}%</span>
-                        )}
-                      </td>
-                    )}
-                    {isVatRegistered && (
-                      <td data-label={isAr ? "مبلغ الضريبة" : "VAT amount"} className="px-3 py-3 text-end text-slate-600 tabular-nums">
-                        {formatCurrency(line.vatAmountHalalas, fmtLocale)}
-                      </td>
-                    )}
-                    <td data-label={isAr ? "الإجمالي" : "Total"} className="px-3 pe-4 py-3 text-end font-bold text-slate-900 tabular-nums">
-                      {formatCurrency(
-                        isVatRegistered ? line.totalInclVatHalalas : line.totalExclVatHalalas,
-                        fmtLocale
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
+          {invoice.lines.length > 3 && renderLineTable(invoice.lines.slice(0, -3))}
+          <div className="invoice-final-section space-y-4">
+            {renderLineTable(invoice.lines.slice(-3), Math.max(0, invoice.lines.length - 3))}
           {/* ══ TOTALS ═══════════════════════════════════════════════════════════ */}
           <div className="invoice-totals flex justify-end">
             <div className="w-full sm:w-80 min-w-0">
@@ -405,6 +415,8 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             </div>
           </div>
 
+          </div>{/* final lines and totals */}
+
           {/* ══ NOTES ════════════════════════════════════════════════════════════ */}
           {invoice.notes && (
             <div className="p-4 rounded-xl bg-amber-50 border border-amber-100">
@@ -448,6 +460,14 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
       {/* ── Print CSS ── */}
       <style>{`
         #printable-invoice { overflow-wrap: anywhere; }
+        @media (min-width: 640px), print {
+          #printable-invoice table { table-layout: fixed; }
+          #printable-invoice th { overflow-wrap: normal; word-break: normal; padding-inline: 6px; }
+          #printable-invoice td { padding-inline: 6px; }
+          #printable-invoice th:first-child { width: 30%; }
+          #printable-invoice th:nth-child(2) { width: 10%; white-space: nowrap; }
+          #printable-invoice th:last-child { width: 18%; white-space: nowrap; }
+        }
         #printable-invoice .invoice-brand img { max-width: 40%; flex-shrink: 0; }
         @media screen and (max-width: 639px) {
           .invoice-actions > div { width: 100%; }
@@ -475,6 +495,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
           }
           #printable-invoice, #printable-invoice * { visibility: visible; }
           #printable-invoice thead { display: table-header-group; }
+          #printable-invoice .invoice-final-section { break-inside: avoid; }
           #printable-invoice tr, #printable-invoice .invoice-totals, #printable-invoice .invoice-parties > div, #printable-invoice .invoice-footer { break-inside: avoid; }
           #printable-invoice { font-size: 12px; }
           #printable-invoice .invoice-header { flex-direction: row; align-items: center; padding: 12px 20px; gap: 16px; }
@@ -487,9 +508,10 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
           #printable-invoice .invoice-meta, #printable-invoice .invoice-parties { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
           #printable-invoice .invoice-meta > div { padding: 4px; }
           #printable-invoice .invoice-parties > div > div { padding: 8px 10px; }
-          #printable-invoice .invoice-parties p { font-size: 11px; line-height: 1.4; }
-          #printable-invoice .invoice-parties .space-y-2 > * + * { margin-top: 4px; }
+          #printable-invoice .invoice-parties p { font-size: 11px; line-height: 1.25; }
+          #printable-invoice .invoice-parties .space-y-2 > * + * { margin-top: 2px; }
           #printable-invoice th, #printable-invoice td { padding: 8px; font-size: 11px; }
+          #printable-invoice td p { line-height: 1.3; }
           #printable-invoice .invoice-totals > div { width: 320px; }
           #printable-invoice .invoice-totals .py-4 { padding-top: 10px; padding-bottom: 10px; }
           #printable-invoice .invoice-settlement { padding: 8px 12px; }

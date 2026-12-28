@@ -145,7 +145,7 @@ function methodLabel(method: string, isAr: boolean) {
 
 export function BookingDetailClient({ locale, bookingId }: BookingDetailClientProps) {
   const isAr = locale === 'ar';
-  const { canAccess, isLoading } = useSubscription();
+  const { canWrite, canAccess, isLoading } = useSubscription();
   const canViewInvoices = !isLoading && canAccess('invoices');
   const canViewFinance = !isLoading && (canAccess('accounting') || canAccess('reports') || canAccess('supplier_payments'));
   const canViewSuppliers = !isLoading && (canAccess('suppliers') || canAccess('supplier_payments'));
@@ -154,6 +154,8 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [completionError, setCompletionError] = useState('');
+  const [completing, setCompleting] = useState(false);
   const [voucherSummary, setVoucherSummary] = useState<{ payments: SupplierPayment[]; netPaidHalalas: number; total: number }>({ payments: [], netPaidHalalas: 0, total: 0 });
   const { payments: supplierPayments } = voucherSummary;
   const [tick, setTick] = useState(0);
@@ -344,6 +346,14 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
             <Printer size={14} />{isAr ? 'طباعة سند الحجز / PDF' : 'Print booking voucher / PDF'}
           </Link>
+          {booking.status === 'confirmed' && canWrite('bookings') && <Button size="sm" variant="outline" disabled={completing} onClick={async () => {
+            if (!window.confirm(isAr ? 'تأكيد تنفيذ جميع بنود الخدمة النشطة وتسليمها؟ هذا الإجراء مستقل عن الفاتورة والدفع.' : 'Confirm all active services have been delivered? This is independent of invoicing and payment.')) return;
+            setCompleting(true);setCompletionError('');
+            try { await apiFetch(`/api/bookings/${bookingId}`, {method:'PATCH',body:JSON.stringify({status:'completed'})});setBooking(current => current ? {...current,status:'completed'} : current);setTick(v=>v+1); }
+            catch { setCompletionError(isAr ? 'تعذر إتمام الخدمة. أعد تحميل الحجز وحاول مجددًا.' : 'Unable to complete service. Reload and retry.'); }
+            finally { setCompleting(false); }
+          }}>{isAr ? 'إتمام تقديم الخدمة' : 'Complete service delivery'}</Button>}
+          {completionError && <p role="alert" className="text-sm text-red-700">{completionError}</p>}
           {!hasInvoice && ['draft', 'confirmed'].includes(booking.status) && (
             <Button type="button" variant="outline" size="sm" onClick={() => setShowBookingCancel(true)}>
               {isAr ? 'إلغاء الحجز' : 'Cancel booking'}
@@ -652,12 +662,13 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
               agencyId={booking.agencyId ?? ''}
               bookingStatus={booking.status}
               existingInvoiceId={existingInvoiceId}
-              grandTotalHalalas={grandTotalHalalas}
+              grandTotalHalalas={financialTotalHalalas}
               paidHalalas={paidHalalas}
+              creditedHalalas={creditedHalalas}
               onInvoiceCreated={(invoiceId, invoiceNumber) => {
                 setShowBookingCancel(false);
                 setBooking(current => current?.id === bookingId ? {
-                  ...current, hasInvoice: true, status: 'completed', invoiceNumber,
+                  ...current, hasInvoice: true, invoiceNumber,
                   invoiceIds: [invoiceId, ...(current.invoiceIds ?? []).filter((id: string) => id !== invoiceId)],
                 } : current);
               }}

@@ -117,7 +117,7 @@ describe.skipIf(SKIP_IF_NO_DB)('quote conversion on PostgreSQL', () => {
     expect(invoice).toMatchObject({ bookingId, customerId, subtotalHalalas: base, vatHalalas: vat, totalHalalas: total });
     const statement = await readCustomer(request(`customers/${customerId}`), { params: { id: customerId } });
     expect(await statement.json()).toMatchObject({
-      recentBookings: expect.arrayContaining([expect.objectContaining({ id: bookingId, status: 'completed', totalPriceHalalas: total })]),
+      recentBookings: expect.arrayContaining([expect.objectContaining({ id: bookingId, status: 'confirmed', totalPriceHalalas: total })]),
       recentInvoices: expect.arrayContaining([expect.objectContaining({ id: invoiceId, totalHalalas: total })]),
     });
   });

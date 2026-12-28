@@ -45,8 +45,9 @@ interface Props {
 const OP_STATUS_CONFIG: Record<string, { ar: string; en: string; className: string; Icon: typeof Clock }> = {
   pending:    { ar: 'قيد الانتظار', en: 'Pending',   className: 'bg-slate-100 text-slate-600', Icon: Clock },
   confirmed:  { ar: 'مؤكد',        en: 'Confirmed',  className: 'bg-brand-50 text-brand-700',  Icon: CheckCircle2 },
-  ticketed:   { ar: 'تم التذكير',  en: 'Ticketed',   className: 'bg-violet-50 text-violet-700', Icon: Ticket },
+  ticketed:   { ar: 'صدرت التذكرة',  en: 'Ticketed',   className: 'bg-violet-50 text-violet-700', Icon: Ticket },
   issued:     { ar: 'صدر',         en: 'Issued',      className: 'bg-emerald-50 text-emerald-700', Icon: CheckCircle2 },
+  completed:  { ar: 'تم التنفيذ', en: 'Delivered', className: 'bg-emerald-50 text-emerald-700', Icon: CheckCircle2 },
   cancelled:  { ar: 'ملغى',        en: 'Cancelled',   className: 'bg-red-50 text-red-600',     Icon: XCircle },
 };
 

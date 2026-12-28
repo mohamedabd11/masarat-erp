@@ -18,6 +18,7 @@ interface BookingActionsProps {
   existingInvoiceId?: string;
   grandTotalHalalas: number;
   paidHalalas: number;
+  creditedHalalas?: number;
   onPaidChange?: (paidHalalas: number) => void;
   onInvoiceCreated?: (invoiceId: string, invoiceNumber: string) => void;
 }
@@ -29,14 +30,15 @@ export function BookingActions({
   existingInvoiceId,
   grandTotalHalalas,
   paidHalalas,
+  creditedHalalas = 0,
   onPaidChange,
   onInvoiceCreated,
 }: BookingActionsProps) {
   const locale = useLocale();
   const isAr = locale === 'ar';
   const { user } = useAuth();
-  const { canAccess } = useSubscription();
-  const canWriteInvoices = !!user && canAccess('invoices');
+  const { canAccess, canWrite } = useSubscription();
+  const canWriteInvoices = !!user && canWrite('invoices');
   const [invoiceId, setInvoiceId] = useState(existingInvoiceId);
   const [paid, setPaid] = useState(paidHalalas);
   const [showPayment, setShowPayment]           = useState(false);
@@ -49,7 +51,7 @@ export function BookingActions({
     invoiceId: string; paid: number; due: number;
   } | null>(null);
   const useRecoveredDue = recoveredBalance?.invoiceId === invoiceId && recoveredBalance?.paid === paid;
-  const remaining = useRecoveredDue ? recoveredBalance.due : grandTotalHalalas - paid;
+  const remaining = useRecoveredDue ? recoveredBalance.due : Math.max(0, grandTotalHalalas - paid - creditedHalalas);
   const isFullyPaid = remaining <= 0;
   const isCancelled = bookingStatus === 'cancelled';
 
@@ -122,7 +124,7 @@ export function BookingActions({
         )}
       </div>
 
-      {showPayment && invoiceId && (
+      {showPayment && invoiceId && !isFullyPaid && !isCancelled && (
         <ProcessPaymentModal
           bookingId={bookingId}
           invoiceId={invoiceId}

@@ -6,7 +6,6 @@ import { bookingServiceName } from '@/lib/booking-voucher';
 import { apiFetch } from '@/lib/api-client';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend,
 } from 'recharts';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { formatCurrency } from '@/lib/utils';
@@ -63,10 +62,7 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
   const barColor     = isDark ? '#3b82f6' : '#0ea5e9';
   const cursorFill   = isDark ? 'rgba(148, 163, 184, 0.08)' : '#f1f5f9';
   const barGlow      = isDark ? 'drop-shadow(0 0 6px rgba(59, 130, 246, 0.5))' : undefined;
-  const legendColor  = isDark ? '#94a3b8' : '#64748b';
-  const pieTooltip   = isDark
-    ? { fontSize: 12, borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', background: '#1e2a3a', color: '#e2e8f0' }
-    : { fontSize: 12, borderRadius: 10, border: '1px solid #e2e8f0', background: '#ffffff', color: '#0f172a' };
+
 
   const [revenue,  setRevenue]  = useState<MonthPoint[]>([]);
   const [types,    setTypes]    = useState<TypePoint[]>([]);
@@ -193,32 +189,10 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
         </CardHeader>
 
         {hasTypes ? (
-          <div className="h-52">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={types}
-                  cx="50%"
-                  cy="45%"
-                  innerRadius={48}
-                  outerRadius={72}
-                  paddingAngle={3}
-                  dataKey="value"
-                >
-                  {types.map((entry, i) => (
-                    <Cell key={i} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Legend
-                  iconType="circle"
-                  iconSize={8}
-                  formatter={(value: string) => (
-                    <span style={{ fontSize: 11, color: legendColor }}>{value}</span>
-                  )}
-                />
-                <Tooltip contentStyle={pieTooltip} itemStyle={{ color: pieTooltip.color }} />
-              </PieChart>
-            </ResponsiveContainer>
+          <div className="space-y-3">
+            <ul aria-label={isAr ? 'أنواع الحجوزات وأعدادها ونسبها' : 'Booking types, counts and percentages'} className="max-h-80 overflow-y-auto space-y-2 pe-1 text-xs">
+              {types.map(entry => <li key={entry.name} className="space-y-1 border-b border-slate-100 pb-2"><div className="flex items-start gap-2"><span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{background:entry.color}} /><span className="min-w-0 flex-1 break-words">{entry.name}</span><bdi className="shrink-0 tabular-nums">{entry.value} · {(entry.value / types.reduce((sum, x) => sum + x.value, 0) * 100).toFixed(1)}%</bdi></div><div aria-hidden="true" className="h-1.5 rounded bg-slate-100"><div className="h-1.5 rounded bg-brand-500" style={{width:`${entry.value / types.reduce((sum,x)=>sum+x.value,0)*100}%`}} /></div></li>)}
+            </ul>
           </div>
         ) : (
           <div className="h-52 flex items-center justify-center text-sm text-slate-400">

@@ -296,9 +296,9 @@ export function InvoicesClient({ locale }: InvoicesClientProps) {
                       </td>
                       <td className="pe-5 px-3 py-4">
                         <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Link href={`/${locale}/invoices/${inv.id}/print`}
+                          <Link aria-label={`${isAr ? 'طباعة' : 'Print'} ${inv.invoiceNumber}`} href={`/${locale}/invoices/${inv.id}/print`}
                             className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"><Printer size={14} /></Link>
-                          <Link href={`/${locale}/invoices/${inv.id}`}
+                          <Link aria-label={`${isAr ? 'تفاصيل' : 'Details'} ${inv.invoiceNumber}`} href={`/${locale}/invoices/${inv.id}`}
                             className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"><ChevronRight size={14} /></Link>
                         </div>
                       </td>

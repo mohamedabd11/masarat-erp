@@ -1,11 +1,11 @@
 import { invalidBookingDates } from '@/lib/booking-dates';
 import { bookingVat, bookingRates as VALID_VAT_RATES_BPS } from '@/lib/booking-vat';
 import { NextResponse } from 'next/server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { agencies, bookings, bookingLines, bookingPassengers, serviceTypes, VAT_RATE_BPS } from '@/lib/schema';
+import { auditLog, customers, agencies, bookings, bookingLines, bookingPassengers, serviceTypes, VAT_RATE_BPS } from '@/lib/schema';
 import type { VatCategory } from '@/lib/schema';
-import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP } from '@/lib/api-auth';
+import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_AGENT_UP, authCanAccessFeature } from '@/lib/api-auth';
 import { getNextBookingNumber } from '@/lib/invoice-counter';
 import { logAudit } from '@/lib/audit';
 import { checkRateLimit, getClientIp, rateLimitHeaders } from '@/lib/rate-limit';
@@ -132,7 +132,8 @@ function prepareLineInput(
 
 export async function POST(request: Request) {
   try {
-    const { uid, agencyId, role } = await verifyAuth(request);
+    const auth = await verifyAuth(request);
+    const { uid, agencyId, role } = auth;
     assertRole(role, [...ROLES_AGENT_UP]);
 
     const rl = await checkRateLimit(`${agencyId}:${getClientIp(request)}`, 'financial');
@@ -337,6 +338,27 @@ export async function POST(request: Request) {
       const customerNameAr = typeof cn === 'object' ? (cn?.['ar'] ?? '') : (cn ?? '');
       const customerNameEn = typeof cn === 'object' ? (cn?.['en'] ?? '') : '';
 
+      let customerId = String(body['customerId'] ?? '').trim() || null;
+      if (customerId) {
+        const [customer] = await tx.select({ id: customers.id, isActive: customers.isActive }).from(customers)
+          .where(and(eq(customers.id, customerId), eq(customers.agencyId, agencyId))).for('share');
+        if (!customer || !customer.isActive) throw new BusinessError('العميل غير متاح لهذه الوكالة', 404);
+      } else if (body['customerRegistration'] === 'register') {
+        if (!authCanAccessFeature(auth, 'customers')) throw new BusinessError('ليس لديك صلاحية إنشاء عميل', 403);
+        const phone = String(body['customerPhone'] ?? '').trim();
+        const email = String(body['customerEmail'] ?? '').trim();
+        const digits = phone.replace(/\D/g, '');
+        if (customerNameAr.trim().length < 2 || !/^\+?[\d ()-]+$/.test(phone) || !/^\d{9,15}$/.test(digits) || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new BusinessError('تحقق من اسم العميل ورقم الجوال والبريد الإلكتروني', 400);
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`customer-contact:${agencyId}`}, 0))`);
+        const [duplicate] = await tx.select({ id: customers.id }).from(customers).where(and(eq(customers.agencyId, agencyId), or(
+          sql`regexp_replace(${customers.phone}, '[^0-9]', '', 'g') = ${digits}`,
+          email ? sql`lower(trim(${customers.email})) = ${email.toLowerCase()}` : undefined,
+        ))).limit(1);
+        if (duplicate) throw new BusinessError('يوجد عميل بنفس الجوال أو البريد؛ اختره من البحث لتجنب التكرار.', 409);
+        customerId = crypto.randomUUID();
+        await tx.insert(customers).values({ id: customerId, agencyId, nameAr: customerNameAr.trim(), nameEn: customerNameEn.trim() || null, phone, email: email || null });
+        await tx.insert(auditLog).values({ id: crypto.randomUUID(), agencyId, userId: uid, action: 'create', resource: 'customer', resourceId: customerId, after: { nameAr: customerNameAr.trim() }, metadata: { source: 'booking' } });
+      }
       // Merge pricing fields into details JSONB so they survive round-trips
       const mergedDetails = {
         ...serviceDetails,
@@ -357,7 +379,7 @@ export async function POST(request: Request) {
         bookingNumber,
         serviceType,
         ...(customType && { customTypeId, customTypeName: customType.nameAr }),
-        customerId:       String(body['customerId'] ?? '') || null,
+        customerId,
         customerNameAr,
         customerNameEn,
         customerPhone:    String(body['customerPhone'] ?? '') || null,

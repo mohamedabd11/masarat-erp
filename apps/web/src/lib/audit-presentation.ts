@@ -75,6 +75,8 @@ const FIELD_LABELS: Record<string, [string, string]> = {
   status: ['الحالة', 'Status'],
   isActive: ['التفعيل', 'Active'],
   entryNumber: ['رقم القيد', 'Journal number'],
+  reference: ['المرجع', 'Reference'],
+  method: ['طريقة الدفع', 'Payment method'],
   invoiceNumber: ['رقم الفاتورة', 'Invoice number'],
   bookingNumber: ['رقم الحجز', 'Booking number'],
   voucherNumber: ['رقم السند', 'Voucher number'],

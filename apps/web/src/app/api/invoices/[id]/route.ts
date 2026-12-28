@@ -21,11 +21,12 @@ export async function GET(request: Request, { params }: { params: { id: string }
       if (!invoice) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 });
       const [booking] = invoice.bookingId ? await tx.select({ bookingNumber: bookings.bookingNumber }).from(bookings)
         .where(and(eq(bookings.id, invoice.bookingId), eq(bookings.agencyId, agencyId))) : [];
+      const [original] = invoice.originalInvoiceId ? await tx.select({ invoiceNumber: invoices.invoiceNumber }).from(invoices).where(and(eq(invoices.id, invoice.originalInvoiceId), eq(invoices.agencyId, agencyId))) : [];
       const [refunds] = await tx.select({ amount: sql<string>`coalesce(sum(case when ${payments.amountHalalas} < 0 then -${payments.amountHalalas} else 0 end), 0)::text` })
         .from(payments).where(and(eq(payments.agencyId, agencyId), eq(payments.invoiceId, invoice.id)));
       const [agency] = invoice.isEInvoice ? await tx.select({ environment: agencies.zatcaEnvironment })
         .from(agencies).where(eq(agencies.id, agencyId)) : [];
-      return NextResponse.json({ invoice: { ...invoice, bookingNumber: booking?.bookingNumber ?? null, refundedHalalas: Number(refunds?.amount ?? 0) }, zatcaConfiguredEnvironment: agency?.environment ?? null });
+      return NextResponse.json({ invoice: { ...invoice, bookingNumber: booking?.bookingNumber ?? null, originalInvoiceNumber: original?.invoiceNumber ?? null, refundedHalalas: Number(refunds?.amount ?? 0) }, zatcaConfiguredEnvironment: agency?.environment ?? null });
     });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });

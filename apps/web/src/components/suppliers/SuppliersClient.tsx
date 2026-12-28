@@ -1,5 +1,6 @@
 'use client';
 
+import { validateSupplierFields } from '@/lib/profile-validation';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { useSubscription } from '@/providers/SubscriptionProvider';
@@ -55,11 +56,14 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
   const { user }  = useAuth();
 
   const [suppliers, setSuppliers]     = useState<Supplier[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading]         = useState(true);
   const [search, setSearch]           = useState('');
   const [typeFilter, setTypeFilter]   = useState<SupplierType>('all');
   const [showForm, setShowForm]       = useState(false);
   const [form, setForm]               = useState<FormState>(EMPTY);
+  const [saveError, setSaveError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string,string>>({});
   const [saving, setSaving]           = useState(false);
   const [editId, setEditId]           = useState<string | null>(null);
 
@@ -69,17 +73,21 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
 
   useEffect(() => {
     if (!agencyId) { setLoading(false); return; }
+    setLoading(true);setLoadFailed(false);
     let cancelled = false;
     const path = recordId ? `/api/suppliers?id=${encodeURIComponent(recordId)}` : '/api/suppliers';
     apiFetch<{ suppliers: Supplier[] }>(path)
       .then(d => { if (!cancelled) setSuppliers(d.suppliers); })
-      .catch(() => {})
+      .catch(() => { if (!cancelled) setLoadFailed(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [agencyId, tick, recordId]);
 
   async function handleSave() {
-    if (!form.nameAr || !agencyId) return;
+    if (!agencyId || saving) return;
+    const errors = Object.fromEntries(Object.entries(form).flatMap(([key,value]) => { const issue=validateSupplierFields({[key]:value});return issue?[[key, isAr ? issue : `Invalid ${key === 'vatNumber' ? 'VAT number (15 digits)' : key}.`]]:[]; }));
+    setFieldErrors(errors);setSaveError('');
+    if (Object.keys(errors).length) return;
     setSaving(true);
     try {
       if (editId) {
@@ -89,7 +97,7 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
       }
       setForm(EMPTY); setShowForm(false); setEditId(null);
       setTick(t => t + 1);
-    } finally { setSaving(false); }
+    } catch { setSaveError(isAr ? 'تعذر حفظ المورد. تحقق من الحقول وأعد المحاولة.' : 'Unable to save supplier. Check the fields and retry.'); } finally { setSaving(false); }
   }
 
   async function toggleActive(s: Supplier) {
@@ -116,7 +124,8 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
   // KPIs
   const active = suppliers.filter(s => s.isActive).length;
 
-  if (loading) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
+  if (loadFailed) return <div role="alert" className="space-y-3 p-6 text-red-700"><p>{isAr ? 'تعذر تحميل الموردين؛ لم تُعرض أرقام غير مكتملة.' : 'Unable to load suppliers. Incomplete totals are hidden.'}</p><Button onClick={() => setTick(t=>t+1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button></div>;
+  if (loading || isLoading || !agencyId) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
 
   return (
     <div className="space-y-5">
@@ -124,7 +133,7 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'الموردين' : 'Suppliers'}</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'الموردون' : 'Suppliers'}</h1>
           <p className="text-slate-500 text-sm mt-0.5">{isAr ? 'إدارة شركاء الأعمال وموردي الخدمات' : 'Manage business partners and service providers'}</p>
           {recordId && <a href={`/${locale}/suppliers`} className="text-sm font-semibold text-brand-700">{isAr ? 'عرض جميع الموردين' : 'Show all suppliers'}</a>}
         </div>
@@ -169,19 +178,21 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
               { key: 'website',       label: isAr ? 'الموقع الإلكتروني' : 'Website',              dir: 'ltr',  type: 'url' },
             ] as const).map(field => (
               <div key={field.key}>
-                <label className="block text-xs font-semibold text-slate-500 mb-1.5">{field.label}</label>
+                <label htmlFor={`supplier-${field.key}`} className="block text-xs font-semibold text-slate-600 mb-1.5">{field.label}</label>
                 <input
+                  id={`supplier-${field.key}`} aria-invalid={!!fieldErrors[field.key]} aria-describedby={fieldErrors[field.key] ? `supplier-error-${field.key}` : undefined}
                   type={field.type}
                   value={form[field.key as keyof FormState]}
-                  onChange={e => setForm(p => ({ ...p, [field.key]: e.target.value }))}
+                  onChange={e => { setForm(p => ({ ...p, [field.key]: e.target.value })); setFieldErrors(p => ({...p,[field.key]:''})); }}
                   dir={field.dir}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
+                {fieldErrors[field.key] && <p role="alert" id={`supplier-error-${field.key}`} className="mt-1 text-xs text-red-700">{fieldErrors[field.key]}</p>}
               </div>
             ))}
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1.5">{isAr ? 'نوع المورد' : 'Supplier Type'}</label>
-              <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))}
+              <select aria-label={isAr ? 'نوع المورد' : 'Supplier type'} value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))}
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white">
                 {(Object.keys(TYPE_META) as string[]).map(t => (
                   <option key={t} value={t}>{isAr ? TYPE_META[t].ar : TYPE_META[t].en}</option>
@@ -189,6 +200,7 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
               </select>
             </div>
           </div>
+          {saveError && <p role="alert" className="text-sm text-red-700">{saveError}</p>}
           <div className="flex gap-3 mt-5 justify-end">
             <button onClick={() => { setShowForm(false); setEditId(null); setForm(EMPTY); }}
               className="px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors font-medium">

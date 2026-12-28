@@ -424,7 +424,7 @@ export function CustomerSearch({ agencyId, onSelect, placeholder, className, sea
             )}
 
             {/* Create new button */}
-            {allowCreate && <div className="border-t border-slate-100 p-2">
+            {allowCreate && !loading && (!showResults || !!currentAnswer?.rows) && <div className="border-t border-slate-100 p-2">
               <button
                 type="button"
                 onMouseDown={e => { e.preventDefault(); setShowModal(true); setOpen(false); }}

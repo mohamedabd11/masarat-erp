@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     if ((from && !isStrictIsoDate(from)) || (to && !isStrictIsoDate(to)) || (from && to && from > to)) {
       return NextResponse.json({ error: 'الفترة غير صالحة' }, { status: 400 });
     }
-    if (resource) conditions.push(eq(auditLog.resource, resource));
+    if (resource) conditions.push(resource === 'receipt_voucher' ? inArray(auditLog.resource, ['receipt_voucher', 'payment']) : eq(auditLog.resource, resource));
     if (userId)   conditions.push(eq(auditLog.userId, userId));
     if (from)     conditions.push(gte(auditLog.createdAt, new Date(`${from}T00:00:00+03:00`)));
     if (to)       conditions.push(lt(auditLog.createdAt, new Date(new Date(`${to}T00:00:00+03:00`).getTime() + 86_400_000)));
@@ -44,6 +44,9 @@ export async function GET(request: Request) {
         ilike(users.nameAr, pattern), ilike(users.nameEn, pattern), ilike(users.email, pattern),
         ilike(auditLog.userEmail, pattern), ilike(auditLog.action, pattern), ilike(auditLog.resource, pattern),
         ilike(documentNumber, pattern),
+        ...['invoiceNumber', 'voucherNumber', 'reference'].flatMap(key => [
+          ilike(sql`${auditLog.metadata}->>${key}`, pattern), ilike(sql`${auditLog.after}->>${key}`, pattern),
+        ]),
         ilike(sql`${auditLog.after}->>'nameAr'`, pattern),
         ilike(sql`${auditLog.before}->>'nameAr'`, pattern),
         actions.length ? inArray(auditLog.action, actions) : undefined,

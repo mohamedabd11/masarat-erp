@@ -62,6 +62,7 @@ vi.mock('drizzle-orm', () => ({
   inArray: vi.fn(() => ({})), sql: vi.fn((strings: TemplateStringsArray) => strings.join('')),
 }));
 vi.mock('@/lib/schema', () => ({
+  auditLog: { _name: 'auditLog', table: 'auditLog' },
   bookings: { _name: 'bookings', id: 'id', agencyId: 'agencyId', status: 'status', paidHalalas: 'paidHalalas' },
   invoices: { _name: 'invoices', id: 'id', agencyId: 'agencyId', bookingId: 'bookingId', status: 'status', paidHalalas: 'paidHalalas', creditedHalalas: 'creditedHalalas', totalHalalas: 'totalHalalas' },
   payments: { _name: 'payments' }, paymentPlans: { _name: 'paymentPlans', id: 'id', agencyId: 'agencyId', bookingId: 'bookingId', status: 'status' },

@@ -11,6 +11,8 @@ import { PrintableReceiptVoucher } from '@/components/payments/PrintableReceiptV
 import type { ReceiptVoucherData } from '@/components/payments/PrintableReceiptVoucher';
 import { Printer, ArrowRight, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import { useSubscription } from '@/providers/SubscriptionProvider';
+import { useSearchParams } from 'next/navigation';
 
 export default function ReceiptVoucherPage({
   params,
@@ -23,6 +25,11 @@ export default function ReceiptVoucherPage({
   const [data, setData] = useState<ReceiptVoucherData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const { canAccess } = useSubscription();
+  const searchParams = useSearchParams();
+  const requested = searchParams.get('from');
+  const backSection = requested === 'receipt-vouchers' && canAccess('payments') ? 'receipt-vouchers' : requested === 'bookings' && canAccess('bookings') ? 'bookings' : canAccess('payments') ? 'payments' : 'dashboard';
 
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
@@ -143,7 +150,7 @@ export default function ReceiptVoucherPage({
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center flex-col gap-4">
         <p className="text-slate-500">{error || (isAr ? 'السند غير موجود' : 'Voucher not found')}</p>
-        <Link href={`/${locale}/bookings`}>
+        <Link href={`/${locale}/${backSection}`}>
           <Button variant="outline" size="sm">
             <BackIcon size={14} />
             {isAr ? 'العودة' : 'Back'}
@@ -164,7 +171,7 @@ export default function ReceiptVoucherPage({
           <Printer size={16} />
           {isAr ? 'طباعة السند' : 'Print Voucher'}
         </Button>
-        <Link href={`/${locale}/bookings`}>
+        <Link href={`/${locale}/${backSection}`}>
           <Button variant="outline" size="sm">
             <BackIcon size={14} />
             {isAr ? 'العودة' : 'Back'}
