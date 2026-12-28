@@ -18,7 +18,20 @@
       390,
       1363
     ],
-    "finalChartAndSupplierRecheck": "pending"
+    "finalChartAndSupplierRecheck": {
+      "passed": 20,
+      "chartCategories": 18,
+      "chartWidths": [
+        360,
+        390,
+        430,
+        1363
+      ]
+    },
+    "subscriptionActivationConfirmation": {
+      "passed": 4,
+      "mutations": 0
+    }
   },
   "print": {
     "pdfFiles": 32,
@@ -35,7 +48,8 @@
     "englishTotalLabelChecks": 16,
     "minimumTotalLabelGapPoints": 9.26,
     "syntheticOnly": true,
-    "nativeUserPrintProven": false
+    "nativeUserPrintProven": false,
+    "lastPageContainsLinesAndTotals": true
   },
   "screen": [
     {
@@ -85,5 +99,8 @@
     "partial": 4,
     "total": 81
   },
-  "releaseDecision": "NO-GO"
+  "releaseDecision": "NO-GO",
+  "sourceCommit": "0403a6a15bdec35c46acea6ae7e42555b3f65108",
+  "typeScript": true,
+  "scopedEslint": true
 }
