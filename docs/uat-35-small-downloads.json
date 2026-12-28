@@ -1,0 +1,23 @@
+{
+  "archives": [
+    {
+      "file": "evidence/uat-35-long-commercial.zip",
+      "bytes": 585829,
+      "sha256": "c87694accbd8cbf27e1830fb4f3fb9135cf10e3114ae96641e6765f54625784c",
+      "syntheticOnly": true
+    },
+    {
+      "file": "evidence/uat-35-long-tax.zip",
+      "bytes": 655050,
+      "sha256": "7fdea7b21eac61f8c2ac0d87853910f67a04c8e7aff1c73759b33d61c5a03dd2",
+      "syntheticOnly": true
+    },
+    {
+      "file": "evidence/uat-34-long-exact-extract.zip",
+      "bytes": 655557,
+      "sha256": "ef97dd96c8bf12b46da45c324909943f0578a62a5d79068fef1e586f7c69307f",
+      "sourceCommit": "0403a6a15bdec35c46acea6ae7e42555b3f65108",
+      "unchangedExtract": true
+    }
+  ]
+}

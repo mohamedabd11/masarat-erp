@@ -15,7 +15,19 @@
       "blobAccess": "private",
       "environment": "preview",
       "gitConnected": false,
-      "database": null,
+      "database": {
+        "projectId": "fragrant-dew-51640886",
+        "endpointId": "ep-proud-art-bmb632vl",
+        "connectionVerified": true,
+        "publicTables": 0,
+        "plan": "Free",
+        "available": true,
+        "marketplaceResourceId": "store_gCuUT6DdswWZsqIX",
+        "environment": "preview",
+        "schemaInitialized": false,
+        "dataCopied": false,
+        "authProviderReplaced": false
+      },
       "firebaseProject": null,
       "applicationDeployed": false
     },
@@ -26,16 +38,27 @@
       "blobAccess": "private",
       "environment": "preview",
       "gitConnected": false,
-      "database": null,
+      "database": {
+        "projectId": "billowing-field-76377737",
+        "endpointId": "ep-odd-sun-bmk4y1m2",
+        "connectionVerified": true,
+        "publicTables": 0,
+        "plan": "Free",
+        "available": true,
+        "marketplaceResourceId": "store_gYaGaNVULof1LrD6",
+        "environment": "preview",
+        "schemaInitialized": false,
+        "dataCopied": false,
+        "authProviderReplaced": false
+      },
       "firebaseProject": null,
       "applicationDeployed": false
     }
   },
   "remaining": [
-    "Connect a Neon account with free capacity and create empty isolated project/branch and dedicated compute plus separate recovery target",
-    "Provide or connect a separate Firebase Spark test project; do not reuse A/B identities",
-    "Configure only synthetic environment variables and verify no shared target before deployment",
-    "Run managed measurements and full restore only after all providers are isolated; no SLA acceptance without agreed targets"
+    "Connect an independent Firebase Spark test project; do not reuse A/B identities or substitute Neon Auth",
+    "Configure synthetic environment variables and initialize only the new load database after checking all targets",
+    "Deploy isolated application and run managed load/full restore only after identity isolation; no SLA acceptance without agreed targets"
   ],
   "projectSettings": {
     "framework": "nextjs",
@@ -50,5 +73,16 @@
     "loadMinutes": 10,
     "maxSyntheticCustomers": 1000,
     "stopAtFirstError": true
-  }
+  },
+  "databaseVerification": {
+    "checkedAt": "2026-12-28T20:52:25.812Z",
+    "queriesReadOnly": true,
+    "distinctProjects": true,
+    "distinctEndpoints": true,
+    "separateFromSharedProjectAndEndpoint": true,
+    "bothEmpty": true,
+    "bothPlansFree": true,
+    "previewOnlyDatabaseAndBlobKeys": true
+  },
+  "neonCreationExplicitlyApprovedByUser": true
 }

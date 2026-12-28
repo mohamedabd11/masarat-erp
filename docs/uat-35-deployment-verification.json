@@ -1,0 +1,416 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_Cn15AM9Mmt474cuZ5KREL6iiQ7xF",
+  "deploymentUrl": "https://masarat-erp-preview-1339-mn9lofhj9-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "1cb142bbd268029d5d26cc369558f8423dcaf3d2",
+  "buildId": "uat35-erp-1cb142bb",
+  "sourceMatchedFiles": 1003,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "applicationCodeChanged": true,
+  "schemaChanged": false,
+  "excludedNonRuntimeArtifacts": [
+    "docs/evidence/*.zip"
+  ],
+  "productionChanged": false,
+  "publicBuildIdVerifiedInServedAssets": true,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicChecks": [
+    {
+      "path": "/api/health",
+      "status": 200
+    },
+    {
+      "path": "/ar/customers",
+      "status": 200
+    },
+    {
+      "path": "/ar/settings?tab=zatca",
+      "status": 200
+    },
+    {
+      "path": "/ar/bookings",
+      "status": 200
+    },
+    {
+      "path": "/ar/help",
+      "status": 200
+    },
+    {
+      "path": "/en/bookings",
+      "status": 200
+    }
+  ],
+  "verifiedAt": "2026-12-28T20:54:37.723954+00:00",
+  "releaseDecision": "NO-GO",
+  "independentUserAcceptancePerformed": false,
+  "accessChecks": {
+    "deploymentId": "dpl_Cn15AM9Mmt474cuZ5KREL6iiQ7xF",
+    "checks": [
+      {
+        "identity": "root",
+        "check": "/api/admin/agencies",
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "bOwner",
+        "check": "/api/admin/agencies",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "unauthenticated",
+        "check": "/api/admin/agencies",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "check": "/api/users/me",
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "check": "/api/bookings",
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "check": "/api/invoices",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "check": "/api/suppliers",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "viewer",
+        "check": "/api/settings",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "check": "/api/users/me",
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "check": "/api/bookings",
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "check": "/api/invoices",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "check": "/api/suppliers",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "bookings",
+        "check": "/api/settings",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "check": "/api/users/me",
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "check": "/api/bookings",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "check": "/api/invoices",
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "check": "/api/suppliers",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "check": "/api/settings",
+        "status": 403,
+        "pass": true
+      },
+      {
+        "identity": "active1",
+        "check": "/api/settings",
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "active2",
+        "check": "/api/settings",
+        "status": 200,
+        "pass": true
+      },
+      {
+        "identity": "aAccountant",
+        "check": "foreign_invoice",
+        "status": 404,
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "check": "foreign_invoice",
+        "status": 404,
+        "pass": true
+      }
+    ],
+    "financialWrites": false,
+    "accountsChanged": false,
+    "crossAgencyInvoicesDeniedBothWays": true,
+    "activeSubscriptionBothSessions": true
+  },
+  "financialRegression": {
+    "deploymentId": "dpl_Cn15AM9Mmt474cuZ5KREL6iiQ7xF",
+    "checks": [
+      {
+        "identity": "aAccountant",
+        "check": "A-identity",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "check": "A-invoices",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "check": "A-payments",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "check": "A-aging",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "check": "A-trial",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "check": "B-payments",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "check": "B-identity",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "check": "B-invoices",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "check": "B-aging",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "check": "B-trial",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "check": "B-users",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "check": "A-document-metadata",
+        "status": 200
+      },
+      {
+        "identity": "accountant",
+        "check": "B-document-metadata",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "check": "A-credit-note",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "check": "A-original-invoice",
+        "status": 200
+      },
+      {
+        "identity": "accountant",
+        "check": "B-credit-note",
+        "status": 200
+      },
+      {
+        "identity": "accountant",
+        "check": "B-original-invoice",
+        "status": 200
+      }
+    ],
+    "financialAndBUserSnapshotsUnchanged": true,
+    "invoiceBookingReferencesAndRefundsMatch": true,
+    "creditNoteReferencesAndReasonsVerifiedBothAgencies": true,
+    "financialWrites": false,
+    "accountantCutoffApproved": false
+  },
+  "maintenanceVerification": {
+    "ordinaryMaintenanceRequestStatus": 403,
+    "schemaInitializationRun": false,
+    "configuredSuperAdminIdentityVerifiedInServedAssets": true
+  },
+  "auditSearchVerification": {
+    "deploymentId": "dpl_Cn15AM9Mmt474cuZ5KREL6iiQ7xF",
+    "checks": [
+      {
+        "agency": "A",
+        "status": 200,
+        "creditNoteFoundByOriginalNumber": true,
+        "originalReferenceAndReasonVisible": true
+      },
+      {
+        "agency": "B",
+        "status": 200,
+        "creditNoteFoundByOriginalNumber": true,
+        "originalReferenceAndReasonVisible": true
+      }
+    ],
+    "financialWrites": false,
+    "storedAuditEventsRewritten": false
+  },
+  "afterAliasRegression": {
+    "checkedAt": "2026-12-28T20:51:16.835Z",
+    "phase": "after",
+    "httpChecks": [
+      {
+        "identity": "aAccountant",
+        "path": "/api/users/me",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "path": "/api/invoices?limit=200",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "path": "/api/payments?limit=200",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "path": "/api/accounting/trial-balance?asOf=2026-12-28",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "path": "/api/reports/aging?asOf=2026-12-28",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "path": "/api/users/me",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "path": "/api/invoices?limit=200",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "path": "/api/payments?limit=200",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "path": "/api/accounting/trial-balance?asOf=2026-12-28",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "path": "/api/reports/aging?asOf=2026-12-28",
+        "status": 200
+      },
+      {
+        "identity": "bOwner",
+        "path": "/api/settings",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "path": "/api/invoices/[private-id]",
+        "status": 200
+      },
+      {
+        "identity": "aAccountant",
+        "check": "business_booking_reference_and_actual_refund_match",
+        "pass": true
+      },
+      {
+        "identity": "accountant",
+        "path": "/api/invoices/[private-id]",
+        "status": 200
+      },
+      {
+        "identity": "accountant",
+        "check": "business_booking_reference_and_actual_refund_match",
+        "pass": true
+      }
+    ],
+    "financialWrites": false,
+    "financialAndUserSnapshotsUnchanged": true,
+    "complete": true
+  }
+}
