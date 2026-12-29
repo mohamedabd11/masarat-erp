@@ -36,7 +36,7 @@ async function click(text: string) { await act(async () => button(text).click())
 async function fill(selector: string, value: string) {
   await act(async () => {
     const field = host.querySelector<HTMLInputElement | HTMLSelectElement>(selector)!;
-    const proto = field.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    const proto = field.tagName === 'SELECT' ? HTMLSelectElement.prototype : field.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value);
     field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
   });
@@ -93,9 +93,17 @@ it('keeps the actual invoice payment modal and every field through account failu
 it('preserves the actual new invoice modal during a focus-triggered list failure, retry and explicit resume', async () => {
   await mount(<InvoicesClient locale="en" />); await click('New Invoice');
   await fill('[aria-label="Description for line 1"]', 'Line stays');
+  const fields = [
+    ['[aria-label="Customer name"]', 'Synthetic buyer'], ['[aria-label="Mobile"]', '0501234567'],
+    ['[aria-label="Due date"]', '2027-01-15'], ['[aria-label="Quantity for line 1"]', '2'],
+    ['[aria-label="Unit price for line 1"]', '12.50'], ['[aria-label="Unit Discount (SAR)"]', '0.50'],
+    ['[aria-label="Invoice notes"]', 'Keep invoice notes'],
+  ];
+  for (const [selector, value] of fields) await fill(selector!, value!);
   const field = host.querySelector<HTMLInputElement>('[aria-label="Description for line 1"]')!;
   await outage(); await reconnect();
   expect(host.querySelector('[aria-label="Description for line 1"]')).toBe(field); expect(field.value).toBe('Line stays');
+  for (const [selector, value] of fields) expect(host.querySelector<HTMLInputElement>(selector!)!.value).toBe(value);
   await click('Close new invoice'); await click('New Invoice');
   expect(host.querySelector<HTMLInputElement>('[aria-label="Description for line 1"]')!.value).toBe('');
 });
@@ -106,7 +114,7 @@ it.each([401, 403, 404])('drops the actual document draft on confirmed document 
   expect(host.querySelector('[name="reference"]')).toBeNull();
   if (status === 404) expect(host.textContent).toContain('Invoice not found');
   else expect(host.textContent).not.toContain('Invoice not found');
-  documentStatus = 200; await click('Retry'); await click('Record Payment');
+  documentStatus = 200; await click('Retry'); expect(host.querySelector('[name="reference"]')).toBeNull(); await click('Record Payment');
   expect(host.querySelector<HTMLInputElement>('[name="reference"]')!.value).toBe('');
 });
 it('retains a payment draft on a 503 document read and uses refreshed outstanding validation before any POST', async () => {

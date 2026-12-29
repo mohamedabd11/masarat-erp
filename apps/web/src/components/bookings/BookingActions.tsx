@@ -10,6 +10,7 @@ import { SupplierPaymentModal } from './SupplierPaymentModal';
 import { Button } from '@/components/ui/Button';
 import { Banknote } from 'lucide-react';
 import { useSubscription } from '@/providers/SubscriptionProvider';
+import { SectionAccess } from '@/components/ui/SectionAccess';
 
 interface BookingActionsProps {
   bookingId: string;
@@ -143,11 +144,13 @@ export function BookingActions({
       )}
 
       {showSupplierPayment && (
+        <SectionAccess feature="supplier_payments" fallback={null}>
         <SupplierPaymentModal
           bookingId={bookingId}
           agencyId={agencyId}
           onClose={() => setShowSupplierPayment(false)}
         />
+        </SectionAccess>
       )}
     </>
   );

@@ -6,7 +6,7 @@ const messages={ar:JSON.parse(fs.readFileSync(source+'/messages/ar.json')),en:JS
 const stubs={
  'next-intl':`const messages=${JSON.stringify(messages)};export const useLocale=()=>new URLSearchParams(location.search).get('lang')||'en';export const useTranslations=(ns='')=>(key,values={})=>{const value=(ns?ns+'.':'')+key;let result=value.split('.').reduce((v,k)=>v?.[k],messages[useLocale()])??key;for(const [k,v]of Object.entries(values))result=String(result).replace('{'+k+'}',String(v));return result;};`,
  '@masarat/firebase':`const role=new URLSearchParams(location.search).get('role')||'owner';const user={uid:'synthetic-'+role,agencyId:'fixture',email:role==='superadmin'?'root@fixture.invalid':role+'@fixture.invalid',displayName:'Synthetic '+role,claims:{role:role==='superadmin'?'owner':role}};export const useAuth=()=>({user,loading:false,signOut:()=>{},hasPermission:()=>role!=='viewer'});export const getApp=()=>({});`,
- 'firebase/auth':`export const getAuth=()=>({currentUser:{getIdToken:async()=> 'synthetic-local'}});`,
+ 'firebase/auth':`export const getAuth=()=>({currentUser:{uid:'synthetic-owner',getIdToken:async()=> 'synthetic-local'}});`,
  'next/navigation':`const params=new URLSearchParams(location.search);const router={push:()=>{},replace:()=>{},refresh:()=>{},back:()=>{}};export const useRouter=()=>router;export const useSearchParams=()=>params;export const usePathname=()=>'/'+(params.get('lang')||'en')+'/dashboard';`,
  'next/link':`import React from'react';export default function Link({children,prefetch,replace,scroll,...props}){return React.createElement('a',props,children)}`,
 };
@@ -70,9 +70,9 @@ async function main(){
    if(['bs','equity'].includes(kind)){
     const pendingDownload=page.waitForEvent('download');await page.getByRole('button',{name:lang==='ar'?'تصدير CSV':'Export CSV',exact:true}).click();const download=await pendingDownload;const file=out+`/${kind}-${lang}-${theme}-${width}.csv`;await download.saveAs(file);assert.ok(fs.readFileSync(file,'utf8').includes('-10196.96'));
     await page.evaluate(()=>{window.print=()=>{window.didPrint=true}});
-    if(kind==='equity')await page.getByRole('button',{name:lang==='ar'?'طباعة':'Print',exact:true}).click();
+    if(kind==='equity')await page.getByRole('button',{name:lang==='ar'?'طباعة':'Print',exact:true}).last().click();
     else{await page.getByRole('button',{name:lang==='ar'?'تصدير':'Export',exact:true}).click();await page.getByRole('button',{name:lang==='ar'?'تصدير PDF (طباعة)':'Export PDF (Print)',exact:true}).click();}
-    await page.waitForFunction(()=>window.didPrint===true);await page.emulateMedia({media:'print'});assert.equal(await page.locator('body').evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(255, 255, 255)');await page.pdf({path:out+`/${kind}-${lang}-${theme}-${width}.pdf`,format:'A4',printBackground:true});await page.emulateMedia({media:'screen'});
+    await page.waitForFunction(()=>window.didPrint===true);await page.emulateMedia({media:'print'});await page.waitForFunction(()=>getComputedStyle(document.body).backgroundColor==='rgb(255, 255, 255)');const paper=await page.evaluate(()=>({print:matchMedia('print').matches,reports:document.querySelectorAll('[data-report-output]').length,has:document.body.matches(':has([data-report-output])'),bg:getComputedStyle(document.body).backgroundColor}));console.log(JSON.stringify({paper,kind,theme}));assert.equal(paper.bg,'rgb(255, 255, 255)');await page.pdf({path:out+`/${kind}-${lang}-${theme}-${width}.pdf`,format:'A4',printBackground:true});await page.emulateMedia({media:'screen'});
    }
    await page.screenshot({path:out+`/${kind}-${lang}-${theme}-${width}.png`,fullPage:true});results.push({kind,lang,theme,width,PASS:true,figures,contrast,fieldStyles,osScheme:theme==='light'?'dark':'light',recoveryTested:(['form','payment','accounting','refund'].includes(kind))||['customer','supplier','booking'].includes(kind)});
   }catch(e){await page.screenshot({path:out+`/FAIL-${kind}-${lang}-${theme}-${width}.png`,fullPage:true});throw e}finally{await page.close()}

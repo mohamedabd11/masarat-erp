@@ -5,7 +5,7 @@ import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useWorkspaceRead } from '@/hooks/useWorkspaceRead';
 import { ReadRecovery } from '@/components/ui/ReadRecovery';
 
-import { useState, useEffect, type SetStateAction } from 'react';
+import { useState, useEffect, type Dispatch, type SetStateAction } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { apiFetch, ApiError } from '@/lib/api-client';
@@ -153,17 +153,28 @@ export function BookingDetailClient(props: BookingDetailClientProps) {
   return <BookingDetailWorkspace key={JSON.stringify([user?.uid, user?.agencyId, user?.claims?.role, props.bookingId])} {...props} />;
 }
 
+type BookingRead = { booking: BookingData };
 function BookingDetailWorkspace({ locale, bookingId }: BookingDetailClientProps) {
+  const [tick, setTick] = useState(0);
+  const read = useWorkspaceRead<BookingRead>(`/api/bookings/${bookingId}`, 'bookings', undefined, tick);
+  return <ReadRecovery retained={!!read.data} error={read.error} pending={read.refreshing} retry={read.retry} isAr={locale === 'ar'}
+    notFound={locale === 'ar' ? 'الحجز غير موجود' : 'Booking not found'}>
+    {read.data ? <BookingDetailView locale={locale} bookingId={bookingId} data={read.data} setData={read.setData} tick={tick} setTick={setTick} />
+      : !read.error ? <div className="flex justify-center py-24"><Spinner size="lg" /></div> : null}
+  </ReadRecovery>;
+}
+
+function BookingDetailView({ locale, bookingId, data, setData, tick, setTick }: BookingDetailClientProps & {
+  data: BookingRead; setData: Dispatch<SetStateAction<BookingRead | null>>; tick: number; setTick: Dispatch<SetStateAction<number>>;
+}) {
+  const booking = data.booking;
   const isAr = locale === 'ar';
   const { canWrite, canAccess, isLoading } = useSubscription();
   const canViewInvoices = !isLoading && canAccess('invoices');
   const canViewFinance = !isLoading && (canAccess('accounting') || canAccess('reports') || canAccess('supplier_payments'));
   const canViewSuppliers = !isLoading && (canAccess('suppliers') || canAccess('supplier_payments'));
   const canViewSupplierPayments = !isLoading && canAccess('supplier_payments');
-  const [tick, setTick] = useState(0);
-  const read = useWorkspaceRead<{ booking: BookingData }>(`/api/bookings/${bookingId}`, 'bookings', undefined, tick);
-  const booking = read.data?.booking ?? null;
-  const setBooking = (update: SetStateAction<BookingData | null>) => read.setData(previous => {
+  const setBooking = (update: SetStateAction<BookingData | null>) => setData(previous => {
     if (!previous) return previous;
     const next = typeof update === 'function' ? update(previous.booking) : update;
     return next ? { ...previous, booking: next } : null;
@@ -195,11 +206,6 @@ function BookingDetailWorkspace({ locale, bookingId }: BookingDetailClientProps)
     void loadSupplierPayments();
     return () => { cancelled = true; };
   }, [bookingId, tick, canViewSupplierPayments]);
-
-  if (!booking) return read.error
-    ? <ReadRecovery error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}
-        notFound={isAr ? 'الحجز غير موجود' : 'Booking not found'} />
-    : <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
 
   const customerName = isAr
     ? (booking.customerName?.ar ?? booking.customerName ?? '')
@@ -283,7 +289,6 @@ function BookingDetailWorkspace({ locale, bookingId }: BookingDetailClientProps)
   ] as const;
 
   return (
-    <ReadRecovery retained error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}>
     <div className="max-w-4xl mx-auto space-y-6 print:hidden">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -699,6 +704,5 @@ function BookingDetailWorkspace({ locale, bookingId }: BookingDetailClientProps)
         </div>
       </div>
     </div>
-    </ReadRecovery>
   );
 }

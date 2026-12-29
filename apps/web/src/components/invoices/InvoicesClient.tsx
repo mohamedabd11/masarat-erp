@@ -34,13 +34,20 @@ interface InvoiceSummary {
   refundableCreditHalalas: number;
 }
 
+type InvoiceListRead = { invoices: Invoice[]; summary?: InvoiceSummary };
 export function InvoicesClient({ locale }: InvoicesClientProps) {
+  const read = useWorkspaceRead<InvoiceListRead>('/api/invoices', 'invoices', 'finance');
+  return <ReadRecovery retained={!!read.data} error={read.error} pending={read.refreshing} retry={read.retry} isAr={locale === 'ar'}>
+    {read.data ? <InvoiceListView locale={locale} data={read.data} /> : !read.error ? <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div> : null}
+  </ReadRecovery>;
+}
+
+function InvoiceListView({ locale, data }: InvoicesClientProps & { data: InvoiceListRead }) {
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
-  const read = useWorkspaceRead<{ invoices: Invoice[]; summary?: InvoiceSummary }>('/api/invoices', 'invoices', 'finance');
-  const invoices = read.data?.invoices ?? [];
-  const summary = read.data?.summary ?? null;
+  const invoices = data.invoices;
+  const summary = data.summary ?? null;
   const [search,      setSearch]      = useState('');
   const [filter,      setFilter]      = useState<StatusFilter>('all');
   const [showCreate,  setShowCreate]  = useState(false);
@@ -99,12 +106,7 @@ export function InvoicesClient({ locale }: InvoicesClientProps) {
     downloadCSV([header, ...rows], `invoices-${new Date().toISOString().slice(0, 10)}.csv`);
   }
 
-  if (!read.data) return read.error
-    ? <ReadRecovery error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr} />
-    : <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
-
   return (
-    <ReadRecovery retained error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}>
     <div className="space-y-5">
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -289,6 +291,5 @@ export function InvoicesClient({ locale }: InvoicesClientProps) {
         />
       )}
     </div>
-    </ReadRecovery>
   );
 }

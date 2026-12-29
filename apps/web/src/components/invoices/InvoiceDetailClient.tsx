@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, type SetStateAction } from 'react';
+import { useState, useEffect, type Dispatch, type SetStateAction } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { buyerAddressText, type BuyerAddress } from '@/lib/buyer-address';
@@ -109,7 +109,22 @@ export function InvoiceDetailClient(props: InvoiceDetailClientProps) {
   return <InvoiceDetailWorkspace key={JSON.stringify([user?.uid, user?.agencyId, user?.claims?.role, props.invoiceId])} {...props} />;
 }
 
+type InvoiceRead = { invoice: FirestoreInvoice; zatcaConfiguredEnvironment: string | null };
+
 function InvoiceDetailWorkspace({ locale, invoiceId }: InvoiceDetailClientProps) {
+  const [planRefresh, setPlanRefresh] = useState(0);
+  const read = useWorkspaceRead<InvoiceRead>(`/api/invoices/${invoiceId}`, 'invoices', 'finance', planRefresh);
+  return <ReadRecovery retained={!!read.data} error={read.error} pending={read.refreshing} retry={read.retry} isAr={locale === 'ar'}
+    notFound={locale === 'ar' ? 'الفاتورة غير موجودة' : 'Invoice not found'}>
+    {read.data ? <InvoiceDetailView locale={locale} invoiceId={invoiceId} data={read.data} setData={read.setData}
+      refreshPlan={() => setPlanRefresh(value => value + 1)} /> : !read.error ? <div className="flex justify-center py-24"><Spinner size="lg" /></div> : null}
+  </ReadRecovery>;
+}
+
+function InvoiceDetailView({ locale, invoiceId, data, setData, refreshPlan }: InvoiceDetailClientProps & {
+  data: InvoiceRead; setData: Dispatch<SetStateAction<InvoiceRead | null>>; refreshPlan: () => void;
+}) {
+  const invoice = data.invoice;
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const { user } = useAuth();
@@ -150,11 +165,8 @@ function InvoiceDetailWorkspace({ locale, invoiceId }: InvoiceDetailClientProps)
     } finally { setSubmittingZatca(false); }
   }
 
-  const [zatcaEnvironment, setZatcaEnvironment] = useState<string | null>(null);
-  const [planRefresh, setPlanRefresh] = useState(0);
-  const read = useWorkspaceRead<{ invoice: FirestoreInvoice; zatcaConfiguredEnvironment: string | null }>(`/api/invoices/${invoiceId}`, 'invoices', 'finance', planRefresh);
-  const invoice = read.data?.invoice ?? null;
-  const setInvoice = (update: SetStateAction<FirestoreInvoice | null>) => read.setData(previous => {
+  const [zatcaEnvironment, setZatcaEnvironment] = useState<string | null>(data.zatcaConfiguredEnvironment);
+  const setInvoice = (update: SetStateAction<FirestoreInvoice | null>) => setData(previous => {
     if (!previous) return previous;
     const next = typeof update === 'function' ? update(previous.invoice) : update;
     return next ? { ...previous, invoice: next } : null;
@@ -177,7 +189,7 @@ function InvoiceDetailWorkspace({ locale, invoiceId }: InvoiceDetailClientProps)
 
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
-  useEffect(() => { setZatcaEnvironment(read.data?.zatcaConfiguredEnvironment ?? null); }, [read.data]);
+  useEffect(() => { setZatcaEnvironment(data.zatcaConfiguredEnvironment ?? null); }, [data.zatcaConfiguredEnvironment]);
   useEffect(() => {
     if (!qrSource) { setQrDataUrl(''); return; }
     let cancelled = false;
@@ -197,11 +209,6 @@ function InvoiceDetailWorkspace({ locale, invoiceId }: InvoiceDetailClientProps)
       .then(data => { if (!controller.signal.aborted) setResolvedBookingNumber(data.booking.bookingNumber ?? null); }).catch(() => {});
     return () => controller.abort();
   }, [invoice?.bookingId, invoice?.bookingNumber, canReadBookings]);
-
-  if (!invoice) return read.error
-    ? <ReadRecovery error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}
-        notFound={isAr ? 'الفاتورة غير موجودة' : 'Invoice not found'} />
-    : <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
 
   // ── Extract data ──────────────────────────────────────────────────────────
 
@@ -245,7 +252,6 @@ function InvoiceDetailWorkspace({ locale, invoiceId }: InvoiceDetailClientProps)
       ];
 
   return (
-    <ReadRecovery retained error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}>
     <div className="max-w-4xl mx-auto space-y-6">
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
@@ -310,7 +316,7 @@ function InvoiceDetailWorkspace({ locale, invoiceId }: InvoiceDetailClientProps)
         invoiceStatus={invoice.status}
         isCancelled={['cancelled', 'refunded', 'credit_noted', 'draft'].includes(invoice.status)}
         totalHalalas={invoice.totalHalalas} paidHalalas={invoice.paidHalalas} outstandingHalalas={amountDue}
-        onChanged={() => setPlanRefresh(value => value + 1)} />}
+        onChanged={refreshPlan} />}
 
       {isCreditNote && <Card>
         <h2 className="font-bold text-slate-900">{isAr ? 'بيانات الإشعار الدائن' : 'Credit note details'}</h2>
@@ -924,6 +930,5 @@ function InvoiceDetailWorkspace({ locale, invoiceId }: InvoiceDetailClientProps)
       )}
 
     </div>
-    </ReadRecovery>
   );
 }

@@ -79,6 +79,12 @@
     opacity: 1;
   }
 
+  /* Native date/select controls must not fall back to OS Canvas/GrayText. */
+  html[data-theme] :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']), select, textarea) {
+    color: var(--content-primary);
+    background-color: var(--surface-card);
+  }
+
   html[data-theme] input:disabled,
   html[data-theme] select:disabled,
   html[data-theme] textarea:disabled {
