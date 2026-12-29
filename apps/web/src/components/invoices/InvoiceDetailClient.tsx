@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type SetStateAction } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { buyerAddressText, type BuyerAddress } from '@/lib/buyer-address';
 import { Button } from '@/components/ui/Button';
 import { apiFetch } from '@/lib/api-client';
+import { useWorkspaceRead } from '@/hooks/useWorkspaceRead';
+import { ReadRecovery } from '@/components/ui/ReadRecovery';
 import { InvoiceStatusBadge } from '@/components/ui/StatusBadge';
 import { Spinner } from '@/components/ui/Spinner';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -102,7 +104,12 @@ interface InvoiceDetailClientProps {
   invoiceId: string;
 }
 
-export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientProps) {
+export function InvoiceDetailClient(props: InvoiceDetailClientProps) {
+  const { user } = useAuth();
+  return <InvoiceDetailWorkspace key={JSON.stringify([user?.uid, user?.agencyId, user?.claims?.role, props.invoiceId])} {...props} />;
+}
+
+function InvoiceDetailWorkspace({ locale, invoiceId }: InvoiceDetailClientProps) {
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const { user } = useAuth();
@@ -144,11 +151,16 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
   }
 
   const [zatcaEnvironment, setZatcaEnvironment] = useState<string | null>(null);
-  const [invoice, setInvoice] = useState<FirestoreInvoice | null>(null);
   const [planRefresh, setPlanRefresh] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-  const [isVatRegistered, setIsVatRegistered] = useState(false);
+  const read = useWorkspaceRead<{ invoice: FirestoreInvoice; zatcaConfiguredEnvironment: string | null }>(`/api/invoices/${invoiceId}`, 'invoices', 'finance', planRefresh);
+  const invoice = read.data?.invoice ?? null;
+  const setInvoice = (update: SetStateAction<FirestoreInvoice | null>) => read.setData(previous => {
+    if (!previous) return previous;
+    const next = typeof update === 'function' ? update(previous.invoice) : update;
+    return next ? { ...previous, invoice: next } : null;
+  });
+  const isVatRegistered = invoice?.isEInvoice === true || (invoice?.vatHalalas ?? 0) > 0;
+  const qrSource = invoice?.zatcaQr || invoice?.zatcaHash;
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [resolvedBookingNumber, setResolvedBookingNumber] = useState<string | null>(null);
   const [showPayment,    setShowPayment]    = useState(false);
@@ -165,63 +177,31 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
 
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
+  useEffect(() => { setZatcaEnvironment(read.data?.zatcaConfiguredEnvironment ?? null); }, [read.data]);
   useEffect(() => {
+    if (!qrSource) { setQrDataUrl(''); return; }
     let cancelled = false;
-
-    async function load() {
-      try {
-        const data = await apiFetch<{ invoice: FirestoreInvoice; zatcaConfiguredEnvironment: string | null }>(`/api/invoices/${invoiceId}`);
-        if (cancelled) return;
-        const inv = data.invoice;
-        setZatcaEnvironment(data.zatcaConfiguredEnvironment);
-        setInvoice(inv);
-        setIsVatRegistered(inv.isEInvoice === true || inv.vatHalalas > 0);
-
-        if (inv.zatcaQr || inv.zatcaHash) {
-          try {
-            const qr = await apiFetch<{ dataUrl: string }>(`/api/invoices/${invoiceId}/qr`);
-            if (!cancelled) setQrDataUrl(qr.dataUrl);
-          } catch {
-            // QR display is optional; invoice details remain available.
-          }
-        }
-
-        // Resolve booking number from invoice or fetch booking
-        if (inv.bookingNumber) {
-          setResolvedBookingNumber(inv.bookingNumber);
-        } else if (inv.bookingId && canReadBookings) {
-          try {
-            const bkData = await apiFetch<{ booking: { bookingNumber?: string } }>(`/api/bookings/${inv.bookingId}`);
-            if (!cancelled) setResolvedBookingNumber(bkData.booking.bookingNumber ?? null);
-          } catch {
-            // booking lookup is best-effort
-          }
-        }
-      } catch {
-        if (!cancelled) setNotFound(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+    const controller = new AbortController();
+    if (qrSource) {
+      void apiFetch<{ dataUrl: string }>(`/api/invoices/${invoiceId}/qr`, { signal: controller.signal })
+        .then(qr => { if (!cancelled) setQrDataUrl(qr.dataUrl); }).catch(() => {});
     }
+    return () => { cancelled = true; controller.abort(); };
+  }, [invoiceId, qrSource]);
+  // Optional booking lookup must not control the lifecycle of the invoice/form.
+  useEffect(() => {
+    setResolvedBookingNumber(invoice?.bookingNumber ?? null);
+    if (!invoice?.bookingId || invoice.bookingNumber || !canReadBookings) return;
+    const controller = new AbortController();
+    void apiFetch<{ booking: { bookingNumber?: string } }>(`/api/bookings/${invoice.bookingId}`, { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setResolvedBookingNumber(data.booking.bookingNumber ?? null); }).catch(() => {});
+    return () => controller.abort();
+  }, [invoice?.bookingId, invoice?.bookingNumber, canReadBookings]);
 
-    void load();
-    return () => { cancelled = true; };
-  }, [invoiceId, planRefresh, canReadBookings]);
-
-  if (loading) {
-    return <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
-  }
-
-  if (notFound || !invoice) {
-    return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-slate-500">{isAr ? 'الفاتورة غير موجودة' : 'Invoice not found'}</p>
-        <Link href={`/${locale}/invoices`} className="text-sm text-brand-600 hover:underline">
-          {isAr ? '← العودة للفواتير' : '← Back to Invoices'}
-        </Link>
-      </div>
-    );
-  }
+  if (!invoice) return read.error
+    ? <ReadRecovery error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}
+        notFound={isAr ? 'الفاتورة غير موجودة' : 'Invoice not found'} />
+    : <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
 
   // ── Extract data ──────────────────────────────────────────────────────────
 
@@ -265,6 +245,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
       ];
 
   return (
+    <ReadRecovery retained error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}>
     <div className="max-w-4xl mx-auto space-y-6">
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
@@ -943,5 +924,6 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
       )}
 
     </div>
+    </ReadRecovery>
   );
 }

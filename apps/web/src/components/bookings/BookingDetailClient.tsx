@@ -1,6 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useAuth } from '@masarat/firebase';
+import { SectionAccess } from '@/components/ui/SectionAccess';
+import { useWorkspaceRead } from '@/hooks/useWorkspaceRead';
+import { ReadRecovery } from '@/components/ui/ReadRecovery';
+
+import { useState, useEffect, type SetStateAction } from 'react';
 import Link from 'next/link';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { apiFetch, ApiError } from '@/lib/api-client';
@@ -143,49 +148,33 @@ function methodLabel(method: string, isAr: boolean) {
   return m ? (isAr ? m.ar : m.en) : method;
 }
 
-export function BookingDetailClient({ locale, bookingId }: BookingDetailClientProps) {
+export function BookingDetailClient(props: BookingDetailClientProps) {
+  const { user } = useAuth();
+  return <BookingDetailWorkspace key={JSON.stringify([user?.uid, user?.agencyId, user?.claims?.role, props.bookingId])} {...props} />;
+}
+
+function BookingDetailWorkspace({ locale, bookingId }: BookingDetailClientProps) {
   const isAr = locale === 'ar';
   const { canWrite, canAccess, isLoading } = useSubscription();
   const canViewInvoices = !isLoading && canAccess('invoices');
   const canViewFinance = !isLoading && (canAccess('accounting') || canAccess('reports') || canAccess('supplier_payments'));
   const canViewSuppliers = !isLoading && (canAccess('suppliers') || canAccess('supplier_payments'));
   const canViewSupplierPayments = !isLoading && canAccess('supplier_payments');
-  const [booking, setBooking] = useState<BookingData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const [tick, setTick] = useState(0);
+  const read = useWorkspaceRead<{ booking: BookingData }>(`/api/bookings/${bookingId}`, 'bookings', undefined, tick);
+  const booking = read.data?.booking ?? null;
+  const setBooking = (update: SetStateAction<BookingData | null>) => read.setData(previous => {
+    if (!previous) return previous;
+    const next = typeof update === 'function' ? update(previous.booking) : update;
+    return next ? { ...previous, booking: next } : null;
+  });
   const [completionError, setCompletionError] = useState('');
   const [completing, setCompleting] = useState(false);
   const [voucherSummary, setVoucherSummary] = useState<{ payments: SupplierPayment[]; netPaidHalalas: number; total: number }>({ payments: [], netPaidHalalas: 0, total: 0 });
   const { payments: supplierPayments } = voucherSummary;
-  const [tick, setTick] = useState(0);
   const [showBookingCancel, setShowBookingCancel] = useState(false);
 
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function fetchBooking() {
-      setLoading(true);
-      setNotFound(false);
-      setLoadError(false);
-      try {
-        const data = await apiFetch<{ booking: BookingData }>(`/api/bookings/${bookingId}`);
-        if (cancelled) return;
-        setBooking(data.booking);
-      } catch (error) {
-        if (cancelled) return;
-        if (error instanceof ApiError && error.status === 404) setNotFound(true);
-        else setLoadError(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    void fetchBooking();
-    return () => { cancelled = true; };
-  }, [bookingId, tick]);
 
   useEffect(() => {
     setVoucherSummary({ payments: [], netPaidHalalas: 0, total: 0 });
@@ -207,33 +196,10 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
     return () => { cancelled = true; };
   }, [bookingId, tick, canViewSupplierPayments]);
 
-  if (loading) {
-    return (
-      <div className="flex justify-center py-24">
-        <Spinner size="lg" />
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return <div className="space-y-4 py-16 text-center">
-      <p role="alert">{isAr ? 'تعذّر تحميل الحجز' : 'Unable to load the booking'}</p>
-      <Button variant="outline" onClick={() => setTick(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button>
-    </div>;
-  }
-
-  if (notFound || !booking) {
-    return (
-      <div className="py-16 text-center space-y-4">
-        <p className="text-slate-500">{isAr ? 'الحجز غير موجود' : 'Booking not found'}</p>
-        <Link href={`/${locale}/bookings`}>
-          <Button variant="outline" size="sm">
-            {isAr ? 'العودة إلى الحجوزات' : 'Back to Bookings'}
-          </Button>
-        </Link>
-      </div>
-    );
-  }
+  if (!booking) return read.error
+    ? <ReadRecovery error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}
+        notFound={isAr ? 'الحجز غير موجود' : 'Booking not found'} />
+    : <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
 
   const customerName = isAr
     ? (booking.customerName?.ar ?? booking.customerName ?? '')
@@ -317,6 +283,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
   ] as const;
 
   return (
+    <ReadRecovery retained error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}>
     <div className="max-w-4xl mx-auto space-y-6 print:hidden">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -490,7 +457,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
           />
 
           {/* Payment Plan — installment schedule */}
-          {canViewInvoices && <BookingPaymentPlanSection
+          <SectionAccess feature="invoices" fallback={null}><BookingPaymentPlanSection
             bookingId={bookingId}
             bookingNumber={booking.bookingNumber ?? ''}
             hasInvoice={hasInvoice}
@@ -499,10 +466,10 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
             totalHalalas={financialTotalHalalas}
             paidHalalas={paidHalalas}
             outstandingHalalas={outstandingHalalas}
-          />}
+          /></SectionAccess>
 
           {/* Customer Messages — outbound communication log */}
-          {canViewInvoices && <BookingMessagesSection
+          <SectionAccess feature="invoices" fallback={null}><BookingMessagesSection
             bookingId={bookingId}
             bookingNumber={booking.bookingNumber ?? ''}
             customerNameAr={booking.customerName?.ar ?? booking.customerName ?? ''}
@@ -512,7 +479,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
             creditedHalalas={creditedHalalas}
             locale={locale}
             isCancelled={booking.status === 'cancelled'}
-          />}
+          /></SectionAccess>
 
           {/* Documents & Attachments */}
           <DocumentsSection
@@ -658,7 +625,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
                 </div>
               )}
             </div>
-            {canViewInvoices && <BookingActions
+            <SectionAccess feature="invoices" fallback={null}><BookingActions
               bookingId={booking.id}
               agencyId={booking.agencyId ?? ''}
               bookingStatus={booking.status}
@@ -676,7 +643,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
               onPaidChange={(newPaid) => {
                 setBooking((current) => current ? { ...current, paidHalalas: newPaid, invoicePaidHalalas: newPaid } : current);
               }}
-            />}
+            /></SectionAccess>
           </Card>
 
           {/* Timeline */}
@@ -732,5 +699,6 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
         </div>
       </div>
     </div>
+    </ReadRecovery>
   );
 }

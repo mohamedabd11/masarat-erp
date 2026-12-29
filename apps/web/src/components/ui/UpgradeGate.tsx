@@ -1,6 +1,8 @@
 'use client';
 
 import { AppLoadingState } from '@/components/ui/AppLoadingState';
+import { useRef } from 'react';
+import { useAuth } from '@masarat/firebase';
 import { useLocale } from 'next-intl';
 import Link from 'next/link';
 import { AccessDenied } from './SectionAccess';
@@ -16,13 +18,21 @@ interface UpgradeGateProps {
 const WHATSAPP_NUMBER = '249969837823';
 
 export function UpgradeGate({ feature, children }: UpgradeGateProps) {
-  const { canAccess, hasSectionPermission, isLoading } = useSubscription();
+  const { canAccess, hasSectionPermission, isLoading, accountStatusUnavailable, preserveDrafts } = useSubscription();
+  const { user } = useAuth();
+  const identity = user ? JSON.stringify([user.uid, user.agencyId, user.claims?.role]) : null;
+  const grantScope = identity ? JSON.stringify([identity, feature]) : null;
+  const granted = useRef<string | null>(null);
   const locale = useLocale();
   const isAr = locale === 'ar';
 
+  const allowed = !isLoading && hasSectionPermission(feature) && canAccess(feature);
+  const retained = !!identity && granted.current === grantScope && accountStatusUnavailable && preserveDrafts;
+  if (allowed) granted.current = grantScope;
+  else if (!retained) granted.current = null;
+  if (allowed || retained) return <div key={identity} hidden={!allowed}>{children}</div>;
   if (isLoading) return <AppLoadingState locale={locale} />;
   if (!hasSectionPermission(feature)) return <AccessDenied />;
-  if (canAccess(feature)) return <>{children}</>;
 
   const label = FEATURE_LABEL[feature];
   const waMsg = encodeURIComponent(

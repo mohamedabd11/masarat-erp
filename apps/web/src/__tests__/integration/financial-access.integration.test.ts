@@ -17,6 +17,7 @@ import { GET as ledgerAccess } from '@/app/api/accounting/trial-balance/access/r
 import { GET as overview } from '@/app/api/reports/dashboard/route';
 import { GET as pl } from '@/app/api/reports/pl/route';
 import { GET as flow } from '@/app/api/reports/cash-flow/route';
+import { GET as equity } from '@/app/api/reports/equity-movement/route';
 import { GET as sheet } from '@/app/api/reports/balance-sheet/route';
 import { GET as vat } from '@/app/api/reports/vat-return/route';
 import { GET as ar } from '@/app/api/reports/aging/route';
@@ -48,7 +49,7 @@ const routes = {
   'reports/dashboard': overview, 'reports/pl': pl, 'reports/cash-flow': flow,
   'reports/balance-sheet': sheet, 'reports/vat-return': vat, 'reports/aging': ar,
   'reports/supplier-aging': ap, 'reports/booking-profitability': bookings,
-  'reports/supplier-profitability': suppliers, 'accounting/trial-balance': trial,
+  'reports/supplier-profitability': suppliers, 'accounting/trial-balance': trial, 'reports/equity-movement': equity,
 };
 async function matrix(label: string, expected: readonly number[], token = 'fixture') {
   const statuses: number[] = [];
@@ -62,7 +63,8 @@ async function matrix(label: string, expected: readonly number[], token = 'fixtu
     else if (read === pl) expect(data.netIncome).toBe(8000);
   }
   console.log('ACCESS', label, statuses.join(','));
-  expect(statuses).toEqual(expected);
+  // The new read-only equity route has the same standard report access as balance sheet.
+  expect(statuses).toEqual([...expected, expected[3]]);
 }
 const all = (n: number) => Array<number>(10).fill(n);
 const denied = all(403);

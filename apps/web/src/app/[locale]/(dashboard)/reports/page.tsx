@@ -15,6 +15,7 @@ import { useReportsData, type MonthlyRow, type TypeMixRow } from '@/hooks/useRep
 import { dashboardCsvRows, type ReportPeriod } from '@/lib/reports-dashboard-model';
 import { todayIsoDate, validateReportRange } from '@/lib/report-dates';
 import { useChartOfAccounts, type ChartAccountWithBalance as ChartAccount } from '@/hooks/useChartOfAccounts';
+import { EquityMovementTab } from '@/components/reports/EquityMovementTab';
 import { useIncomeStatement } from '@/hooks/useIncomeStatement';
 import { ArAgingTab } from '@/components/reports/ArAgingTab';
 import { TrialBalanceTab } from '@/components/accounting/TrialBalanceTab';
@@ -938,7 +939,10 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
       ...accountRows(isAr ? 'أصول' : 'Assets', assetAccounts),
       ...accountRows(isAr ? 'التزامات' : 'Liabilities', liabilityAccounts),
       ...accountRows(isAr ? 'حقوق ملكية' : 'Equity', equityAccounts),
-      [isAr ? 'حقوق ملكية' : 'Equity', '', isAr ? 'صافي الربح غير المقفل' : 'Unclosed net profit', '', '', netProfit / 100],
+      [isAr ? 'حقوق ملكية' : 'Equity', '', isAr ? 'الربح / الخسارة غير المقفلة' : 'Unclosed profit / loss', '', '', netProfit / 100],
+      [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي الأصول' : 'Total assets', '', '', totalAssets / 100],
+      [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي الالتزامات' : 'Total liabilities', '', '', totalLiabilities / 100],
+      [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي حقوق الملكية شامل النتيجة غير المقفلة' : 'Total equity including unclosed result', '', '', data!.totalEquity / 100],
     ], `${isAr ? 'الميزانية-العمومية' : 'balance-sheet'}-${asOf}.csv`);
   }
 
@@ -953,8 +957,9 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
           <Download size={13} />{isAr ? 'تصدير CSV' : 'Export CSV'}
         </button>
       </div>
+      <h2 className="text-lg font-bold text-content-primary">{isAr ? 'قائمة المركز المالي (الميزانية العمومية)' : 'Statement of financial position (balance sheet)'}</h2>
       {/* Summary chips */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           { labelAr: 'إجمالي الأصول',        labelEn: 'Total Assets',       amount: totalAssets,      bg: 'bg-brand-600', text: 'text-white' },
           { labelAr: 'إجمالي الخصوم',        labelEn: 'Total Liabilities',  amount: totalLiabilities, bg: 'bg-red-600',   text: 'text-white' },
@@ -975,11 +980,15 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
         <div>
           <p className={`text-sm font-bold ${balanced ? 'text-emerald-700' : 'text-red-700'}`}>
             {balanced
-              ? (isAr ? 'الميزانية متوازنة — الأصول = الخصوم + حقوق الملكية + صافي الربح' : 'Balance sheet balanced — Assets = Liabilities + Equity + Net Profit')
+              ? (isAr ? 'المركز المالي متوازن — الأصول = الالتزامات + حقوق الملكية' : 'Financial position balanced — Assets = Liabilities + Equity')
               : (isAr ? 'تحذير: الميزانية غير متوازنة' : 'Warning: Balance sheet is out of balance')}
           </p>
           <p className="text-xs text-slate-500 mt-0.5">
-            {formatCurrency(totalAssets, fmtLocale)} = {formatCurrency(totalLiabilities, fmtLocale)} + {formatCurrency(totalEquity, fmtLocale)} + {formatCurrency(netProfit, fmtLocale)}
+            <bdi>{formatCurrency(totalAssets, fmtLocale)}</bdi> = <bdi>{formatCurrency(totalLiabilities, fmtLocale)}</bdi> + (<bdi>{formatCurrency(data.totalEquity, fmtLocale)}</bdi>)
+          </p>
+          <p className="text-xs text-content-secondary mt-1">
+            {isAr ? 'حقوق الملكية قبل النتيجة + الربح / الخسارة غير المقفلة = إجمالي حقوق الملكية: ' : 'Equity before result + unclosed profit / loss = total equity: '}
+            <bdi>{formatCurrency(totalEquity, fmtLocale)}</bdi> + (<bdi>{formatCurrency(netProfit, fmtLocale)}</bdi>) = <bdi>{formatCurrency(data.totalEquity, fmtLocale)}</bdi>
           </p>
         </div>
       </div>
@@ -1026,7 +1035,7 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
               {/* Current period net profit */}
               <div className="flex items-center justify-between px-5 py-2.5 border-b border-slate-100 last:border-0 hover:bg-surface-elevated transition-colors">
                 <span className={cn('text-sm flex items-center gap-2', netProfit >= 0 ? 'text-emerald-700' : 'text-red-700')}>
-                  {isAr ? 'صافي الربح غير المقفل' : 'Unclosed net profit'}
+                  {isAr ? 'الربح / الخسارة غير المقفلة' : 'Unclosed profit / loss'}
                 </span>
                 <span className={cn('text-sm font-mono tabular-nums font-semibold', netProfit >= 0 ? 'text-emerald-700' : 'text-red-700')}>
                   {netProfit < 0 ? '(' : ''}{formatCurrency(Math.abs(netProfit), fmtLocale)}{netProfit < 0 ? ')' : ''}
@@ -1416,7 +1425,7 @@ function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) 
   const { downloadCSV } = useReportOutput('standard', isAr);
   const currentYear = Number(todayIsoDate().slice(0, 4));
   const [from, setFrom] = useState(`${currentYear}-01-01`);
-  const [to,   setTo]   = useState(`${currentYear}-12-31`);
+  const [to,   setTo]   = useState(() => todayIsoDate());
   const [data,    setData]    = useState<CashFlowData | null>(null);
   const [loading, setLoading] = useState(false);
   const [err,     setErr]     = useState('');
@@ -1781,7 +1790,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-type TabId = 'overview' | 'trial' | 'pl' | 'ar' | 'ap' | 'vat' | 'bs' | 'profit' | 'booking-profit' | 'supplier-profit' | 'cashflow';
+type TabId = 'overview' | 'trial' | 'pl' | 'ar' | 'ap' | 'vat' | 'bs' | 'profit' | 'booking-profit' | 'supplier-profit' | 'cashflow' | 'equity';
 
 export default function ReportsPage() {
   const isAr = useLocale() === 'ar';
@@ -1823,7 +1832,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
   function handleExportCSV() {
     setShowExport(false);
     const stamp = todayIsoDate();
-    if (['trial', 'pl', 'ar', 'bs', 'cashflow'].includes(activeTab)) {
+    if (['trial', 'pl', 'ar', 'bs', 'cashflow', 'equity'].includes(activeTab)) {
       alert(isAr
         ? 'استخدم زر "تصدير CSV" داخل التقرير ليطابق مستوى العرض والفترة المختارين'
         : 'Use the "Export CSV" button inside the report so the selected depth and period are preserved');
@@ -1886,7 +1895,8 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
     { id: 'trial',    labelAr: 'ميزان المراجعة',       labelEn: 'Trial Balance',      icon: <Scale      size={16} /> },
     { id: 'pl',       labelAr: 'قائمة الدخل',          labelEn: 'Income Statement',   icon: <ListTree   size={16} /> },
     { id: 'ar',       labelAr: 'الذمم المدينة',         labelEn: 'AR Aging',           icon: <Receipt    size={16} /> },
-    { id: 'bs',       labelAr: 'الميزانية العمومية',   labelEn: 'Balance Sheet',      icon: <Building2  size={16} /> },
+    { id: 'equity', labelAr: 'حركة حقوق الملكية', labelEn: 'Equity Movement', icon: <Building2 size={16} /> },
+    { id: 'bs',       labelAr: 'قائمة المركز المالي',   labelEn: 'Financial Position',      icon: <Building2  size={16} /> },
     { id: 'profit',          labelAr: 'تحليل الربحية',       labelEn: 'Profitability',         icon: <PieChart   size={16} /> },
     { id: 'booking-profit',  labelAr: 'ربحية الحجوزات',      labelEn: 'Booking Profitability', icon: <TrendingUp size={16} /> },
     { id: 'supplier-profit', labelAr: 'ربحية الموردين',      labelEn: 'Supplier Profitability',icon: <Building2  size={16} /> },
@@ -1896,7 +1906,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
   ];
 
   return (
-    <div className="space-y-6">
+    <div data-report-output className="space-y-6">
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4 print:hidden">
         <div className="flex-1">
@@ -1990,6 +2000,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
         {activeTab === 'ar' && (
           <ArAgingTab />
         )}
+        {activeTab === 'equity' && <EquityMovementTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} />}
         {activeTab === 'bs' && (
           <BalanceSheetTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} />
         )}

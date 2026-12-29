@@ -17,7 +17,7 @@
 
     --content-primary:   #0f172a; /* headings, key figures (slate-900) */
     --content-secondary: #475569; /* body / labels (slate-600) */
-    --content-muted:     #94a3b8; /* hints, captions (slate-400) */
+    --content-muted:     #64748b; /* readable hints/placeholders on light surfaces */
 
     --sidebar-from: #f8faff;
     --sidebar-to:   #ffffff;
@@ -71,6 +71,21 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+  }
+
+  html[data-theme] input::placeholder,
+  html[data-theme] textarea::placeholder {
+    color: var(--content-muted);
+    opacity: 1;
+  }
+
+  html[data-theme] input:disabled,
+  html[data-theme] select:disabled,
+  html[data-theme] textarea:disabled {
+    color: var(--content-secondary);
+    -webkit-text-fill-color: var(--content-secondary);
+    background-color: var(--surface-elevated);
+    opacity: 1;
   }
 
   /* Smooth the theme switch (never animate layout/transform). */
@@ -320,3 +335,17 @@ html[data-theme='dark'] .to-brand-50   { --tw-gradient-to: rgba(59, 130, 246, 0.
 html[data-theme='dark'] .shadow-lg,
 html[data-theme='dark'] .shadow-xl,
 html[data-theme='dark'] .shadow-2xl { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important; }
+
+/* Financial reports have a paper presentation independent of screen theme.
+   Scoped to reports; the separately accepted invoice print template is intact. */
+@media print {
+  body:has([data-report-output]) { background: #fff !important; }
+  html[data-theme] [data-report-output],
+  html[data-theme] [data-report-output] * {
+    color: #111827 !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    color-scheme: light;
+  }
+  html[data-theme] [data-report-output] { background-color: #fff !important; }
+}
