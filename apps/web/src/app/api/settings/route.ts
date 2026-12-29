@@ -15,8 +15,8 @@ import { developerZatcaEnabled, readZatcaProfile } from '@/lib/zatca-profile';
 
 export async function GET(request: Request) {
   try {
-    const { uid, agencyId, role, permissions } = await verifyAuth(request);
     const view = new URL(request.url).searchParams.get('view');
+    const { uid, agencyId, role, permissions, accountContext } = await verifyAuth(request, { accountContext: view === 'context' });
     const requiredFeatures: Record<string, FeatureKey[]> = {
       vat: ['bookings', 'invoices'],
       quote: ['quotes'],
@@ -28,6 +28,13 @@ export async function GET(request: Request) {
           !requiredFeatures[view]!.some(feature => userHasFeature(role, permissions, feature)))) {
       throw new ApiAuthError('ليس لديك صلاحية للوصول لهذا القسم', 403);
     }
+
+    // Reuse the same authenticated tenant snapshot. No second agency/feature
+    // transaction and no broad agency row (SMTP/ZATCA credentials) on this path.
+    if (view === 'context' && accountContext) return NextResponse.json({
+      ...accountContext,
+      user: { role, permissions: permissions === null ? null : JSON.stringify(permissions) },
+    });
 
     const [agency] = await readForAgency(agencyId, tx =>
       tx.select().from(agencies).where(eq(agencies.id, agencyId)),

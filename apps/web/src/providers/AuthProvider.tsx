@@ -2,7 +2,9 @@
 
 import { AppLoadingState } from '@/components/ui/AppLoadingState';
 import type { ReactNode } from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
+import { resetAuthSync, syncAuthSession } from '@/lib/auth-sync-session';
+import { notifyDataChange } from '@/lib/data-refresh';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
@@ -16,7 +18,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const router = useRouter();
   const pathname = usePathname();
   const isAr = (pathname?.split('/')[1] ?? 'ar') === 'ar';
-  const syncedUidRef = useRef<string | null>(null);
 
   const isAuthPage = pathname?.includes('/login')
                   || pathname?.includes('/register')
@@ -29,14 +30,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // The public marketing/landing page is the bare locale root (e.g. /ar, /en).
   const isLandingPage = (pathname ?? '').split('/').filter(Boolean).length <= 1;
 
-  // Sync Firebase Auth user to Postgres on first login (and on token refresh)
+  // Coalesce remounts inside one document. This flag never bypasses the
+  // account/subscription guard or any server-side authorization check.
+  const syncIdentity = user ? JSON.stringify([user.uid, user.agencyId, user.claims?.role,
+    (user.claims as unknown as { auth_time?: number }).auth_time]) : null;
   useEffect(() => {
-    if (!user || syncedUidRef.current === user.uid) return;
-    syncedUidRef.current = user.uid;
-    apiFetch('/api/auth/sync', { method: 'POST' }).catch(() => {
-      // Non-fatal — sync will retry on next page load
-    });
-  }, [user]);
+    if (!user || !syncIdentity) { if (!loading) resetAuthSync(); return; }
+    void syncAuthSession(syncIdentity,
+      () => apiFetch<{ agencyCreated?: boolean; userCreated?: boolean }>('/api/auth/sync', { method: 'POST' }),
+      () => notifyDataChange('/api/settings', 'PATCH'),
+    ).catch(() => { /* Retry on the next mount; never mark a failed sync as done. */ });
+  }, [syncIdentity, user, loading]);
 
   useEffect(() => {
     if (loading) return;

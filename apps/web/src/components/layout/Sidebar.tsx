@@ -8,7 +8,7 @@ import { useAuth } from '@masarat/firebase';
 import { cn } from '@/lib/utils';
 import { MasaratLogo } from '@/components/ui/MasaratLogo';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
-import { onDataChange } from '@/lib/data-refresh';
+import { scheduleOptionalRefresh } from '@/lib/optional-refresh';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { type FeatureKey } from '@/lib/plan-features';
 import { usePersistedState } from '@/hooks/usePersistedState';
@@ -137,30 +137,24 @@ export function Sidebar({ collapsed = false, onClose }: SidebarProps) {
   const isAr = locale === 'ar';
   const { user, signOut } = useAuth();
   const agencyId = user?.agencyId ?? null;
+  const identity = user ? JSON.stringify([user.uid, agencyId, user.claims?.role]) : null;
   const { canAccess, isLoading, moduleEnabled } = useSubscription();
   const canBook = !isLoading && canAccess('bookings');
-  const [customTypeState, setCustomTypeState] = useState<{ agencyId: string; types: CustomServiceType[] } | null>(null);
-  const customTypes = canBook && customTypeState?.agencyId === agencyId ? customTypeState.types : [];
+  const [customTypeState, setCustomTypeState] = useState<{ identity: string; types: CustomServiceType[] } | null>(null);
+  const customTypes = canBook && customTypeState?.identity === identity ? customTypeState.types : [];
   const [expandedGroups, setExpandedGroups] = usePersistedState('masarat:sidebar:groups', DEFAULT_EXPANDED_GROUPS);
 
   useEffect(() => {
-    if (!agencyId || !canBook) return;
-    const sourceAgencyId = agencyId;
-
-    let cancelled = false;
-    let request = 0;
-    async function load() {
-      const current = ++request;
+    if (!agencyId || !identity || !canBook) return;
+    return scheduleOptionalRefresh(async signal => {
       try {
         const { apiFetch } = await import('@/lib/api-client');
-        const data = await apiFetch<{ serviceTypes: CustomServiceType[] }>('/api/service-types', { cache: 'no-store' });
-        if (!cancelled && current === request) setCustomTypeState({ agencyId: sourceAgencyId, types: data.serviceTypes.filter(service => service.isActive !== false) });
-      } catch { /* silently ignore */ }
-    }
-    void load();
-    const unsubscribe = onDataChange('service-types', () => void load());
-    return () => { cancelled = true; unsubscribe(); };
-  }, [agencyId, canBook]);
+        const data = await apiFetch<{ serviceTypes: CustomServiceType[] }>('/api/service-types', { cache: 'no-store', signal });
+        if (!signal.aborted) setCustomTypeState({ identity, types: data.serviceTypes.filter(service => service.isActive !== false) });
+        return true;
+      } catch { if (!signal.aborted) setCustomTypeState(null); return false; }
+    }, ['service-types']);
+  }, [agencyId, identity, canBook]);
 
   function isActive(href: string): boolean {
     const fullHref = `/${locale}${href}`;

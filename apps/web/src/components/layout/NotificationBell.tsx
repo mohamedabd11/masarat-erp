@@ -25,8 +25,8 @@ interface NotificationBellProps {
 
 export function NotificationBell({ locale }: NotificationBellProps) {
   const isAr = locale === 'ar';
-  const { notifications: received } = useNotifications(locale);
-  const { canAccess, isLoading } = useSubscription();
+  const { canAccess, isLoading, isExpired, accountStatusUnavailable } = useSubscription();
+  const { notifications: received } = useNotifications(locale, !isLoading && !isExpired && !accountStatusUnavailable);
   const sections: Record<AppNotification['type'], FeatureKey> = {
     overdue_invoice: 'invoices', recurring_due: 'invoices', overdue_installment: 'invoices',
     passport_expiry: 'bookings', upcoming_appointment: 'bookings', leave_pending: 'employees', trial_expiry: 'settings',

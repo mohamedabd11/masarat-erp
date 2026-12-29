@@ -3,6 +3,14 @@ import { ensureAdminApp } from './firebase-admin';
 import { setTenantContext } from './tenant-context';
 import { agencyModuleAllowsFeature, featureForPath, userHasFeature, parseEnabledModules, parsePermissions, type FeatureKey } from './user-permissions';
 
+export interface AccountContext {
+  agency: {
+    nameAr: string; nameEn: string | null; subscriptionStatus: string; plan: string;
+    trialEndDate: Date | null; subscriptionEndDate: Date | null; maxUsers: number; enabledModules: string | null;
+  };
+  overrides: { featureKey: string; overrideType: string }[];
+}
+
 export interface AuthClaims {
   uid: string;
   agencyId: string;
@@ -11,6 +19,8 @@ export interface AuthClaims {
   permissions: FeatureKey[] | null;
   enabledModules?: string[] | null;
   revokedFeatures?: FeatureKey[];
+  /** Request-local projection, never a cached authorization decision. */
+  accountContext?: AccountContext;
 }
 
 export class ApiAuthError extends Error {
@@ -56,7 +66,7 @@ function getSuperAdminEmail(): string | undefined {
   return process.env['SUPER_ADMIN_EMAIL'] ?? undefined;
 }
 
-export async function verifyAuth(request: Request, options?: { currentIdentity?: boolean; accountStatusOnly?: boolean }): Promise<AuthClaims> {
+export async function verifyAuth(request: Request, options?: { currentIdentity?: boolean; accountStatusOnly?: boolean; accountContext?: boolean }): Promise<AuthClaims> {
   ensureAdminApp();
   const authHeader = request.headers.get('Authorization') ?? '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
@@ -82,6 +92,7 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
   let permissions: FeatureKey[] | null = null;
   let enabledModules: string[] | null = null;
   let revokedFeatures: FeatureKey[] = [];
+  let accountContext: AccountContext | undefined;
 
   if (agencyId && !isSuperAdmin) {
     let ag: { isActive: boolean | null; subscriptionStatus: string | null; enabledModules: string | null; trialEndDate?: Date | null; subscriptionEndDate?: Date | null } | undefined;
@@ -91,7 +102,9 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
       const { agencies, users, agencyFeatures } = await import('./schema');
       const { and, eq } = await import('drizzle-orm');
       const [agRes, userRes, overrides] = await readForAgency(agencyId, async tx => {
-        const agencyRows = await tx.select({ isActive: agencies.isActive, subscriptionStatus: agencies.subscriptionStatus, enabledModules: agencies.enabledModules, trialEndDate: agencies.trialEndDate, subscriptionEndDate: agencies.subscriptionEndDate })
+        const agencyRows = await tx.select({ isActive: agencies.isActive, subscriptionStatus: agencies.subscriptionStatus, enabledModules: agencies.enabledModules, trialEndDate: agencies.trialEndDate, subscriptionEndDate: agencies.subscriptionEndDate,
+          ...(options?.accountContext ? { nameAr: agencies.nameAr, nameEn: agencies.nameEn, plan: agencies.plan, maxUsers: agencies.maxUsers } : {}),
+        })
           .from(agencies).where(eq(agencies.id, agencyId)).limit(1);
         const userRows = await tx.select({ agencyId: users.agencyId, permissions: users.permissions, isActive: users.isActive })
           .from(users)
@@ -103,6 +116,14 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
       });
       ag = agRes[0];
       userRow = userRes[0];
+      if (options?.accountContext && ag) {
+        const row = agRes[0]!;
+        accountContext = { agency: {
+          nameAr: row.nameAr ?? '', nameEn: row.nameEn ?? null, plan: row.plan ?? '', maxUsers: row.maxUsers ?? 5,
+          subscriptionStatus: row.subscriptionStatus, enabledModules: row.enabledModules,
+          trialEndDate: row.trialEndDate, subscriptionEndDate: row.subscriptionEndDate,
+        }, overrides };
+      }
       revokedFeatures = overrides.filter(row => row.overrideType === 'revoke').map(row => row.featureKey as FeatureKey);
     } catch (err) {
       console.error(JSON.stringify({ event: 'authorization_lookup_failed', agencyId, error: String(err) }));
@@ -173,6 +194,7 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
     permissions,
     enabledModules,
     revokedFeatures,
+    ...(accountContext ? { accountContext } : {}),
   };
 }
 

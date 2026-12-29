@@ -1,10 +1,11 @@
-type Topic = 'finance' | 'service-types' | 'receipts' | 'settings' | 'hr';
+export type Topic = 'finance' | 'service-types' | 'receipts' | 'settings' | 'hr';
 
 const CHANGE = 'masarat:data-changed';
 
-export function onDataChange(topic: Topic, refresh: () => void, { focus = true }: { focus?: boolean } = {}) {
+export function onDataChange(topic: Topic | Topic[], refresh: () => void, { focus = true }: { focus?: boolean } = {}) {
   function changed(event: Event) {
-    if ((event as CustomEvent<Topic[]>).detail?.includes(topic)) refresh();
+    const requested = Array.isArray(topic) ? topic : [topic];
+    if (requested.some(item => (event as CustomEvent<Topic[]>).detail?.includes(item))) refresh();
   }
   window.addEventListener(CHANGE, changed);
   if (focus) window.addEventListener('focus', refresh);
