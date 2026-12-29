@@ -1,0 +1,459 @@
+{
+  "updatedAt": "2026-12-29T19:01:41.181526+00:00",
+  "sourceCommit": "f9e47770cb9920ec71a0b080d9ea522ff08658a8",
+  "buildId": "uat39-erp-f9e47770",
+  "report": {
+    "fileName": "MASARAT_UAT38_REGRESSION_AR.md.txt",
+    "sha256": "6ae8a9e7e16bb273b57dda9c89f663f4b78ef1805abcd88a1bb13f3d4489d0ee",
+    "observedBuild": "uat38-erp-92ae494f",
+    "cases": 17,
+    "PASS": 11,
+    "FAIL": 4,
+    "PARTIAL": 2,
+    "currentIndependentUserResultUnchanged": true
+  },
+  "codeFixesPendingIndependentAcceptance": {
+    "F01": [
+      "U38-06",
+      "U38-07"
+    ],
+    "F02-L1": [
+      "U38-08"
+    ],
+    "R02-F01": [
+      "U38-14"
+    ]
+  },
+  "local": {
+    "testsPassed": 1550,
+    "testFilesPassed": 139,
+    "testsSkipped": 1,
+    "skipReason": "UAT-38 optional comparison benchmark not requested in this run",
+    "targetedTestsPassed": 131,
+    "targetedFiles": 11,
+    "typeScript": true,
+    "scopedEslint": true,
+    "testDatabase": "isolated local PostgreSQL, synthetic only",
+    "originalParentReproduction": {
+      "baselineCommit": "62f6669be32b98c33f67ceb4ba43c195f1839290",
+      "failedAsExpected": 2,
+      "sameRuntimeParentsAsUat38Source": true
+    },
+    "uiMatrices": [
+      {
+        "folder": "ui",
+        "cases": 96,
+        "PASS": 96,
+        "minimumMeasuredTextContrast": 4.548363604249587,
+        "languages": [
+          "ar",
+          "en"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "osThemeOpposite": true,
+        "widths": [
+          360,
+          390,
+          430,
+          1363
+        ],
+        "financialWrites": 0,
+        "independentUserUat": false
+      },
+      {
+        "folder": "reports-ui",
+        "cases": 24,
+        "PASS": 24,
+        "minimumMeasuredTextContrast": 5.658215799842311,
+        "languages": [
+          "ar",
+          "en"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "osThemeOpposite": true,
+        "widths": [
+          360,
+          1363
+        ],
+        "financialWrites": 0,
+        "independentUserUat": false
+      },
+      {
+        "folder": "forms-ui",
+        "cases": 24,
+        "PASS": 24,
+        "minimumMeasuredTextContrast": 4.758842787868666,
+        "languages": [
+          "ar",
+          "en"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "osThemeOpposite": true,
+        "widths": [
+          390,
+          1363
+        ],
+        "financialWrites": 0,
+        "independentUserUat": false
+      },
+      {
+        "folder": "controls-ui",
+        "cases": 16,
+        "PASS": 16,
+        "minimumMeasuredTextContrast": 4.615804459238792,
+        "languages": [
+          "ar",
+          "en"
+        ],
+        "themes": [
+          "light",
+          "dark"
+        ],
+        "osThemeOpposite": true,
+        "widths": [
+          360,
+          390,
+          430,
+          1363
+        ],
+        "financialWrites": 0,
+        "independentUserUat": false
+      }
+    ],
+    "uiTotalCases": 160,
+    "nativeInvoicePdfRegression": {
+      "pdfFiles": 16,
+      "pages": 48,
+      "allWordsInsidePaper": true,
+      "shortDocumentsOnePage": true,
+      "longLinesOnceAndInOrder": true,
+      "qrDecodes": 24,
+      "qrDpi": [
+        96,
+        150,
+        300
+      ],
+      "englishTotalLabelChecks": 8,
+      "minimumTotalLabelGapPoints": 8.51,
+      "syntheticOnly": true,
+      "nativeUserPrintProven": false,
+      "longPageHeaderChecks": 44,
+      "singleHeaderEachLongPage": true,
+      "lastThreeAndFooterWithTotals": true,
+      "creditOriginalReferenceAndReasonChecks": 4,
+      "blankPaperWhiteChecks": 6
+    },
+    "reportArtifacts": {
+      "pdfFiles": 16,
+      "csvFiles": 16,
+      "pages": 16,
+      "paper": "A4",
+      "allWordsInsidePaper": true,
+      "englishNegativeTotalChecks": 8,
+      "csvNegativeTotalsMatched": true,
+      "oldDoubleCountEquationAbsent": true,
+      "whitePaperFromBothThemesVerifiedInBrowser": true,
+      "source": "synthetic local actual report components and guarded export/print hooks",
+      "independentUserUat": false
+    },
+    "financialDeliveryRegression": [
+      "real route lost-response after commit",
+      "concurrent replay and refund",
+      "period closing and equity bridge",
+      "late response and scope change",
+      "document 401/403/404 versus transport/503"
+    ],
+    "fullUiBusinessPostingPerformed": false
+  },
+  "preview": {
+    "liveSmoke": [
+      {
+        "phase": "before",
+        "deploymentId": null,
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": false,
+        "protectedReads": 4,
+        "financialComparisonScope": "Invoice summaries/returned rows and trial-balance responses; no raw-journal inventory"
+      },
+      {
+        "phase": "candidate-first",
+        "deploymentId": "dpl_8VC6SN1BSZRVdDd7xgAmTgfppyDF",
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/settings",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/agencies/my-features",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/invoices/[foreign-id]",
+            "status": 404
+          },
+          {
+            "identity": "B",
+            "path": "/api/settings",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/agencies/my-features",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices/[foreign-id]",
+            "status": 404
+          },
+          {
+            "identity": "A",
+            "path": "/api/reports/equity-movement",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/reports/balance-sheet",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/reports/equity-movement",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/reports/balance-sheet",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": true,
+        "protectedReads": 14,
+        "financialComparisonScope": "Invoice summaries/returned rows and trial-balance responses; no raw-journal inventory"
+      },
+      {
+        "phase": "candidate-final",
+        "deploymentId": "dpl_4n3g4tNxXBjuaeeLMLhD3rhe1z2X",
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/reports/equity-movement",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/reports/balance-sheet",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/reports/equity-movement",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/reports/balance-sheet",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": true,
+        "protectedReads": 8,
+        "financialComparisonScope": "Invoice summaries/returned rows and trial-balance responses; no raw-journal inventory"
+      },
+      {
+        "phase": "stable",
+        "deploymentId": null,
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": true,
+        "protectedReads": 4,
+        "financialComparisonScope": "Invoice summaries/returned rows and trial-balance responses; no raw-journal inventory"
+      }
+    ],
+    "protectedReadCount": 30,
+    "sourceComparison": {
+      "changedFiles": [
+        "apps/web/scripts/uat39/verify-ui.cjs",
+        "apps/web/src/__tests__/uat39-form-recovery.test.tsx",
+        "apps/web/src/app/globals.css",
+        "apps/web/src/components/bookings/BookingActions.tsx",
+        "apps/web/src/components/bookings/BookingDetailClient.tsx",
+        "apps/web/src/components/invoices/InvoiceDetailClient.tsx",
+        "apps/web/src/components/invoices/InvoicesClient.tsx",
+        "apps/web/vercel.json",
+        "vercel.json"
+      ],
+      "serverApiOrLibraryChanged": false,
+      "purpose": "Reuse first-candidate authorization/context/tenant smoke; repeat finance and equity position on final candidate"
+    },
+    "finalSourceMatchedFiles": 1063,
+    "finalSourceMismatches": 0,
+    "financialWrites": false,
+    "authSyncPostedToAB": false,
+    "ABRolesOrSubscriptionsChanged": false,
+    "firstCandidate": {
+      "deploymentId": "dpl_8VC6SN1BSZRVdDd7xgAmTgfppyDF",
+      "sourceCommit": "0a140859fc773aec61059149efbc30ae7bdcc267",
+      "buildId": "uat39-erp-0a140859",
+      "stableAliasUpdated": false,
+      "reasonSuperseded": "Final native control contrast and complete form lifetime clearing"
+    },
+    "finalDeploymentRef": "uat-39-deployment-verification.json"
+  },
+  "security": {
+    "perRequestServerAuthorizationPreserved": true,
+    "sharedAuthorizationOrTenantCacheAdded": false,
+    "persistentDraftStorageAdded": false,
+    "draftScope": [
+      "UID",
+      "agency",
+      "role",
+      "document"
+    ],
+    "confirmedDenialDestroysCompleteFormState": true,
+    "transportFailureRetainsHiddenSubtree": true,
+    "automaticFinancialResubmission": false,
+    "visibleOnlineAccountRefreshSeconds": 30
+  },
+  "R01": {
+    "status": "OPEN/UNVERIFIED",
+    "newProviderMatchedCpuMeasurement": false,
+    "currentQuotaVerified": false,
+    "currentRemainingSeconds": null,
+    "lastOwnerScreenshotAtRiyadh": "2026-12-29 14:43",
+    "approxUsedPercentAtThatScreenshot": 78.6,
+    "approxRemainingSecondsAtThatScreenshot": 3075,
+    "historicalWindow": "Last 30 days; not a verified current quota cycle",
+    "userIdleComparison": {
+      "oldBuild": "uat37-erp-72060faa",
+      "newBuild": "uat38-erp-92ae494f",
+      "windowSeconds": 65,
+      "settingsRequestsBefore": 2,
+      "settingsRequestsAfter": 2,
+      "serverVersionsIsolated": false
+    },
+    "hobbyLoadPerformed": false,
+    "generalProviderCpuSavingsClaimed": false
+  },
+  "R02": {
+    "status": "OPEN/PARTIAL",
+    "frameworkSelectedByOwner": "IFRS for SMEs",
+    "editionAndEarlyAdoptionPolicyRecorded": false,
+    "newRoute": "/api/reports/equity-movement",
+    "newUiTab": "حركة حقوق الملكية / Equity Movement",
+    "type": "ledger bridge, not a complete statement of changes in equity",
+    "comparisonAvailable": true,
+    "ociNotInferredAsZero": true,
+    "notesOrCompleteStatutoryPackageDelivered": false,
+    "independentAccountingReviewPerformed": false,
+    "gapMapRef": "uat-39-sme-gap-map.md"
+  },
+  "schemaChanged": false,
+  "existingFinancialCalculationsChanged": false,
+  "productionChanged": false,
+  "productionSourceApproved": false,
+  "paidResourcesCreated": false,
+  "releaseDecision": "NO-GO",
+  "pr": {
+    "number": 26,
+    "draft": true,
+    "merged": false
+  }
+}

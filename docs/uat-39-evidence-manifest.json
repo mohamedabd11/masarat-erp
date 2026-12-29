@@ -1,0 +1,261 @@
+{
+  "archive": "docs/evidence/uat-39-local-evidence.zip",
+  "sha256": "a5d4cf283e4716550120cad42bd1c4b101803a171d4e032c84a3a9d6dd19a63f",
+  "sizeBytes": 4560759,
+  "syntheticOnly": true,
+  "liveCredentialsOrSnapshotsIncluded": false,
+  "items": [
+    {
+      "file": "ui/results.json",
+      "sha256": "c194429c176a4b19bd6d404f74fdd18d22cfd56ff8483071b3ae283b5ed23876"
+    },
+    {
+      "file": "reports-ui/results.json",
+      "sha256": "0eac4aa23488a426b18c6592099d905532ef4b5addc9a6d6a7bd9bfe74d01750"
+    },
+    {
+      "file": "forms-ui/results.json",
+      "sha256": "98a1f93f13b4b668b1b4e66a38cc2c9a0530f26035d3589dc3695851299823d4"
+    },
+    {
+      "file": "controls-ui/results.json",
+      "sha256": "7c28d1609936c6fcacf78b3dcd4f12e2ed98430e038e7a71057698e02aa22690"
+    },
+    {
+      "file": "ui/payment-ar-light-360.png",
+      "sha256": "2b0d614e0483f5648e2597b78a3c451cab0f5e0c85244dbfa46ab1944fd5cd15"
+    },
+    {
+      "file": "ui/payment-ar-dark-360.png",
+      "sha256": "8b48aa4c17e420c64d0608e81b93be25ef99ea5b1000c1e6641a9db5c8bf341b"
+    },
+    {
+      "file": "ui/form-en-light-390.png",
+      "sha256": "0bcbc0a4b67b6cfb22486ae35ad99496663f9e75508ee62526ac696d9b289c09"
+    },
+    {
+      "file": "ui/accounting-ar-dark-390.png",
+      "sha256": "560a6a25c5a1c688b1685946b46bdfeeb974bfcf519a3f6d3745e016902105e9"
+    },
+    {
+      "file": "ui/refund-en-dark-390.png",
+      "sha256": "e59a6425be3c2fdfc6c8f90b93483ba2ae4ecca8648ddff2fdbd8e06eda23286"
+    },
+    {
+      "file": "reports-ui/bs-ar-dark-360.png",
+      "sha256": "3be71134234df7c0f952736dd703fae8bd9bb659e717a07d386ffaf91f45df93"
+    },
+    {
+      "file": "reports-ui/equity-en-light-1363.png",
+      "sha256": "f04fb4235931e6718f1f740364d0b6512994b1f26c89efd46341b36eb106024c"
+    },
+    {
+      "file": "reports-ui/bs-ar-dark-1363.pdf",
+      "sha256": "3e550408125e920f35367801deb4b3be89b9dd948312b875771eccd56c04dfa6"
+    },
+    {
+      "file": "reports-ui/bs-ar-dark-360.pdf",
+      "sha256": "271533e28a49366edc75712ceeb3161d8d62d811edc605c234616e6ba98bfa51"
+    },
+    {
+      "file": "reports-ui/bs-ar-light-1363.pdf",
+      "sha256": "2822f244de674ba010c68921fedd44f1e185098efb971f7ef53ae5bd5ce5544e"
+    },
+    {
+      "file": "reports-ui/bs-ar-light-360.pdf",
+      "sha256": "f11b4df9497caf29cf3525ca0cf4321f0d08745d356bbcb666f6b627d3e9aee6"
+    },
+    {
+      "file": "reports-ui/bs-en-dark-1363.pdf",
+      "sha256": "2fc32c24fa64192c1fd849600623888a36093d8fc5b955d2d9150e45dd1835f8"
+    },
+    {
+      "file": "reports-ui/bs-en-dark-360.pdf",
+      "sha256": "60fc14f51e58461a6a89c3ab4c36940e6755898b383983dc2ed4f336b457cf7f"
+    },
+    {
+      "file": "reports-ui/bs-en-light-1363.pdf",
+      "sha256": "af1d18097fe6719207736a15b84cdfa59d1f281876689ff4973ec619ded02faf"
+    },
+    {
+      "file": "reports-ui/bs-en-light-360.pdf",
+      "sha256": "8e13493c3249bdce5ceef2bff9d6a652cb51bc36edfa65eae204a2ad37403d30"
+    },
+    {
+      "file": "reports-ui/equity-ar-dark-1363.pdf",
+      "sha256": "a999d198b5af1c92afd080d116c5c5bf3d94e02163baaf4220dd127848d4fd35"
+    },
+    {
+      "file": "reports-ui/equity-ar-dark-360.pdf",
+      "sha256": "950d1376c57bf05c6da82fb903114023c46451508a8b8010c552a192ae757f5e"
+    },
+    {
+      "file": "reports-ui/equity-ar-light-1363.pdf",
+      "sha256": "fe09a987e77296932922597a54c13de10caa627c17620702eb867ae1b7fa39fa"
+    },
+    {
+      "file": "reports-ui/equity-ar-light-360.pdf",
+      "sha256": "281eba33d7fc57e9df1bc47545dce38c3087d81d74a8d590a721ee044e2311f6"
+    },
+    {
+      "file": "reports-ui/equity-en-dark-1363.pdf",
+      "sha256": "805bdb02e478a6e6ca112a6f2a31e43a26014e70fe25493d546bfc631b2d3592"
+    },
+    {
+      "file": "reports-ui/equity-en-dark-360.pdf",
+      "sha256": "777b850b315a4ebd11e8fb378fb3755f8e47aad40756e9891cf38395014e2bad"
+    },
+    {
+      "file": "reports-ui/equity-en-light-1363.pdf",
+      "sha256": "4a598bbee9059972c606685aaeccbdbce3027957ac9a536ee14d702749ae039d"
+    },
+    {
+      "file": "reports-ui/equity-en-light-360.pdf",
+      "sha256": "8d0f5cf7f339e4f1cc8cae911d2f181f431d4611d929f1176d187f94571fd788"
+    },
+    {
+      "file": "reports-ui/bs-ar-dark-1363.csv",
+      "sha256": "9fc07aa467020a07a8b8abc5e8cfc7d8d85a1bb93684b9a403615bd0d4cc0514"
+    },
+    {
+      "file": "reports-ui/bs-ar-dark-360.csv",
+      "sha256": "9fc07aa467020a07a8b8abc5e8cfc7d8d85a1bb93684b9a403615bd0d4cc0514"
+    },
+    {
+      "file": "reports-ui/bs-ar-light-1363.csv",
+      "sha256": "9fc07aa467020a07a8b8abc5e8cfc7d8d85a1bb93684b9a403615bd0d4cc0514"
+    },
+    {
+      "file": "reports-ui/bs-ar-light-360.csv",
+      "sha256": "9fc07aa467020a07a8b8abc5e8cfc7d8d85a1bb93684b9a403615bd0d4cc0514"
+    },
+    {
+      "file": "reports-ui/bs-en-dark-1363.csv",
+      "sha256": "6a403d6555f6ffbb6753cc59f0529e30e66fad6896c999a8f051f36844a48e66"
+    },
+    {
+      "file": "reports-ui/bs-en-dark-360.csv",
+      "sha256": "6a403d6555f6ffbb6753cc59f0529e30e66fad6896c999a8f051f36844a48e66"
+    },
+    {
+      "file": "reports-ui/bs-en-light-1363.csv",
+      "sha256": "6a403d6555f6ffbb6753cc59f0529e30e66fad6896c999a8f051f36844a48e66"
+    },
+    {
+      "file": "reports-ui/bs-en-light-360.csv",
+      "sha256": "6a403d6555f6ffbb6753cc59f0529e30e66fad6896c999a8f051f36844a48e66"
+    },
+    {
+      "file": "reports-ui/equity-ar-dark-1363.csv",
+      "sha256": "ffa6296d146fab915ed9538b74b335c6c0da76719753c5a07ba55006c122190b"
+    },
+    {
+      "file": "reports-ui/equity-ar-dark-360.csv",
+      "sha256": "ffa6296d146fab915ed9538b74b335c6c0da76719753c5a07ba55006c122190b"
+    },
+    {
+      "file": "reports-ui/equity-ar-light-1363.csv",
+      "sha256": "ffa6296d146fab915ed9538b74b335c6c0da76719753c5a07ba55006c122190b"
+    },
+    {
+      "file": "reports-ui/equity-ar-light-360.csv",
+      "sha256": "ffa6296d146fab915ed9538b74b335c6c0da76719753c5a07ba55006c122190b"
+    },
+    {
+      "file": "reports-ui/equity-en-dark-1363.csv",
+      "sha256": "a65090c5ac7f69365bb8c5c2e2e34b0e1e91722bb37295ab1801f0d1b266fdcd"
+    },
+    {
+      "file": "reports-ui/equity-en-dark-360.csv",
+      "sha256": "a65090c5ac7f69365bb8c5c2e2e34b0e1e91722bb37295ab1801f0d1b266fdcd"
+    },
+    {
+      "file": "reports-ui/equity-en-light-1363.csv",
+      "sha256": "a65090c5ac7f69365bb8c5c2e2e34b0e1e91722bb37295ab1801f0d1b266fdcd"
+    },
+    {
+      "file": "reports-ui/equity-en-light-360.csv",
+      "sha256": "a65090c5ac7f69365bb8c5c2e2e34b0e1e91722bb37295ab1801f0d1b266fdcd"
+    },
+    {
+      "file": "print-final/results.json",
+      "sha256": "05cc44f977e4b3a8e9c6e82b3dd5b8c9c0d37503654269a0e29d870b0e29025c"
+    },
+    {
+      "file": "print-final/layout-verification.json",
+      "sha256": "9e8f2eb87ef0eb3f90012c558c67fe944daefc1c8abd11e02f19eb25c789f88d"
+    },
+    {
+      "file": "print-final/header-verification.json",
+      "sha256": "71a2ecd2efb8e3bf289f1ac999944d934fce94b79eee104545dfabda2d6fc771"
+    },
+    {
+      "file": "print-final/invoice-long-ar-A4.pdf",
+      "sha256": "885c8723f5335a8ab3a385cde5b34e6a720a4fcf5e894615137615be7fda9ede"
+    },
+    {
+      "file": "print-final/invoice-long-ar-Letter.pdf",
+      "sha256": "c861d9b34699ef15cdbd805ad3a5b86900b5076b1d3adde3221691fe64e32c23"
+    },
+    {
+      "file": "print-final/invoice-long-commercial-ar-A4.pdf",
+      "sha256": "a5d51b5f5d9e251442a11f9a9e674cfbdd1696203f88cfef1403b3a34a0911de"
+    },
+    {
+      "file": "print-final/invoice-long-commercial-ar-Letter.pdf",
+      "sha256": "61f6ca1d432dbf0070dbe65e5fef694f35d9596a3041f7447f1fc152ecbe296f"
+    },
+    {
+      "file": "print-final/invoice-long-commercial-credit-ar-A4.pdf",
+      "sha256": "fd9fe7d6396292ff84ae89be5c532bde2d5fb4eb3264e838d3d596857c8a2452"
+    },
+    {
+      "file": "print-final/invoice-long-commercial-credit-ar-Letter.pdf",
+      "sha256": "699945aec71654755c13fc107c42c8c083295216676965d2885c127bd3ad9d2f"
+    },
+    {
+      "file": "print-final/invoice-long-commercial-credit-en-A4.pdf",
+      "sha256": "d5aa70de3dd5b9a60d8093408735473b9ae48d464645af0c2a033c7d78aea9ed"
+    },
+    {
+      "file": "print-final/invoice-long-commercial-credit-en-Letter.pdf",
+      "sha256": "53528148ec7725885b22510bc0e4a5af1e75e3497a8b89704bb1977a39fef2ce"
+    },
+    {
+      "file": "print-final/invoice-long-commercial-en-A4.pdf",
+      "sha256": "e2990ff23a6b03153583d48ecbbfa2e6d797be1b8284b243e5726ff6ff15b826"
+    },
+    {
+      "file": "print-final/invoice-long-commercial-en-Letter.pdf",
+      "sha256": "b0f9c7f140e40d5e98dc68fc97e8df08f8d62767a123d1a5e0d7f4e7c027638e"
+    },
+    {
+      "file": "print-final/invoice-long-en-A4.pdf",
+      "sha256": "6282e17fc6323ec6a6c2fa2a1228871a3e5542d087f883b4b40f6c6146ea6eee"
+    },
+    {
+      "file": "print-final/invoice-long-en-Letter.pdf",
+      "sha256": "b9d0d6db889235d2c3d0c3bf68d5653622ad282fb404bb18fb307e356d10c501"
+    },
+    {
+      "file": "print-final/invoice-partial-ar-A4.pdf",
+      "sha256": "e472e5b573c749021f8eb20f585c6a54d1834c2145a29caccc9ed7019de33068"
+    },
+    {
+      "file": "print-final/invoice-partial-ar-Letter.pdf",
+      "sha256": "a012132358ca5f1763b92d1f5b260843abf2947f2d7b29c0b6d36e67505eddd8"
+    },
+    {
+      "file": "print-final/invoice-partial-en-A4.pdf",
+      "sha256": "6206d9c9f3cdd047cb3a5ec8cd3f6134efd2cfc1c3753d91a14870f873f7f5b1"
+    },
+    {
+      "file": "print-final/invoice-partial-en-Letter.pdf",
+      "sha256": "df5f1fb62980ff98eb44b3e232358b47c00a4a188db6ebc2398d5859c7f2ee17"
+    },
+    {
+      "file": "private/report-artifact-verification.json",
+      "sha256": "1b84bd66d96c909fc5f44bf0f80e477493b08be91d385938592c1e9beadb254c"
+    }
+  ]
+}
