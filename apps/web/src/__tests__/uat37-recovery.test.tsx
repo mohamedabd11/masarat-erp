@@ -57,6 +57,16 @@ it.each([401, 403])('destroys a draft on confirmed authorization rejection %i', 
   rejected = false; await change(); await tick(); await act(async () => click('Resume'));
   expect(input().value).toBe('');
 });
+it('destroys a draft after a confirmed context denial even if the account-status fallback fails with 503', async () => {
+  let rejected = false;
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => rejected
+    ? Response.json({ error: 'unavailable' }, { status: path.includes('account-status') ? 503 : 403 })
+    : Response.json(context())));
+  await mount(); await tick(); await act(async () => fill('confirmed-denial')); rejected = true; await change(); await tick();
+  expect(host.querySelector('input')).toBeNull();
+  rejected = false; await change(); await tick(); await act(async () => click('Resume'));
+  expect(input().value).toBe('');
+});
 it('destroys the previous agency draft immediately when identity changes during an outage', async () => {
   let offline = false;
   vi.stubGlobal('fetch', vi.fn(async () => { if (offline) throw new TypeError('Offline'); return Response.json(context()); }));

@@ -119,6 +119,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       setReportIdentity(null);
       setIsLoading(true);
     }
+    let authorizationRejected = false;
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) throw new TypeError('Offline');
       const { apiFetch } = await import('@/lib/api-client');
@@ -138,7 +139,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
           overrides?: FeatureOverride[];
           user?: { role?: string; permissions?: string | null } | null;
         }>('/api/settings?view=context', options).catch(error => {
-          if (error instanceof ApiError && error.status === 403) return null;
+          if (error instanceof ApiError && error.status === 403) { authorizationRejected = true; return null; }
           throw error;
         });
 
@@ -190,7 +191,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         setReportIdentity(null);
         // Retain only in-memory UI state during transport/server failures. A
         // confirmed authorization rejection must destroy the previous draft.
-        setPreserveDrafts(!(error instanceof ApiError) || error.status >= 500);
+        setPreserveDrafts(!authorizationRejected && (!(error instanceof ApiError) || error.status >= 500));
         setAccountStatusUnavailable(true);
       }
       return false;
