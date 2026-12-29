@@ -1,0 +1,175 @@
+{
+  "updatedAt": "2026-12-29T09:00:50.064153+00:00",
+  "report": {
+    "fileName": "MASARAT_UAT36_REGRESSION_AR.md.txt",
+    "sha256": "598e12e2d45cd3916831212f473c0262659f7fa47ad464f9a60f8b796eddf68f",
+    "observedBuild": "uat36-erp-a284596e",
+    "liveCases": 16,
+    "PASS": 15,
+    "PARTIAL": 1,
+    "confirmedFAIL": 0,
+    "separateSyntheticReview": {
+      "pdfFiles": 12,
+      "pages": 44
+    }
+  },
+  "nativePrintGate": {
+    "status": "PASS within user-reviewed sample",
+    "evidenceSource": "independent UAT-36 report; native files not re-inspected by Codex in this turn",
+    "livePdfFiles": 5,
+    "livePages": 17,
+    "longDocumentLines": 240,
+    "paperAndQrAccepted": true,
+    "liveEnglishPdfIncluded": false
+  },
+  "historicalTestDataPolicy": {
+    "excludeAllABTestDataFromProduction": true,
+    "previewPreserved": true,
+    "fakeBalancesNeedAccountingApproval": false,
+    "fakeBalancesAdjusted": false,
+    "futureRealDataStillRequiresSourceAndApproval": true
+  },
+  "runtimeApplicationChanged": false,
+  "previewBuildRemains": "uat36-erp-a284596e",
+  "productionResourcesCreated": false,
+  "productionDeployed": false,
+  "productionTargetConfigured": false,
+  "actualCleanProductionInventoryCollected": false,
+  "existingResourcesModified": false,
+  "releaseDecision": "NO-GO",
+  "offlineCheck": {
+    "status": "BLOCKED",
+    "deploymentAuthorized": false,
+    "scope": "Evidence review for a fresh target before owner bootstrap; not a live probe or launch approval",
+    "checkedAt": "2026-12-29T09:03:58.710Z",
+    "issues": [
+      {
+        "code": "SOURCE_COMMIT_REQUIRED",
+        "field": "target.sourceCommit"
+      },
+      {
+        "code": "SOURCE_NOT_ACCEPTED",
+        "field": "target.sourceCommit"
+      },
+      {
+        "code": "TARGET_RESOURCE_REQUIRED",
+        "field": "target.resourceIds.vercelProjectId"
+      },
+      {
+        "code": "TARGET_RESOURCE_REQUIRED",
+        "field": "target.resourceIds.firebaseProjectId"
+      },
+      {
+        "code": "TARGET_RESOURCE_REQUIRED",
+        "field": "target.resourceIds.neonProjectId"
+      },
+      {
+        "code": "TARGET_RESOURCE_REQUIRED",
+        "field": "target.resourceIds.neonEndpointId"
+      },
+      {
+        "code": "TARGET_RESOURCE_REQUIRED",
+        "field": "target.resourceIds.blobStoreId"
+      },
+      {
+        "code": "LIVE_RESOURCE_EVIDENCE_REQUIRED",
+        "field": "observed"
+      }
+    ]
+  },
+  "targetedTests": {
+    "passed": 59,
+    "files": 2,
+    "notLiveUat": true
+  },
+  "typeScript": true,
+  "scopedEslint": true,
+  "sqlValidation": [
+    {
+      "script": "inventory-tables-readonly.sql",
+      "sqlParsedAndExecuted": true,
+      "selectResults": [
+        {
+          "rows": 59
+        },
+        {
+          "rows": 0
+        },
+        {
+          "rows": 1
+        }
+      ],
+      "readOnlyDeclared": true,
+      "scope": "isolated local PostgreSQL; not production qualification"
+    },
+    {
+      "script": "inventory-runtime-role-readonly.sql",
+      "sqlParsedAndExecuted": true,
+      "selectResults": [
+        {
+          "rows": 1
+        }
+      ],
+      "readOnlyDeclared": true,
+      "scope": "isolated local PostgreSQL; not production qualification"
+    }
+  ],
+  "vercelInventory": [
+    {
+      "projectName": "masarat-uat35-restore",
+      "projectId": "prj_S7RhGbf9Phprj41PHYPjrSl55y5t",
+      "productionTarget": "dpl_7XimMrCQfwuxMAHLNPXacSKok9hF",
+      "state": "CANCELED",
+      "target": "production",
+      "cleanProductionQualificationVerified": false
+    },
+    {
+      "projectName": "masarat-uat35-isolated",
+      "projectId": "prj_NRQBp5qMOaFqsC57Rt8H0gsm2ivT",
+      "productionTarget": "dpl_PC4jAWtHKW5bHqwuGFnCPjcFg8JZ",
+      "state": "CANCELED",
+      "target": "production",
+      "cleanProductionQualificationVerified": false
+    },
+    {
+      "projectName": "masarat-erp-preview-1339",
+      "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+      "productionTarget": "dpl_4KiMW1J97FT37eU7B3BRkAX3Z5bT",
+      "state": "CANCELED",
+      "target": "production",
+      "cleanProductionQualificationVerified": false
+    },
+    {
+      "projectName": "masarat-erp",
+      "projectId": "prj_AWSUJgvFhQTPtf75ZRTG6B2LpRH5",
+      "productionTarget": "dpl_BN5cDoaX1uQjAowqctLEXmrn1BPA",
+      "state": "READY",
+      "target": "production",
+      "cleanProductionQualificationVerified": false
+    }
+  ],
+  "remaining": [
+    "Select and verify independent clean production resources with real provider inventories",
+    "U36-03 live slow/failure/late response acceptance remains PARTIAL",
+    "Current-build general mobile workflow not re-tested on user device according to report",
+    "Broader production performance, identity recovery and periodic backup requirements remain unproven by prior limited drill"
+  ],
+  "optionalP3Deferred": [
+    "space utilization without detaching totals",
+    "Arabic count wording beyond audit",
+    "monochrome print label contrast",
+    "agency-supplied logo quality"
+  ],
+  "previewReadOnlyVerification": {
+    "alias": "masarat-erp-preview-1339.vercel.app",
+    "deploymentId": "dpl_EtKqRrqpLUVR17huYz1LnmDC57i2",
+    "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+    "health": {
+      "ok": true,
+      "db": "connected",
+      "missing": [],
+      "fix": null
+    },
+    "explicitDeploymentPerformed": false
+  }
+}

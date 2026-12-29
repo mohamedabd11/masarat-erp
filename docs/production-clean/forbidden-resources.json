@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "scope": "Known test or unqualified legacy resources; never infer production qualification from a target label",
+  "resourceIds": {
+    "vercelProjectId": [
+      "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+      "prj_NRQBp5qMOaFqsC57Rt8H0gsm2ivT",
+      "prj_S7RhGbf9Phprj41PHYPjrSl55y5t",
+      "prj_AWSUJgvFhQTPtf75ZRTG6B2LpRH5"
+    ],
+    "firebaseProjectId": [
+      "masarat-staging",
+      "demo-masarat-acceptance"
+    ],
+    "neonProjectId": [
+      "small-waterfall-77997430",
+      "fragrant-dew-51640886",
+      "billowing-field-76377737"
+    ],
+    "neonEndpointId": [
+      "ep-noisy-butterfly-blassaas",
+      "ep-proud-art-bmb632vl",
+      "ep-odd-sun-bmk4y1m2"
+    ],
+    "blobStoreId": [
+      "store_wIdnRvsXTNpxu0py",
+      "store_ECsZFB774kjUmLOp",
+      "store_kaDmXEeD6abJW4bF"
+    ]
+  },
+  "approvedSourceCommits": [
+    "a284596e76339ee97a54b6fc78253f6884cb502b"
+  ],
+  "requiredPublicTables": [
+    "accounting_periods",
+    "agencies",
+    "agency_counters",
+    "agency_features",
+    "appointments",
+    "attendance_records",
+    "audit_log",
+    "bank_accounts",
+    "bank_transactions",
+    "booking_lines",
+    "booking_passengers",
+    "bookings",
+    "bsp_adjustments",
+    "bsp_billings",
+    "chart_of_accounts",
+    "cheques",
+    "cost_centers",
+    "customer_messages",
+    "customers",
+    "departments",
+    "documents",
+    "employee_contracts",
+    "employee_terminations",
+    "employees",
+    "eosb_accruals",
+    "eosb_employee_provisions",
+    "exchange_rates",
+    "gosi_rate_periods",
+    "group_trip_members",
+    "group_trips",
+    "idempotency_keys",
+    "invoices",
+    "journal_entries",
+    "journal_lines",
+    "leave_balances",
+    "leave_requests",
+    "payment_plan_installments",
+    "payment_plans",
+    "payments",
+    "payslips",
+    "pnr_records",
+    "provider_credentials",
+    "provider_sync_log",
+    "quotes",
+    "receipt_vouchers",
+    "recurring_invoices",
+    "salary_advance_installments",
+    "salary_advances",
+    "salary_payments",
+    "service_types",
+    "shifts",
+    "supplier_payments",
+    "suppliers",
+    "ticket_coupons",
+    "tickets",
+    "travel_events",
+    "users",
+    "zatca_developer_documents",
+    "zatca_profiles"
+  ],
+  "schemaReference": "UAT-35 managed schema; UAT-36 deployment records schemaChanged=false"
+}

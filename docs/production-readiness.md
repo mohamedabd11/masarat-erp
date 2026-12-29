@@ -1,4 +1,6 @@
 # Masarat ERP — Production Readiness Report
+
+> تحديث القبول الحالي: [UAT-36 النهائي](uat-36-acceptance-update.md): 15 PASS وحالة PARTIAL واحدة من 16. الطباعة الحية والورق وQR مقبولة ضمن العينة، والأرصدة التجريبية مستبعدة من الإنتاج دون تسويتها. راجع [تجهيز إنتاج نظيف](production-clean/README.md)؛ هذا السجل السابق ليس اعتماد إطلاق.
 **Date:** 2026-05-29  
 **Branch:** `claude/masarat-erp-production-review-0pve0`  
 **Scope:** Phases 1–4 complete

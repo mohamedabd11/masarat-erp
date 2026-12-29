@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "environment": "production",
+  "dataPolicy": "fresh-empty",
+  "sourceCommit": null,
+  "copyPreviewDatabase": false,
+  "copyPreviewIdentities": false,
+  "copyPreviewObjects": false,
+  "automaticBusinessSeeds": false,
+  "resourceIds": {
+    "vercelProjectId": null,
+    "firebaseProjectId": null,
+    "neonProjectId": null,
+    "neonEndpointId": null,
+    "blobStoreId": null
+  }
+}
