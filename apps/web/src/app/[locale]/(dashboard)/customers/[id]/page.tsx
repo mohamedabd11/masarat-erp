@@ -565,7 +565,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs text-slate-400 font-semibold uppercase tracking-wide">{k.label}</p>
-                  <p className="text-sm font-bold text-slate-900 tabular-nums truncate">{k.value}</p>
+                  <p className="text-sm font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]">{k.value}</p>
                 </div>
               </div>
             ))}

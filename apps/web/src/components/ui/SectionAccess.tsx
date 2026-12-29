@@ -1,6 +1,7 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useAuth } from '@masarat/firebase';
 import { AppLoadingState } from '@/components/ui/AppLoadingState';
 import { useLocale } from 'next-intl';
 import { useSubscription } from '@/providers/SubscriptionProvider';
@@ -14,8 +15,19 @@ export function AccessDenied() {
 }
 
 export function SectionAccess({ feature, children }: { feature: FeatureKey; children: ReactNode }) {
-  const { isLoading, canAccess } = useSubscription();
+  const { isLoading, canAccess, accountStatusUnavailable, preserveDrafts } = useSubscription();
+  const { user } = useAuth();
+  const identity = user ? JSON.stringify([user.uid, user.agencyId, user.claims?.role]) : null;
+  const granted = useRef<string | null>(null);
   const locale = useLocale();
-  if (isLoading) return <AppLoadingState locale={locale} />;
-  return canAccess(feature) ? children : <AccessDenied />;
+  const allowed = !isLoading && canAccess(feature);
+  const retained = !!identity && granted.current === identity && accountStatusUnavailable && preserveDrafts;
+  if (allowed) granted.current = identity;
+  else if (!retained) granted.current = null;
+  if (isLoading && !retained) return <AppLoadingState locale={locale} />;
+  // Same keyed subtree survives a transient outage, but is not visible,
+  // focusable or interactive. Never mount an unauthorized initial page.
+  return allowed || retained
+    ? <div key={identity} hidden={!allowed}>{children}</div>
+    : <AccessDenied />;
 }

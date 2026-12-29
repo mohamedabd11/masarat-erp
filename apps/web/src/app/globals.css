@@ -42,7 +42,7 @@
 
     --content-primary:   #e2e8f0;
     --content-secondary: #94a3b8;
-    --content-muted:     #64748b;
+    --content-muted:     #94a3b8;
 
     --sidebar-from: #141d28;
     --sidebar-to:   #0f1923;
@@ -167,6 +167,23 @@ html[data-theme='dark'] .bg-slate-50,
 html[data-theme='dark'] .bg-gray-50,
 html[data-theme='dark'] .bg-slate-100,
 html[data-theme='dark'] .bg-gray-100 { background-color: var(--surface-elevated) !important; }
+/* Translucent neutral form/table fills need the same theme pairing. */
+html[data-theme='dark'] .bg-slate-50\/40,
+html[data-theme='dark'] .bg-slate-50\/50,
+html[data-theme='dark'] .bg-slate-50\/60,
+html[data-theme='dark'] .bg-slate-50\/80,
+html[data-theme='dark'] .bg-slate-100\/40,
+html[data-theme='dark'] .bg-slate-100\/50,
+html[data-theme='dark'] .bg-slate-100\/60,
+html[data-theme='dark'] .bg-slate-100\/80,
+html[data-theme='dark'] .bg-gray-50\/40,
+html[data-theme='dark'] .bg-gray-50\/50,
+html[data-theme='dark'] .bg-gray-50\/60,
+html[data-theme='dark'] .bg-gray-50\/80,
+html[data-theme='dark'] .bg-gray-100\/40,
+html[data-theme='dark'] .bg-gray-100\/50,
+html[data-theme='dark'] .bg-gray-100\/60,
+html[data-theme='dark'] .bg-gray-100\/80 { background-color: var(--surface-elevated) !important; }
 html[data-theme='dark'] .bg-slate-200,
 html[data-theme='dark'] .bg-gray-200 { background-color: #243343 !important; }
 

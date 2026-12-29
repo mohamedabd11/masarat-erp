@@ -122,13 +122,13 @@ function KpiCard({ icon, iconBg, iconColor, label, value, sub, trend }: {
   value: string | number; sub?: string; trend?: { pct: number; up: boolean };
 }) {
   return (
-    <Card className="flex items-start gap-4">
+    <Card className="flex flex-col sm:flex-row items-start gap-3">
       <div className={cn('p-3 rounded-xl flex-shrink-0', iconBg)}>
         <span className={iconColor}>{icon}</span>
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1">{label}</p>
-        <p className="text-2xl font-extrabold text-slate-900 tabular-nums truncate">{value}</p>
+        <p className="text-[11px] font-bold uppercase tracking-widest text-content-secondary mb-1">{label}</p>
+        <p className="text-xl sm:text-2xl font-extrabold text-content-primary tabular-nums [overflow-wrap:anywhere]">{value}</p>
         {sub && <p className="text-xs text-slate-500 mt-0.5">{sub}</p>}
         {trend && (
           <span className={cn('inline-flex items-center gap-0.5 mt-1.5 text-xs font-semibold px-2 py-0.5 rounded-full',
@@ -195,7 +195,7 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
         {isAr ? `الفترة حتى ${period.to} · عدد الحجوزات يشمل الملغى وبتوقيت الرياض، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
           : `Through ${period.to} · booking creation, invoice issue, and journal dates`}
       </p>}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard icon={<TrendingUp size={20} />} iconBg="bg-brand-50" iconColor="text-brand-600"
           label={isAr ? 'صافي الفواتير قبل الضريبة' : 'Net Invoices excl. VAT'} value={formatCurrency(totalRev, fmtLocale)}
           sub={isAr ? `${formatCount(totalDocs, fmtLocale)} مستند بعد الإشعارات` : `${formatCount(totalDocs, fmtLocale)} documents after notes`} />
@@ -404,7 +404,7 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAcco
       {loading ? <LoadingPane /> : error ? <ReportLoadError isAr={isAr} /> : <>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
         <KpiCard icon={<TrendingUp size={18} />} iconBg="bg-brand-50" iconColor="text-brand-600"
           label={isAr ? 'إجمالي الإيرادات' : 'Total Revenue'}
           value={formatCurrency(totalRevenue, fmtLocale)} />
@@ -465,7 +465,7 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAcco
                 </span>
               </div>
               {revenueLines.map(l => (
-                <div key={l.code} className={cn('flex items-center justify-between px-6 py-3 hover:bg-slate-50/60 transition-colors', l.isSummary && 'bg-slate-50/60 font-semibold')}>
+                <div key={l.code} className={cn('flex items-center justify-between px-6 py-3 hover:bg-surface-elevated transition-colors', l.isSummary && 'bg-surface-elevated font-semibold')}>
                   <span className="text-sm text-slate-600 flex items-center gap-2" style={{ paddingInlineStart: `${16 + Math.max(0, l.level - 1) * 16}px` }}>
                     <span className="font-mono text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{l.code}</span>
                     {isAr ? l.nameAr : l.nameEn}
@@ -489,7 +489,7 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAcco
                 </span>
               </div>
               {expenseLines.map(l => (
-                <div key={l.code} className={cn('flex items-center justify-between px-6 py-3 hover:bg-slate-50/60 transition-colors', l.isSummary && 'bg-slate-50/60 font-semibold')}>
+                <div key={l.code} className={cn('flex items-center justify-between px-6 py-3 hover:bg-surface-elevated transition-colors', l.isSummary && 'bg-surface-elevated font-semibold')}>
                   <span className="text-sm text-slate-600 flex items-center gap-2" style={{ paddingInlineStart: `${16 + Math.max(0, l.level - 1) * 16}px` }}>
                     <span className="font-mono text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{l.code}</span>
                     {isAr ? l.nameAr : l.nameEn}
@@ -843,7 +843,7 @@ function BalanceSheetAccountRow({ account, isAr, fmtLocale }: {
   fmtLocale: string;
 }) {
   return (
-    <div className={cn('flex items-center justify-between px-5 py-2.5 border-b border-slate-100 last:border-0 hover:bg-slate-50/40 transition-colors', account.isSummary && 'bg-slate-50/60 font-semibold')}>
+    <div className={cn('flex items-center justify-between px-5 py-2.5 border-b border-slate-100 last:border-0 hover:bg-surface-elevated transition-colors', account.isSummary && 'bg-surface-elevated font-semibold')}>
       <span className="text-sm text-slate-700 flex items-center gap-2" style={{ paddingInlineStart: `${Math.max(0, account.level - 1) * 16}px` }}>
         <span className="font-mono text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{account.code}</span>
         {isAr ? account.nameAr : (account.nameEn || account.nameAr)}
@@ -1024,7 +1024,7 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
               </div>
               {equityAccounts.map(account => <BalanceSheetAccountRow key={account.id} account={account} isAr={isAr} fmtLocale={fmtLocale} />)}
               {/* Current period net profit */}
-              <div className="flex items-center justify-between px-5 py-2.5 border-b border-slate-100 last:border-0 hover:bg-slate-50/40 transition-colors">
+              <div className="flex items-center justify-between px-5 py-2.5 border-b border-slate-100 last:border-0 hover:bg-surface-elevated transition-colors">
                 <span className={cn('text-sm flex items-center gap-2', netProfit >= 0 ? 'text-emerald-700' : 'text-red-700')}>
                   {isAr ? 'صافي الربح غير المقفل' : 'Unclosed net profit'}
                 </span>
@@ -1059,7 +1059,7 @@ function ProfitabilityTab({ monthly, typeMix, loading, error, isAr, fmtLocale }:
   if (error) return <ReportLoadError isAr={isAr} />;
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard icon={<TrendingUp size={20} />} iconBg="bg-brand-50" iconColor="text-brand-600"
           label={isAr ? 'صافي الفواتير قبل الضريبة' : 'Net Invoices excl. VAT'} value={formatCurrency(totalRev, fmtLocale)} />
         <KpiCard icon={<Receipt size={20} />} iconBg="bg-amber-50" iconColor="text-amber-600"
@@ -1229,7 +1229,7 @@ function BookingProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {rows.map(r => (
-                  <tr key={r.groupKey} className="hover:bg-slate-50/50 transition-colors">
+                  <tr key={r.groupKey} className="hover:bg-surface-elevated transition-colors">
                     <td className="py-3 pe-4 font-medium text-slate-800">{groupBy === 'serviceType' ? bookingServiceName({ serviceType: r.groupKey }, isAr) : r.label || r.groupKey}</td>
                     <td className="py-3 px-3 text-end text-slate-600 tabular-nums">{r.bookingCount}</td>
                     <td className="py-3 px-3 text-end text-slate-700 tabular-nums font-medium">{formatCurrency(r.totalRevenue, fmtLocale)}</td>
@@ -1341,7 +1341,7 @@ function SupplierProfitabilityTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocal
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {rows.map(r => (
-                  <tr key={r.supplierId} className="hover:bg-slate-50/50 transition-colors">
+                  <tr key={r.supplierId} className="hover:bg-surface-elevated transition-colors">
                     <td className="py-3 pe-4 font-medium text-slate-800">{r.supplierName}</td>
                     <td className="py-3 px-3 text-end text-slate-500 tabular-nums">{r.paymentCount}</td>
                     <td className="py-3 px-3 text-end text-slate-500 tabular-nums">{r.bookingCount}</td>
@@ -1747,7 +1747,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {rows.map(r => (
-                  <tr key={r.supplierId} className="hover:bg-slate-50/50 transition-colors">
+                  <tr key={r.supplierId} className="hover:bg-surface-elevated transition-colors">
                     <td className="py-3 pe-4 font-medium text-slate-800">{r.supplierName}</td>
                     <td className="py-3 px-3 text-end text-slate-700 tabular-nums">{r.current > 0 ? formatCurrency(r.current, fmtLocale) : '—'}</td>
                     <td className="py-3 px-3 text-end tabular-nums">{r.days31_60  > 0 ? <span className="text-amber-600 font-medium">{formatCurrency(r.days31_60,  fmtLocale)}</span> : '—'}</td>
@@ -1964,7 +1964,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
                 'inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap flex-shrink-0',
                 'border-b-2 -mb-px',
                 activeTab === tab.id
-                  ? 'border-brand-600 text-brand-700 bg-brand-50/40'
+                  ? 'border-brand-600 text-brand-700 bg-surface-elevated'
                   : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50',
               )}
             >

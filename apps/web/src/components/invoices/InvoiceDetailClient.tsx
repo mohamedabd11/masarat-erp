@@ -529,7 +529,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-surface-border bg-slate-50/60">
+              <tr className="border-b border-surface-border bg-surface-elevated">
                 <th className="text-start ps-6 pe-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                   {isAr ? 'الوصف' : 'Description'}
                 </th>
@@ -556,7 +556,7 @@ export function InvoiceDetailClient({ locale, invoiceId }: InvoiceDetailClientPr
             </thead>
             <tbody className="divide-y divide-surface-border">
               {lines.map((line) => (
-                <tr key={line.description} className="hover:bg-slate-50/40 transition-colors">
+                <tr key={line.description} className="hover:bg-surface-elevated transition-colors">
                   <td className="ps-6 pe-4 py-4">
                     <p className="text-slate-900 font-medium">{line.description}</p>
                     {line.descriptionEn && line.description !== line.descriptionEn && (

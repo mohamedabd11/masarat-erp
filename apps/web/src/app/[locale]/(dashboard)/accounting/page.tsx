@@ -191,7 +191,7 @@ function StatCard({
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-xs text-slate-500 font-medium mb-0.5">{label}</p>
-        <p className="text-base sm:text-xl font-bold text-slate-900 truncate" title={value}>{value}</p>
+        <p className="text-base sm:text-xl font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]" title={value}>{value}</p>
         {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
       </div>
     </Card>
@@ -223,8 +223,8 @@ function EntryRow({
       {/* Main row */}
       <tr
         className={cn(
-          'hover:bg-slate-50/60 transition-colors cursor-pointer select-none',
-          expanded && 'bg-brand-50/40',
+          'hover:bg-surface-elevated transition-colors cursor-pointer select-none',
+          expanded && 'bg-surface-elevated',
         )}
         onClick={() => setExpanded((v) => !v)}
       >
@@ -379,7 +379,7 @@ function EntryRow({
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="bg-slate-100/80 border-t border-slate-200">
+                    <tr className="bg-surface-elevated border-t border-slate-200">
                       <td colSpan={3} className="ps-12 pe-4 py-2.5">
                         <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
                           {isAr ? 'الإجمالي' : 'Total'}
@@ -475,7 +475,7 @@ function JournalEntriesTab({
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-surface-border bg-slate-50/60">
+                <tr className="border-b border-surface-border bg-surface-elevated">
                   <th className="w-8 ps-4 pe-2 py-3" />
                   <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     {isAr ? 'رقم القيد' : 'Entry #'}
@@ -755,7 +755,7 @@ function NewEntryModal({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {lines.map((line, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
+                    <tr key={idx} className="hover:bg-surface-elevated transition-colors">
                       <td className="ps-3 pe-2 py-1.5">
                         <select aria-label={isAr ? 'الحساب' : 'Account'} value={line.accountCode} disabled={!accounts.length}
                           onChange={event => {
@@ -1077,7 +1077,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {billings.map(b => (
-                  <tr key={b.id} className="hover:bg-slate-50/60 transition-colors">
+                  <tr key={b.id} className="hover:bg-surface-elevated transition-colors">
                     <td className="px-4 py-3 font-mono text-xs font-medium">{b.billingPeriod}</td>
                     <td className="px-4 py-3">{formatCurrency(b.totalSalesHalalas, fmtLocale)}</td>
                     <td className="px-4 py-3 text-red-600">({formatCurrency(b.totalRefundsHalalas, fmtLocale)})</td>
@@ -1133,7 +1133,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {adjs.map(a => (
-                  <tr key={a.id} className="hover:bg-slate-50/60 transition-colors">
+                  <tr key={a.id} className="hover:bg-surface-elevated transition-colors">
                     <td className="px-4 py-3">
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold ${
                         a.type === 'ADM' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
@@ -1423,7 +1423,7 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {preview.map(a => (
-                      <tr key={a.accountId} className="hover:bg-slate-50/60">
+                      <tr key={a.accountId} className="hover:bg-surface-elevated">
                         <td className="px-4 py-3 font-medium text-slate-800">{a.accountName}</td>
                         <td className="px-4 py-3"><span className="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded">{a.currency}</span></td>
                         <td className="px-4 py-3">{a.balanceFx.toLocaleString(fmtLocale, { maximumFractionDigits: 2 })}</td>
@@ -1628,7 +1628,7 @@ function AccountingContent() {
       {journalExportError && <p role="alert" className="text-sm text-red-700">{journalExportError}</p>}
 
       {/* ── Summary stats ──────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           icon={<TrendingUp size={20} />}
           iconBg="bg-brand-50"
@@ -1673,7 +1673,7 @@ function AccountingContent() {
                 'inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors',
                 'border-b-2 -mb-px',
                 activeTab === tab.id
-                  ? 'border-brand-600 text-brand-700 bg-brand-50/40'
+                  ? 'border-brand-600 text-brand-700 bg-surface-elevated'
                   : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50',
               )}
             >

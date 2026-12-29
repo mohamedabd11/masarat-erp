@@ -1,3 +1,4 @@
+import { getAgencyFeatureOverrides } from '@/lib/feature-access';
 import { readForAgency } from '@/lib/db-context';
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
@@ -39,7 +40,9 @@ export async function GET(request: Request) {
 
     if (view === 'support') return NextResponse.json({ agency: { nameAr, nameEn, contactEmail, contactPhone, contactHours } });
     if (view === 'context') {
+      const overrides = await readForAgency(agencyId, tx => getAgencyFeatureOverrides(agencyId, tx));
       return NextResponse.json({
+        overrides,
         agency: { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules },
         user: { role, permissions: permissions === null ? null : JSON.stringify(permissions) },
       });

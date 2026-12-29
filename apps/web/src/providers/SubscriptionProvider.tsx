@@ -3,7 +3,8 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { effectiveSubscriptionStatus } from '@/lib/subscription-state';
 import { REPORT_DENIED } from '@/lib/report-session';
-import { onDataChange } from '@/lib/data-refresh';
+import { scheduleAccountRefresh } from '@/lib/account-refresh';
+import { ApiError } from '@/lib/api-client';
 import { roleCanWrite } from '@/lib/role-write-access';
 import { useAuth } from '@masarat/firebase';
 import type { FeatureKey } from '@/lib/plan-features';
@@ -36,6 +37,7 @@ interface SubscriptionContextValue {
   isLifetime:    boolean;
   isLoading:     boolean;
   accountStatusUnavailable: boolean;
+  preserveDrafts: boolean;
   financialReportsAvailable: boolean;
   reportSubject: string | null;
   managerReportsAvailable: boolean;
@@ -59,6 +61,7 @@ const SubscriptionContext = createContext<SubscriptionContextValue>({
   isLifetime:    false,
   isLoading:     true,
   accountStatusUnavailable: false,
+  preserveDrafts: false,
   financialReportsAvailable: false,
   reportSubject: null,
   managerReportsAvailable: false,
@@ -91,6 +94,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const [daysRemaining, setDaysRemaining] = useState<number | null>(null);
   const [isLoading,     setIsLoading]     = useState(true);
   const [accountStatusUnavailable, setAccountStatusUnavailable] = useState(false);
+  const [preserveDrafts, setPreserveDrafts] = useState(false);
   const [revokedSet,    setRevokedSet]    = useState<Set<string>>(new Set());
   const [userRole,      setUserRole]      = useState<string>('');
   const [userPerms,     setUserPerms]     = useState<FeatureKey[] | null>(null);
@@ -116,6 +120,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       setIsLoading(true);
     }
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) throw new TypeError('Offline');
       const { apiFetch } = await import('@/lib/api-client');
 
       const options = { signal, cache: 'no-store' as const };
@@ -130,13 +135,18 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
             maxUsers?: number;
             enabledModules?: string | null;
           };
+          overrides?: FeatureOverride[];
           user?: { role?: string; permissions?: string | null } | null;
-        }>('/api/settings?view=context', options).catch(() => null);
+        }>('/api/settings?view=context', options).catch(error => {
+          if (error instanceof ApiError && error.status === 403) return null;
+          throw error;
+        });
 
       if (signal.aborted) return;
       if (settingsData) {
         const { agency } = settingsData;
-        const featuresData = await apiFetch<{ overrides: FeatureOverride[] }>('/api/agencies/my-features', options);
+        const featuresData = Array.isArray(settingsData.overrides) ? { overrides: settingsData.overrides }
+          : await apiFetch<{ overrides: FeatureOverride[] }>('/api/agencies/my-features', options);
         if (signal.aborted) return;
         setAgencyName(agency.nameAr ?? agency.nameEn ?? '');
         setPlan(agency.plan ?? '');
@@ -158,9 +168,11 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         setRevokedSet(new Set(featuresData.overrides.filter(o => o.overrideType === 'revoke').map(o => o.featureKey)));
         setReportIdentity(typeof me?.role === 'string' ? subject : null);
         setAccountStatusUnavailable(false);
+        setPreserveDrafts(false);
       } else {
         // Keep the subscription fallback separate from access: without a
         // matching identity context, all private sections remain unavailable.
+        setPreserveDrafts(false);
         setReportIdentity(null);
         const metadata = await apiFetch<{ agency: { subscriptionStatus: string; plan: string; nameAr: string; nameEn?: string } }>('/api/auth/account-status', options);
         if (signal.aborted) return;
@@ -172,11 +184,16 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         setDaysRemaining(null);
         setAccountStatusUnavailable(!BLOCKED.has(metadata.agency.subscriptionStatus as SubscriptionStatus));
       }
-    } catch {
+      return true;
+    } catch (error) {
       if (!signal.aborted) {
         setReportIdentity(null);
+        // Retain only in-memory UI state during transport/server failures. A
+        // confirmed authorization rejection must destroy the previous draft.
+        setPreserveDrafts(!(error instanceof ApiError) || error.status >= 500);
         setAccountStatusUnavailable(true);
       }
+      return false;
     } finally {
       if (!signal.aborted) setIsLoading(false);
     }
@@ -186,6 +203,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     setDenied(new Set());
     setReportIdentity(null);
     setSubscriptionEndDate(null);
+    setPreserveDrafts(false);
     if (authLoading) return;
     if (isSuperAdmin) {
       setStatus('active'); setPlan('super_admin'); setIsLoading(false);
@@ -193,23 +211,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     }
     const agencyId = user?.agencyId as string | undefined;
     if (!agencyId || !identity) { setIsLoading(false); return; }
-    let controller: AbortController | undefined;
-    const refresh = (showLoading: boolean) => {
-      controller?.abort();
-      controller = new AbortController();
-      void load(identity, controller.signal, showLoading);
-    };
-    const refreshVisible = () => { if (!document.hidden) refresh(false); };
-    refresh(true);
-    const unsubscribe = onDataChange('settings', () => refresh(false));
-    const interval = window.setInterval(refreshVisible, 30_000);
-    document.addEventListener('visibilitychange', refreshVisible);
-    return () => {
-      unsubscribe();
-      controller?.abort();
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', refreshVisible);
-    };
+    const stop = scheduleAccountRefresh((signal, initial) => load(identity, signal, initial));
+    return stop;
   }, [user?.agencyId, identity, isSuperAdmin, authLoading, load]);
 
   const isLifetime = status === 'lifetime';
@@ -253,7 +256,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     <SubscriptionContext.Provider value={{
       status, plan, agencyName, maxUsers, daysRemaining, subscriptionEndDate, isSuperAdmin,
       canWrite: feature => canAccess(feature) && (isSuperAdmin || roleCanWrite(userRole)),
-      isExpired, isLifetime, isLoading, accountStatusUnavailable, financialReportsAvailable, hasSectionPermission, canAccess, moduleEnabled,
+      isExpired, isLifetime, isLoading, accountStatusUnavailable, preserveDrafts, financialReportsAvailable, hasSectionPermission, canAccess, moduleEnabled,
       reportSubject: financialReportsAvailable ? identity : null,
       managerReportsAvailable: !denied.has('manager'),
       trialAvailable: !denied.has('trial') && !denied.has('ledger'),

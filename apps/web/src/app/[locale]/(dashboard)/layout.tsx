@@ -3,7 +3,7 @@
 import { AppLoadingState } from '@/components/ui/AppLoadingState';
 import type { ReactNode } from 'react';
 import { useLocale } from 'next-intl';
-import { notifyDataChange } from '@/lib/data-refresh';
+import { AccountWorkspace } from '@/components/layout/AccountWorkspace';
 import { usePathname } from 'next/navigation';
 import { featureForPath } from '@/lib/user-permissions';
 import { SectionAccess } from '@/components/ui/SectionAccess';
@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 function DashboardInner({ children }: { children: ReactNode }) {
   const [sidebarCollapsed,  setSidebarCollapsed]  = usePersistedState('masarat:sidebar:collapsed', false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const { isExpired, isLoading, accountStatusUnavailable } = useSubscription();
+  const { isExpired, isLoading } = useSubscription();
   const isAr = useLocale() === 'ar';
   const pathname = usePathname();
   const { feature } = featureForPath(pathname ?? '');
@@ -65,15 +65,9 @@ function DashboardInner({ children }: { children: ReactNode }) {
         <main className={cn('flex-1 overflow-y-auto print:overflow-visible', isExpired && 'pointer-events-none select-none')}>
           {/* Extra bottom padding on mobile clears the fixed bottom nav (+ safe area). */}
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-6 print:p-0 print:max-w-none">
-            {!isExpired && (accountStatusUnavailable ? (
-              <div role="alert" className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
-                <p>{isAr ? 'تعذّر تحميل حسابك. أعد المحاولة.' : 'Unable to load your account. Please retry.'}</p>
-                <button type="button" className="font-medium text-brand-700 underline"
-                  onClick={() => notifyDataChange('/api/settings', 'PATCH')}>
-                  {isAr ? 'إعادة المحاولة' : 'Retry'}
-                </button>
-              </div>
-            ) : feature ? <SectionAccess feature={feature}>{children}</SectionAccess> : children)}
+            <AccountWorkspace>
+              {feature ? <SectionAccess feature={feature}>{children}</SectionAccess> : children}
+            </AccountWorkspace>
           </div>
         </main>
       </div>

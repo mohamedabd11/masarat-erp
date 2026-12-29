@@ -361,10 +361,10 @@ export function CreateDirectInvoiceModal({ onClose, onSuccess }: Props) {
                 const lineVat   = vatOf(lineNet);
                 const lineTotal = lineNet + lineVat;
                 return (
-                  <div key={line.key} className="rounded-xl border border-slate-200 p-3 bg-slate-50/60 space-y-2.5">
+                  <div key={line.key} className="rounded-xl border border-slate-200 p-3 bg-surface-elevated space-y-2.5">
                     {/* Row header */}
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-slate-400">
+                      <span className="text-[11px] font-semibold text-content-secondary">
                         {isAr ? `بند ${idx + 1}` : `Line ${idx + 1}`}
                       </span>
                       {lines.length > 1 && (

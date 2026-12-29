@@ -653,7 +653,7 @@ export function ChequesClient({ locale }: { locale: string }) {
           </div>
           <div className="min-w-0">
             <p className="text-xs text-slate-500 truncate">{isAr ? 'إجمالي الواردة' : 'Total Incoming'}</p>
-            <p className="text-base font-bold text-slate-900 truncate">{formatCurrency(totalIncoming, localeStr)}</p>
+            <p className="text-base font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]">{formatCurrency(totalIncoming, localeStr)}</p>
           </div>
         </Card>
 
@@ -664,7 +664,7 @@ export function ChequesClient({ locale }: { locale: string }) {
           </div>
           <div className="min-w-0">
             <p className="text-xs text-slate-500 truncate">{isAr ? 'إجمالي الصادرة' : 'Total Outgoing'}</p>
-            <p className="text-base font-bold text-slate-900 truncate">{formatCurrency(totalOutgoing, localeStr)}</p>
+            <p className="text-base font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]">{formatCurrency(totalOutgoing, localeStr)}</p>
           </div>
         </Card>
 
