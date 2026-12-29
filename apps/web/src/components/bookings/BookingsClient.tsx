@@ -112,7 +112,9 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
   const [statusFilter,setStatusFilter]=useState<StatusFilter>('all');
   const [from,setFrom]=useState(''),[to,setTo]=useState('');
   useEffect(()=>{const timer=setTimeout(()=>setQuery(search),250);return()=>clearTimeout(timer);},[search]);
-  const {bookings,loading,error,hasMore,loadNextPage,loadingMore,pagination,summary}=useFirestoreBookings({pageSize:50,type:bookingType,customTypeId,q:query,status:statusFilter==='all'?undefined:statusFilter,from,to});
+  const {bookings,loading:requestLoading,error,hasMore,loadNextPage,loadingMore,pagination,summary}=useFirestoreBookings({pageSize:50,type:bookingType,customTypeId,q:query,status:statusFilter==='all'?undefined:statusFilter,from,to});
+  const loading = requestLoading || (!pagination && !error);
+  const countsReady = !loading && !error;
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
@@ -141,7 +143,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="text-xs font-bold text-slate-500 mb-1">{k.label}</p>
-                <p className="text-lg font-extrabold text-slate-900 tabular-nums">{loading ? '—' : k.value}</p>
+                <p className="text-lg font-extrabold text-slate-900 tabular-nums">{countsReady ? k.value : '—'}</p>
               </div>
               <div className={cn('self-start sm:self-auto p-2.5 rounded-xl', k.bg)}>
                 <k.icon size={18} className={k.color} strokeWidth={2} />
@@ -199,7 +201,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
                 'text-[11px] font-bold px-1.5 py-0.5 rounded-full',
                 statusFilter === tab.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500',
               )}>
-                {count}
+                {countsReady ? count : '—'}
               </span>
             </button>
           );

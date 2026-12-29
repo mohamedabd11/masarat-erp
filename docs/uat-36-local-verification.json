@@ -1,0 +1,112 @@
+{
+  "scope": "synthetic developer verification, not independent live UAT",
+  "independentUserAcceptance": {
+    "report": "UAT-35 updated attachment",
+    "sha256": "59e194d684ccf375c3c50d95492a016bedf6bac3eacc25c80b770e54fd0ff7f3",
+    "liveCases": 31,
+    "pass": 29,
+    "fail": 0,
+    "partial": 2,
+    "separateSyntheticEvidenceReview": {
+      "pdfs": 12,
+      "pages": 46,
+      "pass": true
+    }
+  },
+  "fullSuite": {
+    "passed": 1441,
+    "files": 132,
+    "isolatedLocalPostgreSQL": true
+  },
+  "targeted": {
+    "passed": 41,
+    "files": 3
+  },
+  "ui": {
+    "passed": 32,
+    "localSyntheticOnly": true,
+    "realSubscriptionProvider": true,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "widths": [
+      390,
+      1363
+    ],
+    "controlledSlowResponses": true,
+    "liveWrites": false
+  },
+  "typeScript": true,
+  "scopedEslint": true,
+  "print": {
+    "pdfFiles": 40,
+    "pages": 72,
+    "allWordsInsidePaper": true,
+    "shortDocumentsOnePage": true,
+    "longLinesOnceAndInOrder": true,
+    "qrDecodes": 48,
+    "qrDpi": [
+      96,
+      150,
+      300
+    ],
+    "englishTotalLabelChecks": 20,
+    "minimumTotalLabelGapPoints": 8.51,
+    "syntheticOnly": true,
+    "nativeUserPrintProven": false,
+    "longPageHeaderChecks": 44,
+    "singleHeaderEachLongPage": true,
+    "lastThreeAndFooterWithTotals": true,
+    "creditOriginalReferenceAndReasonChecks": 8,
+    "blankPaperWhiteChecks": 6
+  },
+  "printScreen": [
+    {
+      "locale": "ar",
+      "width": 360,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 390,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 430,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 1280,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 360,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 390,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 430,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 1280,
+      "noHorizontalOverflow": true
+    }
+  ],
+  "financialWriteCodeChanged": false,
+  "schemaChanged": false,
+  "managedLoadRepeated": false,
+  "independentNativePrintAccepted": false,
+  "historicalBalancesAdjusted": false,
+  "releaseDecision": "NO-GO"
+}

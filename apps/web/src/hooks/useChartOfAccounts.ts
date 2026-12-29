@@ -44,19 +44,21 @@ export function useChartOfAccounts(enabled = true): UseChartOfAccountsReturn {
   const [loading, setLoading]   = useState(true);
   const [error, setError]       = useState<string | null>(null);
   const [tick, setTick]         = useState(0);
+  const [dataScope, setDataScope] = useState('');
+  const scope = JSON.stringify([enabled, user?.uid, user?.agencyId, tick]);
 
   const refresh = useCallback(() => setTick(t => t + 1), []);
 
   useEffect(() => {
-    if (!enabled || !user?.agencyId) { setAccounts([]); setLoading(false); return; }
+    if (!enabled || !user?.agencyId) { setAccounts([]); setError(null); setLoading(false); setDataScope(scope); return; }
     let cancelled = false;
     setLoading(true);
     apiFetch<{ accounts: ChartAccountWithBalance[] }>('/api/accounting/coa')
       .then(d => { if (!cancelled) { setAccounts(d.accounts); setError(null); } })
       .catch(e => { if (!cancelled) setError(e.message); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .finally(() => { if (!cancelled) { setDataScope(scope); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [enabled, user?.agencyId, tick]);
+  }, [enabled, user?.agencyId, scope]);
 
   const addAccount = useCallback(async (payload: NewAccountPayload) => {
     await apiFetch('/api/accounting/coa', { method: 'POST', body: JSON.stringify(payload) });
@@ -73,5 +75,11 @@ export function useChartOfAccounts(enabled = true): UseChartOfAccountsReturn {
     refresh();
   }, [refresh]);
 
-  return { accounts, loading, error, addAccount, updateAccount, deleteAccount, refresh };
+  const visible = enabled && !!user?.agencyId && dataScope === scope;
+  return {
+    accounts: visible ? accounts : [],
+    loading: enabled && (!user?.agencyId || loading || dataScope !== scope),
+    error: visible ? error : null,
+    addAccount, updateAccount, deleteAccount, refresh,
+  };
 }

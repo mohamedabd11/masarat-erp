@@ -123,38 +123,9 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
     : invoice.invoiceTypeCode === '383' ? (isAr ? 'إجمالي الإشعار المدين' : 'Debit note total')
     : originalTotal ? (isAr ? 'إجمالي المستند الأصلي' : 'Original document total') : (isAr ? 'إجمالي الفاتورة' : 'Invoice total');
 
-  const renderLineTable = (lines: PrintableInvoiceData['lines'], offset = 0) => (
-<div className="invoice-lines rounded-xl border border-slate-200 overflow-hidden print:overflow-visible">
-            <table className="w-full text-sm" dir={isAr ? 'rtl' : 'ltr'}>
-              <thead>
-                <tr className="bg-slate-700 text-white">
-                  <th className="text-start pe-3 ps-4 py-3 font-semibold text-xs uppercase tracking-wide rounded-se-none">
-                    {isAr ? 'تفاصيل السلع أو الخدمات' : 'Goods or services'}
-                  </th>
-                  <th className="text-center px-3 py-3 font-semibold text-xs uppercase tracking-wide">
-                    {isAr ? 'الكمية' : 'Quantity'}
-                  </th>
-                  <th className="text-end px-3 py-3 font-semibold text-xs uppercase tracking-wide">
-                    {isAr ? 'سعر الوحدة' : 'Unit price'}
-                  </th>
-                  {isVatRegistered && (
-                    <th className="text-center px-3 py-3 font-semibold text-xs uppercase tracking-wide">
-                      {isAr ? 'نسبة الضريبة' : 'VAT rate'}
-                    </th>
-                  )}
-                  {isVatRegistered && (
-                    <th className="text-end px-3 py-3 font-semibold text-xs uppercase tracking-wide">
-                      {isAr ? 'مبلغ الضريبة' : 'VAT amount'}
-                    </th>
-                  )}
-                  <th className="text-end px-3 pe-4 py-3 font-semibold text-xs uppercase tracking-wide">
-                    {isAr ? 'الإجمالي' : 'Total'}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {lines.map((line, idx) => (
-                  <tr key={line.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
+  const finalStart = Math.max(0, invoice.lines.length - 3);
+  const renderLineRows = (lines: PrintableInvoiceData['lines'], offset = 0) => lines.map((line, idx) => (
+                  <tr key={line.id} className={(idx + offset) % 2 === 0 ? 'bg-white' : 'bg-slate-50/60'}>
                     <td className="pe-3 ps-4 py-3">
                       <p className="font-medium text-slate-900">
                         {isAr ? (line.nameAr || line.nameEn) : (line.nameEn || line.nameAr)}
@@ -189,11 +160,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
                       )}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-  );
+                ));
 
   return (
     <>
@@ -369,9 +336,40 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             </div>
           </div>
 
-          {invoice.lines.length > 3 && renderLineTable(invoice.lines.slice(0, -3))}
-          <div className="invoice-final-section space-y-4">
-            {renderLineTable(invoice.lines.slice(-3), Math.max(0, invoice.lines.length - 3))}
+          <div className="invoice-lines rounded-xl border border-slate-200 overflow-hidden print:overflow-visible">
+            <table className="w-full text-sm" dir={isAr ? 'rtl' : 'ltr'}>
+              <thead>
+                <tr className="bg-slate-700 text-white">
+                  <th className="text-start pe-3 ps-4 py-3 font-semibold text-xs uppercase tracking-wide rounded-se-none">
+                    {isAr ? 'تفاصيل السلع أو الخدمات' : 'Goods or services'}
+                  </th>
+                  <th className="text-center px-3 py-3 font-semibold text-xs uppercase tracking-wide">
+                    {isAr ? 'الكمية' : 'Quantity'}
+                  </th>
+                  <th className="text-end px-3 py-3 font-semibold text-xs uppercase tracking-wide">
+                    {isAr ? 'سعر الوحدة' : 'Unit price'}
+                  </th>
+                  {isVatRegistered && (
+                    <th className="text-center px-3 py-3 font-semibold text-xs uppercase tracking-wide">
+                      {isAr ? 'نسبة الضريبة' : 'VAT rate'}
+                    </th>
+                  )}
+                  {isVatRegistered && (
+                    <th className="text-end px-3 py-3 font-semibold text-xs uppercase tracking-wide">
+                      {isAr ? 'مبلغ الضريبة' : 'VAT amount'}
+                    </th>
+                  )}
+                  <th className="text-end px-3 pe-4 py-3 font-semibold text-xs uppercase tracking-wide">
+                    {isAr ? 'الإجمالي' : 'Total'}
+                  </th>
+                </tr>
+              </thead>
+              {finalStart > 0 && <tbody className="divide-y divide-slate-100">
+                {renderLineRows(invoice.lines.slice(0, finalStart))}
+              </tbody>}
+              <tbody className="invoice-final-section divide-y divide-slate-100">
+                {renderLineRows(invoice.lines.slice(finalStart), finalStart)}
+                <tr className="invoice-final-totals"><td colSpan={isVatRegistered ? 6 : 4}><div className="space-y-4">
           {/* ══ TOTALS ═══════════════════════════════════════════════════════════ */}
           <div className="invoice-totals flex justify-end">
             <div className="w-full sm:w-80 min-w-0">
@@ -418,17 +416,13 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             </div>
           </div>
 
-          </div>{/* final lines and totals */}
-
           {/* ══ NOTES ════════════════════════════════════════════════════════════ */}
           {invoice.notes && (
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-100">
+            <div className="invoice-notes p-4 rounded-xl bg-amber-50 border border-amber-100">
               <p className="text-xs font-semibold text-amber-700 mb-1">{isAr ? 'ملاحظات' : 'Notes'}</p>
               <p className="text-sm text-slate-700">{invoice.notes}</p>
             </div>
           )}
-
-        </div>{/* end px-8 py-6 */}
 
         {/* ══ FOOTER ═══════════════════════════════════════════════════════════ */}
         <div className="invoice-footer border-t border-slate-200 bg-slate-50 px-4 sm:px-8 py-3">
@@ -458,6 +452,13 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
           </div>
         </div>
 
+                </div></td></tr>
+              </tbody>
+            </table>
+          </div>{/* final lines and totals share a single table header */}
+
+        </div>{/* end px-8 py-6 */}
+
       </div>{/* end invoice document */}
 
       {/* ── Print CSS ── */}
@@ -471,6 +472,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
           #printable-invoice th:nth-child(2) { width: 10%; white-space: nowrap; }
           #printable-invoice th:last-child { width: 18%; white-space: nowrap; }
         }
+        #printable-invoice .invoice-final-totals > td { padding: 16px 0 0; }
         #printable-invoice .invoice-brand img { max-width: 40%; flex-shrink: 0; }
         @media screen and (max-width: 639px) {
           .invoice-actions > div { width: 100%; }
@@ -481,11 +483,13 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
           #printable-invoice td { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 6px; text-align: start; }
           #printable-invoice td:first-child { grid-column: 1 / -1; }
           #printable-invoice td[data-label]::before { content: attr(data-label); font-size: 10px; font-weight: 400; color: #475569; }
+          #printable-invoice tbody .invoice-final-totals { display: block; padding: 0; }
+          #printable-invoice .invoice-final-totals > td { display: block; width: 100%; padding: 12px; }
           #printable-invoice .invoice-footer > div { flex-wrap: wrap; gap: 12px; }
         }
 
         @media print {
-          html, body { height: auto !important; overflow: visible !important; }
+          html, body { height: auto !important; overflow: visible !important; background: white !important; }
           body * { visibility: hidden; }
           /* Keep the invoice in normal page flow so long tables can paginate.
              Remove dashboard siblings and reset its ancestors, not its contents. */
@@ -495,6 +499,7 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
             height: auto !important; min-height: 0 !important; max-height: none !important;
             overflow: visible !important; margin: 0 !important; padding: 0 !important;
             width: 100% !important; transform: none !important;
+            background: transparent !important; box-shadow: none !important;
           }
           #printable-invoice, #printable-invoice * { visibility: visible; }
           #printable-invoice thead { display: table-header-group; }
@@ -506,7 +511,12 @@ export function PrintableInvoice({ invoice, onClose }: PrintableInvoiceProps) {
           #printable-invoice .invoice-brand { width: auto; max-width: 58%; }
           #printable-invoice .invoice-brand p { font-size: 14px; }
           #printable-invoice .invoice-reference { padding: 8px 20px; }
-          #printable-invoice .invoice-body { padding: 12px 20px; }
+          #printable-invoice .invoice-body { padding: 12px 20px; background: white; }
+          #printable-invoice .invoice-lines { border: 0; border-radius: 0; }
+          #printable-invoice .invoice-final-totals > td { padding: 8px 0 0; }
+          #printable-invoice .invoice-final-totals .space-y-4 > * + * { margin-top: 8px; }
+          #printable-invoice .invoice-notes { padding: 8px 12px; }
+          #printable-invoice .invoice-notes p { font-size: 11px; line-height: 1.3; }
           #printable-invoice .invoice-body > * + * { margin-top: 12px; }
           #printable-invoice .invoice-meta, #printable-invoice .invoice-parties { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
           #printable-invoice .invoice-meta > div { padding: 4px; }

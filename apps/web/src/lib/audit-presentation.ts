@@ -1,4 +1,16 @@
 import { FEATURE_LABEL, type FeatureKey } from './plan-features';
+
+export function auditEntryCountLabel(count: number, isAr: boolean): string {
+  if (!isAr) return `${count} ${count === 1 ? 'entry' : 'entries'}`;
+  switch (new Intl.PluralRules('ar').select(count)) {
+    case 'zero': return 'لا سجلات';
+    case 'one': return 'سجل واحد';
+    case 'two': return 'سجلان';
+    case 'few': return `${count} سجلات`;
+    case 'many': return `${count} سجلًا`;
+    default: return `${count} سجل`;
+  }
+}
 export const ACTION_AR: Record<string, string> = {
   create:  'إنشاء',
   update:  'تعديل',

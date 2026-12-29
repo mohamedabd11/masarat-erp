@@ -67,12 +67,18 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
   const [revenue,  setRevenue]  = useState<MonthPoint[]>([]);
   const [types,    setTypes]    = useState<TypePoint[]>([]);
   const [loading,  setLoading]  = useState(true);
+  const [error, setError] = useState(false);
+  const [dataScope, setDataScope] = useState('');
+  const [tick, setTick] = useState(0);
 
   const agencyId = (user?.agencyId as string | undefined) ?? null;
+  const scope = JSON.stringify([user?.uid, agencyId, isAr, showBookingTypes, tick]);
 
   useEffect(() => {
-    if (!agencyId) { setLoading(false); return; }
+    if (!agencyId) return;
     let cancelled = false;
+    setLoading(true);
+    setError(false);
 
     Promise.all([
       apiFetch<{ invoices: Record<string, unknown>[] }>('/api/invoices'),
@@ -120,20 +126,22 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
         setRevenue(revenuePoints);
         setTypes(typePoints);
       })
-      .catch(() => {})
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .catch(() => { if (!cancelled) setError(true); })
+      .finally(() => { if (!cancelled) { setDataScope(scope); setLoading(false); } });
 
     return () => { cancelled = true; };
-  }, [agencyId, isAr, months, showBookingTypes]);
+  }, [agencyId, isAr, months, showBookingTypes, scope]);
 
-  if (loading) {
+  if (!agencyId || loading || dataScope !== scope) {
     return (
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6" role="status" aria-label={isAr ? 'جارٍ التحميل…' : 'Loading…'} aria-busy="true">
         <div className="xl:col-span-2 animate-pulse h-56 bg-slate-100 rounded-2xl" />
         <div className="animate-pulse h-56 bg-slate-100 rounded-2xl" />
       </div>
     );
   }
+
+  if (error) return <Card><p role="alert" className="text-sm text-slate-600">{isAr ? 'تعذّر تحميل بيانات الرسوم.' : 'Unable to load chart data.'}</p><button type="button" onClick={() => setTick(n => n + 1)} className="mt-3 text-sm font-semibold text-brand-600">{isAr ? 'إعادة المحاولة' : 'Retry'}</button></Card>;
 
   const hasRevenue = revenue.some(r => r.revenue > 0);
   const hasTypes   = types.length > 0;

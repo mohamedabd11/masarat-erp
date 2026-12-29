@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { ACTION_AR, RESOURCE_AR, presentAuditDetails } from '@/lib/audit-presentation';
+import { ACTION_AR, RESOURCE_AR, presentAuditDetails, auditEntryCountLabel } from '@/lib/audit-presentation';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -236,7 +236,7 @@ export function AuditLogClient({ locale }: { locale: string }) {
       ) : (
         <div className="space-y-2">
           <p className="text-xs text-slate-400">
-            {isAr ? `${total} سجل` : `${total} entries`}
+            {auditEntryCountLabel(total, isAr)}
           </p>
           {entries.map(e => (
             <AuditRow key={e.id} entry={e} isAr={isAr} />

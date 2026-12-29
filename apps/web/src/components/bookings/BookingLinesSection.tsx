@@ -135,15 +135,15 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
     <Card>
       <CardHeader>
         <CardTitle>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Layers size={16} className="text-brand-600" />
               {isAr
                 ? `بنود الخدمة${nonLegacyLines.length > 0 ? ` (${nonLegacyLines.length})` : ''}`
                 : `Service Lines${nonLegacyLines.length > 0 ? ` (${nonLegacyLines.length})` : ''}`}
             </div>
             {nonLegacyLines.filter((l) => l.status === 'active').length > 0 && (
-              <span className="text-sm font-mono font-black text-slate-800 tabular-nums">
+              <span className="shrink-0 text-sm font-mono font-black text-slate-800 tabular-nums">
                 {formatCurrency(totalPriceInclVat, fmt)}
               </span>
             )}

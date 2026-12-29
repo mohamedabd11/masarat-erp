@@ -434,7 +434,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
           </Card>
 
           {/* Trip details */}
-          <Card>
+          {(travelDate || returnDate || (canViewSuppliers && booking.supplierName?.trim())) && <Card>
             <CardHeader>
               <CardTitle>
                 <div className="flex items-center gap-2">
@@ -470,7 +470,7 @@ export function BookingDetailClient({ locale, bookingId }: BookingDetailClientPr
                 </div>
               )}
             </div>
-          </Card>
+          </Card>}
 
           {/* Service Lines — per-line breakdown with operational statuses */}
           <BookingLinesSection key={`${bookingId}:${booking.status}`}
