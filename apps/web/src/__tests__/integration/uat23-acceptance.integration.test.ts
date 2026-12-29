@@ -167,7 +167,10 @@ describe.skipIf(SKIP_IF_NO_DB)('UAT-23 real financial routes', () => {
       createPlan(req(body), { params: { id: invoiceId } }),
       createBookingPlan(req(body), { params: { id: bookingId } }),
     ]);
-    expect(results.map(response => response.status).sort()).toEqual([200, 409]);
+    // Either endpoint can win: invoice creation returns 200, booking creation 201.
+    expect([200, 409]).toContain(results[0]!.status);
+    expect([201, 409]).toContain(results[1]!.status);
+    expect(results.filter(response => response.status === 409)).toHaveLength(1);
     expect(await getTestDb().select().from(paymentPlans).where(eq(paymentPlans.invoiceId, invoiceId))).toHaveLength(1);
   });
 });

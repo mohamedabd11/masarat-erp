@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-29T12:15:01.470051+00:00",
+  "updatedAt": "2026-12-29T13:10:29.690935+00:00",
   "report": {
     "fileName": "MASARAT_UAT36_REGRESSION_AR.md",
     "sha256": "2bf6079bf741053987be2c620c3f6b4354a7e0cfdf9b38600fdb5e065cbdff98",
@@ -148,7 +148,7 @@
     }
   ],
   "remaining": [
-    "User acceptance of F01-F03 on UAT-37; latest UAT-36 remains 24 PASS / 5 FAIL",
+    "User acceptance of F01-F03 on UAT-38; latest UAT-36 remains 24 PASS / 5 FAIL",
     "R01: historical attribution and comparable before/after provider CPU and sufficient current quota remain unverified",
     "Actual independent clean production resource inventory and accepted application source still missing",
     "Broader production readiness, commercial hosting plan, periodic backup and independent identity recovery still pending"
@@ -161,7 +161,7 @@
   ],
   "previewReadOnlyVerification": {
     "alias": "masarat-erp-preview-1339.vercel.app",
-    "deploymentId": "dpl_EtKqRrqpLUVR17huYz1LnmDC57i2",
+    "deploymentId": "dpl_6zSUqcxSj1SkTnnx8z3ddY92UxAN",
     "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
     "health": {
       "ok": true,
@@ -169,9 +169,10 @@
       "missing": [],
       "fix": null
     },
-    "explicitDeploymentPerformed": false
+    "explicitDeploymentPerformed": true,
+    "financialWrites": false
   },
-  "supersededForCurrentUatBy": "../uat-37-consolidated-followup.md",
+  "supersededForCurrentUatBy": "../uat-38-r01-followup.md",
   "currentUserUat": {
     "cases": 29,
     "PASS": 24,
@@ -192,8 +193,8 @@
       "pages": 44
     }
   },
-  "previewBuild": "uat37-erp-72060faa",
-  "runtimeVerificationRef": "../uat-37-local-verification.json",
+  "previewBuild": "uat38-erp-92ae494f",
+  "runtimeVerificationRef": "../uat-38-r01-verification.json",
   "existingProjectSettingsModified": false,
   "existingPreviewAliasUpdated": true
 }
