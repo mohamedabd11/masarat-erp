@@ -1,17 +1,13 @@
 {
-  "updatedAt": "2026-12-29T09:00:50.064153+00:00",
+  "updatedAt": "2026-12-29T12:15:01.470051+00:00",
   "report": {
-    "fileName": "MASARAT_UAT36_REGRESSION_AR.md.txt",
-    "sha256": "598e12e2d45cd3916831212f473c0262659f7fa47ad464f9a60f8b796eddf68f",
+    "fileName": "MASARAT_UAT36_REGRESSION_AR.md",
+    "sha256": "2bf6079bf741053987be2c620c3f6b4354a7e0cfdf9b38600fdb5e065cbdff98",
     "observedBuild": "uat36-erp-a284596e",
-    "liveCases": 16,
-    "PASS": 15,
-    "PARTIAL": 1,
-    "confirmedFAIL": 0,
-    "separateSyntheticReview": {
-      "pdfFiles": 12,
-      "pages": 44
-    }
+    "liveCases": 29,
+    "PASS": 24,
+    "FAIL": 5,
+    "R01CountedAsCase": false
   },
   "nativePrintGate": {
     "status": "PASS within user-reviewed sample",
@@ -29,23 +25,25 @@
     "fakeBalancesAdjusted": false,
     "futureRealDataStillRequiresSourceAndApproval": true
   },
-  "runtimeApplicationChanged": false,
-  "previewBuildRemains": "uat36-erp-a284596e",
+  "runtimeApplicationChanged": true,
   "productionResourcesCreated": false,
   "productionDeployed": false,
   "productionTargetConfigured": false,
   "actualCleanProductionInventoryCollected": false,
-  "existingResourcesModified": false,
   "releaseDecision": "NO-GO",
   "offlineCheck": {
     "status": "BLOCKED",
     "deploymentAuthorized": false,
     "scope": "Evidence review for a fresh target before owner bootstrap; not a live probe or launch approval",
-    "checkedAt": "2026-12-29T09:03:58.710Z",
+    "checkedAt": "2026-12-29T12:14:28.266Z",
     "issues": [
       {
         "code": "SOURCE_COMMIT_REQUIRED",
         "field": "target.sourceCommit"
+      },
+      {
+        "code": "SOURCE_POLICY_REQUIRED",
+        "field": "forbidden.approvedSourceCommits"
       },
       {
         "code": "SOURCE_NOT_ACCEPTED",
@@ -80,7 +78,8 @@
   "targetedTests": {
     "passed": 59,
     "files": 2,
-    "notLiveUat": true
+    "notLiveUat": true,
+    "scope": "historical evidence-tool preparation tests; runtime follow-up is in runtimeVerificationRef"
   },
   "typeScript": true,
   "scopedEslint": true,
@@ -149,10 +148,10 @@
     }
   ],
   "remaining": [
-    "Select and verify independent clean production resources with real provider inventories",
-    "U36-03 live slow/failure/late response acceptance remains PARTIAL",
-    "Current-build general mobile workflow not re-tested on user device according to report",
-    "Broader production performance, identity recovery and periodic backup requirements remain unproven by prior limited drill"
+    "User acceptance of F01-F03 on UAT-37; latest UAT-36 remains 24 PASS / 5 FAIL",
+    "R01: historical attribution and comparable before/after provider CPU and sufficient current quota remain unverified",
+    "Actual independent clean production resource inventory and accepted application source still missing",
+    "Broader production readiness, commercial hosting plan, periodic backup and independent identity recovery still pending"
   ],
   "optionalP3Deferred": [
     "space utilization without detaching totals",
@@ -171,5 +170,30 @@
       "fix": null
     },
     "explicitDeploymentPerformed": false
-  }
+  },
+  "supersededForCurrentUatBy": "../uat-37-consolidated-followup.md",
+  "currentUserUat": {
+    "cases": 29,
+    "PASS": 24,
+    "FAIL": 5,
+    "R01": "OPEN/UNVERIFIED"
+  },
+  "productionSourceApproved": false,
+  "historicalReportAtPreparation": {
+    "fileName": "MASARAT_UAT36_REGRESSION_AR.md.txt",
+    "sha256": "598e12e2d45cd3916831212f473c0262659f7fa47ad464f9a60f8b796eddf68f",
+    "observedBuild": "uat36-erp-a284596e",
+    "liveCases": 16,
+    "PASS": 15,
+    "PARTIAL": 1,
+    "confirmedFAIL": 0,
+    "separateSyntheticReview": {
+      "pdfFiles": 12,
+      "pages": 44
+    }
+  },
+  "previewBuild": "uat37-erp-72060faa",
+  "runtimeVerificationRef": "../uat-37-local-verification.json",
+  "existingProjectSettingsModified": false,
+  "existingPreviewAliasUpdated": true
 }
