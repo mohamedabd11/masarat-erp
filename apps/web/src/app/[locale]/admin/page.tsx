@@ -536,6 +536,12 @@ export default function SuperAdminPage() {
 
   // ── Main UI ────────────────────────────────────────────────────────────────
 
+  const search = agencySearch.trim().toLowerCase();
+  const filteredAgencies = agencies.filter(agency =>
+    (statusFilter === 'all' || agency.subscriptionStatus === statusFilter)
+    && (!search || [agency.nameAr, agency.nameEn, agency.id].join(' ').toLowerCase().includes(search))
+  );
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-6" dir={isAr ? 'rtl' : 'ltr'}>
 
@@ -611,7 +617,7 @@ export default function SuperAdminPage() {
         </div>
       )}
 
-      <div className="mb-4 flex flex-wrap gap-3"><label className="grid gap-1 text-sm">{isAr ? 'بحث الوكالات' : 'Search agencies'}<input value={agencySearch} onChange={event=>setAgencySearch(event.target.value)} className="rounded-lg border bg-slate-900 p-2" /></label><label className="grid gap-1 text-sm">{isAr ? 'حالة الاشتراك' : 'Subscription status'}<select value={statusFilter} onChange={event=>setStatusFilter(event.target.value)} className="rounded-lg border bg-slate-900 p-2">{['all','trial','active','lifetime','suspended','expired','past_due','cancelled'].map(value=><option key={value} value={value}>{({all:isAr?'الكل':'All',trial:isAr?'تجريبي':'Trial',active:isAr?'نشط':'Active',lifetime:isAr?'دائم':'Lifetime',suspended:isAr?'موقوف':'Suspended',expired:isAr?'منتهي':'Expired',past_due:isAr?'متأخر':'Past due',cancelled:isAr?'ملغى':'Cancelled'} as Record<string,string>)[value]}</option>)}</select></label></div>
+      <div className="mb-4 flex flex-wrap gap-3"><label className="grid gap-1 text-sm">{isAr ? 'بحث الوكالات' : 'Search agencies'}<input value={agencySearch} placeholder={isAr ? 'اسم الوكالة أو معرّفها' : 'Agency name or ID'} onChange={event=>setAgencySearch(event.target.value)} className="rounded-lg border bg-slate-900 p-2" /></label><label className="grid gap-1 text-sm">{isAr ? 'حالة الاشتراك' : 'Subscription status'}<select value={statusFilter} onChange={event=>setStatusFilter(event.target.value)} className="rounded-lg border bg-slate-900 p-2">{['all','trial','active','lifetime','suspended','expired','past_due','cancelled'].map(value=><option key={value} value={value}>{({all:isAr?'الكل':'All',trial:isAr?'تجريبي':'Trial',active:isAr?'نشط':'Active',lifetime:isAr?'دائم':'Lifetime',suspended:isAr?'موقوف':'Suspended',expired:isAr?'منتهي':'Expired',past_due:isAr?'متأخر':'Past due',cancelled:isAr?'ملغى':'Cancelled'} as Record<string,string>)[value]}</option>)}</select></label></div>
       {/* Agencies list */}
       {agencies.length === 0 ? (
         <div className="text-center py-20 text-slate-600">
@@ -620,7 +626,11 @@ export default function SuperAdminPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {agencies.filter(agency => (statusFilter === 'all' || agency.subscriptionStatus === statusFilter) && (!agencySearch.trim() || [agency.nameAr,agency.nameEn,agency.id].join(' ').toLowerCase().includes(agencySearch.trim().toLowerCase()))).map(agency => {
+          {filteredAgencies.length === 0 && <p role="status" className="py-12 text-center text-slate-300">
+            {isAr ? 'لا توجد وكالات مطابقة. جرّب اسم الوكالة أو معرّفها، أو غيّر مرشح الحالة.'
+              : 'No matching agencies. Try the agency name or ID, or change the status filter.'}
+          </p>}
+          {filteredAgencies.map(agency => {
             const endDate = agency.isLifetime
               ? null
               : agency.subscriptionStatus === 'trial'

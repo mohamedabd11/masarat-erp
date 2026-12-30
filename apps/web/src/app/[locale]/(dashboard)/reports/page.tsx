@@ -23,6 +23,7 @@ import { REPORT_CATALOG, REPORT_CATEGORY, reportTitle, reportFileName, type Repo
 import { EquityMovementTab } from '@/components/reports/EquityMovementTab';
 import { useIncomeStatement } from '@/hooks/useIncomeStatement';
 import { ArAgingTab } from '@/components/reports/ArAgingTab';
+import { supplierAgingCsvRows, supplierAgingReconciliationRows, type SupplierAgingRow, type AgingTotals, type SupplierAgingReconciliation } from '@/lib/supplier-aging-report';
 import { TrialBalanceTab } from '@/components/accounting/TrialBalanceTab';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import {
@@ -266,7 +267,7 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
           <div className="overflow-x-auto"><table className="w-full text-sm whitespace-nowrap">
             <thead><tr className="bg-slate-50 border-b border-surface-border">
               {(isAr ? ['الشهر','الحجوزات','مستندات الفوترة','صافي الفواتير','صافي ضريبة المخرجات','إيرادات الشهر','المصروفات','صافي الربح / الخسارة']
-                : ['Month','Bookings','Invoice docs','Net invoices','Invoice VAT','Monthly recognized revenue','Expenses','Net profit / loss'])
+                : ['Month','Bookings','Invoice docs','Net invoices','Net Output VAT','Monthly recognized revenue','Expenses','Net profit / loss'])
                 .map((label, i) => <th key={label} className={cn('py-3 px-3 text-xs font-semibold text-slate-500', i ? 'text-end' : 'text-start ps-6')}>{label}</th>)}
             </tr></thead>
             <tbody className="divide-y divide-surface-border">{monthly.map(m => <tr key={m.month}>
@@ -1553,12 +1554,12 @@ function CashFlowTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLoc
       </Card>
 
       <ReportRangeFeedback from={from} to={to} isAr={isAr} unapplied={from !== query.from || to !== query.to} />
-      {ready && <p className="text-sm text-content-secondary"><time dateTime={from}>{formatDate(from, fmtLocale)}</time> — <time dateTime={to}>{formatDate(to, fmtLocale)}</time></p>}
+      {ready && <p data-print-redundant className="text-sm text-content-secondary"><time dateTime={from}>{formatDate(from, fmtLocale)}</time> — <time dateTime={to}>{formatDate(to, fmtLocale)}</time></p>}
       {err && <Card><p className="text-red-600 text-sm py-4 text-center">{err}</p></Card>}
       {loading && <LoadingPane />}
 
       {!loading && data && displayed && (
-        <div className="space-y-4">
+        <div data-print-compact-report className="space-y-4">
           {/* Operating */}
           <Card padding="none" className="overflow-hidden">
             <SectionHeader
@@ -1658,41 +1659,6 @@ function CashFlowTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLoc
 
 // ─── Supplier Aging Tab ───────────────────────────────────────────────────────
 
-interface SupplierAgingRow {
-  supplierId:   string;
-  supplierName: string;
-  supplierType: string;
-  current:      number;
-  days31_60:    number;
-  days61_90:    number;
-  days91plus:   number;
-  unallocated:  number;
-  total:        number;
-}
-
-interface AgingTotals {
-  current:    number;
-  days31_60:  number;
-  days61_90:  number;
-  days91plus: number;
-  unallocated: number;
-  total:      number;
-}
-
-interface SupplierAgingReconciliation {
-  supplierBalanceTotal: number;
-  grossPayablesHalalas: number;
-  recoverableHalalas: number;
-  unlinkedVoucherNetHalalas: number;
-  unassignedInvoiceCostHalalas: number;
-  unassignedCostDocuments: { invoiceId: string; number: string; amountHalalas: number }[];
-  apGlBalance: number;
-  difference: number | null;
-  unexplainedDifference: number | null;
-  balanceSnapshotDate: string;
-  historicalSnapshotAvailable: boolean;
-}
-
 function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLocale: string; onOutputReady?: ReportReadyChange }) {
   const today   = todayIsoDate();
   const [asOf, setAsOf] = useState(() => readReportAsOf('ap', today));
@@ -1729,14 +1695,10 @@ function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; f
   const ready = !loading && !err && !!totals && !!reconciliation && asOf === loadedDate;
   useReportReadiness(ready, onOutputReady);
   const { downloadCSV } = useReportOutput('standard', isAr, asOf, ready);
-  function exportCsv() { if (!ready || !reconciliation) return; downloadCSV([
-    [reportTitle('ap', isAr)], [isAr ? 'كما في' : 'As of', loadedDate],
-    [reconciliation.historicalSnapshotAvailable ? (isAr ? 'تفاصيل ومطابقة بتاريخ اللقطة' : 'Detail reconciled on snapshot date') : (isAr ? 'التفاصيل تاريخية تقريبية؛ يعرض الأستاذ الرصيد في تاريخ التقرير' : 'Historical detail is approximate; GL shows the report-date balance')],
-    isAr ? ['المورد','حالي','31–60','61–90','91+','غير موزع','الإجمالي'] : ['Supplier','Current','31–60','61–90','91+','Unallocated','Total'],
-    ...rows.map(row => [row.supplierName, row.current / 100, row.days31_60 / 100, row.days61_90 / 100, row.days91plus / 100, row.unallocated / 100, row.total / 100]),
-    [isAr ? 'حساب الأستاذ' : 'GL control', reconciliation.apGlBalance / 100],
-    [isAr ? 'الفرق غير المفسر' : 'Unexplained difference', reconciliation.unexplainedDifference === null ? '' : reconciliation.unexplainedDifference / 100],
-  ], reportFileName('ap', isAr, loadedDate)); }
+  function exportCsv() {
+    if (!ready || !totals || !reconciliation) return;
+    downloadCSV(supplierAgingCsvRows(loadedDate, rows, totals, reconciliation, isAr), reportFileName('ap', isAr, loadedDate));
+  }
   const explained = reconciliation?.unexplainedDifference === 0;
 
   return (
@@ -1773,20 +1735,12 @@ function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; f
                 : (isAr ? 'يوجد فرق يحتاج مراجعة في ذمم الموردين' : 'Supplier payables require reconciliation review')}
             </p>
             <dl className="text-xs mt-2 grid grid-cols-[auto_auto] gap-x-5 gap-y-1">
-              {(reconciliation.historicalSnapshotAvailable ? [
-                [isAr ? 'إجمالي الذمم في تقرير الأعمار' : 'Gross aged supplier payables', reconciliation.grossPayablesHalalas],
-                [isAr ? 'طرح الأرصدة المستردة من الموردين' : 'Less supplier recoverables', reconciliation.recoverableHalalas],
-                [isAr ? 'صافي أرصدة الموردين' : 'Net supplier balances', reconciliation.supplierBalanceTotal],
-                [isAr ? 'صافي قيود سندات الصرف بلا مورد مرتبط' : 'Net GL postings for vouchers without a supplier', reconciliation.unlinkedVoucherNetHalalas],
-                [isAr ? 'تكاليف فواتير بلا مورد مرتبط بعد الإشعارات الدائنة' : 'Unassigned invoice costs after credit notes', reconciliation.unassignedInvoiceCostHalalas],
-                [isAr ? 'فرق غير مفسر' : 'Unexplained difference', reconciliation.unexplainedDifference ?? 0],
-              ] as const : []).map(([label, amount]) => (
+              {supplierAgingReconciliationRows(reconciliation, isAr).map(([label, amount]) => (
                 <Fragment key={label}>
-                  <dt>{label}</dt><dd className="text-end tabular-nums">{formatCurrency(amount, fmtLocale)}</dd>
+                  <dt>{label}</dt>
+                  <dd className="text-end tabular-nums">{amount === null ? '—' : formatCurrency(amount, fmtLocale)}</dd>
                 </Fragment>
               ))}
-              <dt className="font-semibold">{isAr ? 'صافي الذمم التجارية (حساب 2000)' : 'Net trade AP (GL 2000)'}</dt>
-              <dd className="text-end tabular-nums font-semibold">{formatCurrency(reconciliation.apGlBalance, fmtLocale)}</dd>
             </dl>
             {!!reconciliation.unassignedCostDocuments?.length && <ul className="mt-3 space-y-1 text-xs">
               {reconciliation.unassignedCostDocuments.map(document => <li key={document.invoiceId}>

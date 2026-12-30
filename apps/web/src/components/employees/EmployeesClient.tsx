@@ -242,7 +242,7 @@ export function EmployeesClient({ locale, recordId }: EmployeesClientProps) {
   const [activeTab, setActiveTab] = useState<Tab>('employees');
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
-    { key: 'employees',   label: isAr ? 'الموظفين'  : 'Employees',   icon: <UserCog size={16} /> },
+    { key: 'employees',   label: isAr ? 'الموظفون'  : 'Employees',   icon: <UserCog size={16} /> },
     { key: 'contracts',   label: isAr ? 'العقود'    : 'Contracts',   icon: <CreditCard size={16} /> },
     { key: 'salaries',    label: isAr ? 'الرواتب'   : 'Salaries',    icon: <Banknote size={16} /> },
     { key: 'advances',    label: isAr ? 'السلف'     : 'Advances',    icon: <Banknote size={16} /> },
@@ -457,7 +457,7 @@ function EmployeesTab({ isAr, agencyId, locale, recordId }: { isAr: boolean; age
         </Card>
         <Card className="text-center py-4">
           <p className="text-2xl font-bold text-slate-400">{inactiveCount}</p>
-          <p className="text-xs text-slate-500 mt-0.5">{isAr ? 'غير نشطين' : 'Inactive'}</p>
+          <p className="text-xs text-slate-500 mt-0.5">{isAr ? 'الموظفون غير النشطون' : 'Inactive Employees'}</p>
         </Card>
         <Card className="text-center py-4">
           <p className="text-2xl font-bold text-brand-600">
@@ -1054,13 +1054,13 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
       {paymentSuccess && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{paymentSuccess}</p>}
       {/* Month selector */}
       <div className="flex flex-wrap items-center gap-3">
-        <button onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+        <button type="button" aria-label={isAr ? 'الشهر السابق' : 'Previous month'} onClick={prevMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
           <ChevronRight size={18} />
         </button>
         <span className="text-base font-semibold text-slate-800 min-w-[140px] text-center">
           {monthLabel(month, locale)}
         </span>
-        <button onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
+        <button type="button" aria-label={isAr ? 'الشهر التالي' : 'Next month'} onClick={nextMonth} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
           <ChevronLeft size={18} />
         </button>
         <Button size="sm" variant="outline" disabled={loading || loadError} onClick={() => downloadCSV([

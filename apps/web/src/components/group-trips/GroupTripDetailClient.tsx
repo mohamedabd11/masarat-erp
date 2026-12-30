@@ -486,7 +486,7 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
       {stats && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {[
-            { labelAr: 'الأعضاء النشطين', labelEn: 'Active Members', value: activeMembersCount, cls: 'text-slate-900' },
+            { labelAr: 'الأعضاء النشطون', labelEn: 'Active Members', value: activeMembersCount, cls: 'text-slate-900' },
             { labelAr: 'مؤكدون', labelEn: 'Confirmed', value: stats.confirmed, cls: 'text-emerald-700' },
             { labelAr: 'تأشيرة معتمدة', labelEn: 'Visa Approved', value: stats.visaApproved, cls: 'text-brand-700' },
             { labelAr: 'تأشيرة مرفوضة', labelEn: 'Visa Rejected', value: stats.visaRejected, cls: 'text-red-600' },

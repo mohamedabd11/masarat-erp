@@ -37,7 +37,13 @@ async function main(){
    else if(p==='/api/accounting/trial-balance')data={asOf:url.searchParams.get('asOf'),from:url.searchParams.get('from'),rows:[],accounts:[],grandTotalDebit:951846,grandTotalCredit:951846,grandPeriodDebit:951846,grandPeriodCredit:951846,isBalanced:true};
    else if(p==='/api/reports/vat-return')data={period:{from:url.searchParams.get('from'),to:url.searchParams.get('to')},sales:{count:1,netAmount:10000,vatAmount:1500,grossAmount:11500},creditNotes:{count:0,netAmount:0,vatAmount:0},purchases:{count:0,netAmount:0,vatAmount:0,linkedInputVat:0,inputVatDifference:0,unmatchedCount:0},summary:{standardRatedSales:10000,zeroRatedSales:0,exemptSales:0,outOfScopeSales:0,unclassifiedSales:0,unclassifiedCount:0,outputVat:1500,inputVat:0,netVatPayable:1500},reconciliation:{outputVatFromInvoices:1500,outputVatFromGl:1500,difference:0,reconciled:true}};
    else if(p==='/api/reports/aging')data={asOf:url.searchParams.get('asOf'),detailSnapshotDate:url.searchParams.get('asOf'),historicalDetailAvailable:true,summary:{current:1234,days1to30:0,days31to60:0,days61to90:0,days91plus:0,totalOutstanding:1234},customers:[{customerId:'fixture',customerNameAr:'عميل اصطناعي',customerNameEn:'Synthetic customer',invoiceCount:1,current:1234,days1to30:0,days31to60:0,days61to90:0,days91plus:0,totalOutstanding:1234}],reconciliation:{agingTotalOutstanding:1234,glReceivableBalance:1234,openingBalanceHalalas:0,subledgerTotal:1234,difference:0,reconciled:true},deposits:null};
-   else if(p==='/api/reports/supplier-aging')data={rows:[{supplierId:'fixture',supplierName:'Synthetic supplier / مورد اصطناعي',supplierType:'hotel',current:1234,days31_60:0,days61_90:0,days91plus:0,unallocated:0,total:1234}],totals:{current:1234,days31_60:0,days61_90:0,days91plus:0,unallocated:0,total:1234},reconciliation:{supplierBalanceTotal:1234,grossPayablesHalalas:1234,recoverableHalalas:0,unlinkedVoucherNetHalalas:0,unassignedInvoiceCostHalalas:0,unassignedCostDocuments:[],apGlBalance:1234,difference:0,unexplainedDifference:0,balanceSnapshotDate:'2026-12-30',historicalSnapshotAvailable:true}};
+   else if(p==='/api/reports/supplier-aging')data={
+    rows:[{supplierId:'fixture',supplierName:'Synthetic supplier / مورد اصطناعي',supplierType:'hotel',current:8000,days31_60:0,days61_90:0,days91plus:0,unallocated:0,total:8000}],
+    totals:{current:8000,days31_60:0,days61_90:0,days91plus:0,unallocated:0,total:8000},
+    reconciliation:{supplierBalanceTotal:-15033,grossPayablesHalalas:8000,recoverableHalalas:23033,unlinkedVoucherNetHalalas:-10333,
+      unassignedInvoiceCostHalalas:88818,unassignedCostDocuments:[{invoiceId:'internal-fixture-id',number:'INV-AP-FIXTURE',amountHalalas:88818}],
+      apGlBalance:63452,difference:78485,unexplainedDifference:0,balanceSnapshotDate:'2026-12-30',historicalSnapshotAvailable:true}
+   };
    else if(p==='/api/reports/booking-profitability')data={rows:[{groupKey:'hotel',label:'Synthetic booking / حجز اصطناعي',bookingCount:1,totalRevenue:2000,totalCost:1000,totalProfit:1000,marginPct:50}],totals:{totalRevenue:2000,totalCost:1000,totalProfit:1000,marginPct:50},priceBasis:{operationalGrossHalalas:2300,operationalVatHalalas:300,cancelledGrossHalalas:0,cancelledVatHalalas:0},from:'2026-01-01',to:'2026-12-30'};
    else if(p==='/api/reports/supplier-profitability')data={rows:[{supplierId:'fixture',supplierName:'Synthetic supplier / مورد اصطناعي',paymentCount:1,bookingCount:1,totalRevenue:2000,totalCost:1000,totalProfit:1000,marginPct:50}],totals:{totalRevenue:2000,totalCost:1000,totalProfit:1000,marginPct:50}};
    else throw Error('Unexpected local request: '+p);
@@ -57,6 +63,14 @@ async function main(){
    assert.equal(await page.getByRole('tab',{selected:true}).getAttribute('id'),'report-tab-'+kind);
    const dl=page.waitForEvent('download').then(value=>({value}),error=>({error}));if(['overview','profit','vat'].includes(kind)){await page.getByRole('button',{name:ar?'تصدير':'Export',exact:true}).click();await page.getByRole('button',{name:ar?'تصدير CSV':'Export CSV',exact:true}).click();}else await page.getByRole('button',{name:kind==='ar'?'CSV':ar?'تصدير CSV':'Export CSV',exact:true}).click();
    const outcome=await dl;if(outcome.error)throw outcome.error;const download=outcome.value;assert.ok(download.suggestedFilename().endsWith('.csv'));await download.saveAs(out+`/all-${kind}-${lang}-${length}.csv`);
+   if(kind==='ap'){
+    const csv=fs.readFileSync(out+`/all-${kind}-${lang}-${length}.csv`,'utf8');
+    assert.ok(csv.includes(ar?'"طرح الأرصدة المستردة من الموردين","-230.33"':'"Less supplier recoverables","-230.33"'));
+    for(const amount of ['-150.33','-103.33','888.18','634.52']) assert.ok(csv.includes('"'+amount+'"'));
+    assert.ok(csv.includes('"INV-AP-FIXTURE","888.18"'));
+    assert.ok(csv.includes(ar?'"الفرق غير المفسر","0"':'"Unexplained difference","0"'));
+    assert.ok(!csv.includes('internal-fixture-id'));
+   }
    await page.getByRole('button',{name:ar?'طباعة':'Print',exact:true}).last().click();await page.waitForFunction(()=>!!window.printHTML);
    const html=await page.evaluate(()=>window.printHTML),text=await page.evaluate(()=>window.printText);assert.ok(text.includes('SAR'));assert.ok(text.includes('وكالة اصطناعية')||text.includes('Synthetic Agency'),'authorized registered agency name');assert.ok(!/<(input|button|select|textarea)\b/.test(html));assert.ok(!text.includes('Choose a report'));assert.ok(!text.includes('Export CSV'));
    fs.writeFileSync(out+`/all-${kind}-${lang}-${length}.html`,html);const paper=await browser.newPage();await paper.route(/^https:\/\//,r=>r.abort());await paper.setContent(html);for(const format of ['A4','Letter'])await paper.pdf({path:out+`/all-${kind}-${lang}-${length}-${format}.pdf`,format,printBackground:true});await paper.close();

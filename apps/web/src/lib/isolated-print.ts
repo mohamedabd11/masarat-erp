@@ -5,6 +5,7 @@ export interface PrintDocumentOptions {
   locale: string;
   agencyName?: string;
   subtitle?: string;
+  useContentHeading?: boolean;
   signal?: AbortSignal;
 }
 
@@ -49,20 +50,27 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       [data-print-content] input,[data-print-content] button,[data-print-content] select,[data-print-content] textarea {display:none!important;}
       [data-print-content] a {text-decoration:none;color:inherit;} img {max-width:100%;}
       [data-print-content] .hidden.md\\:table-cell,[data-print-content] .hidden.lg\\:table-cell {display:table-cell!important;}
+      [data-print-compact-report] > * + * { margin-top: 2mm !important; }
+      [data-print-compact-report] > * { overflow: visible !important; }
+      [data-print-compact-report] [data-print-section-heading] { padding: 1.5mm 2mm !important; }
+      [data-print-compact-report] [data-print-section-heading] + div > div,
+      [data-print-compact-report] > * > p { padding: 1mm 2mm !important; }
       [data-print-content] .tabular-nums {white-space:nowrap;} p,td,th {overflow-wrap:anywhere;}
       `;
     doc.head.append(sheet);
     const shell = doc.createElement('table'); shell.dataset.printShell = 'true';
-    const header = shell.createTHead().insertRow().insertCell();
-    const heading = doc.createElement('header'); heading.dataset.printHeading = 'true';
-    for (const [tag, text] of [['p', options.agencyName], ['h1', options.title], ['p', options.subtitle]] as const) {
-      if (text) { const item = doc.createElement(tag); item.textContent = text; heading.append(item); }
+    if (!options.useContentHeading) {
+      const header = shell.createTHead().insertRow().insertCell();
+      const heading = doc.createElement('header'); heading.dataset.printHeading = 'true';
+      for (const [tag, text] of [['p', options.agencyName], ['h1', options.title], ['p', options.subtitle]] as const) {
+        if (text) { const item = doc.createElement(tag); item.textContent = text; heading.append(item); }
+      }
+      header.append(heading);
     }
-    header.append(heading);
     const body = shell.createTBody().insertRow().insertCell(); body.dataset.printContent = 'true';
     const content = element.cloneNode(true) as HTMLElement;
     content.removeAttribute('hidden');
-    content.querySelectorAll('script,iframe,form,label,button,input,select,textarea,nav,[data-document-controls],.print\\:hidden').forEach(node => node.remove());
+    content.querySelectorAll('script,iframe,form,label,button,input,select,textarea,nav,[data-document-controls],[data-print-redundant],.print\\:hidden').forEach(node => node.remove());
     body.append(content); doc.body.append(shell);
     await new Promise<void>((resolve, reject) => { const timer = setTimeout(() => reject(Error('Print stylesheet timeout')), 8000); Promise.all(styles).then(() => { clearTimeout(timer); resolve(); }, error => { clearTimeout(timer); reject(error); }); });
     await new Promise<void>(resolve => { const timer = setTimeout(resolve, 3000); Promise.resolve(doc.fonts?.ready).then(() => { clearTimeout(timer); resolve(); }, () => { clearTimeout(timer); resolve(); }); });

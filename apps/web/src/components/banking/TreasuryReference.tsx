@@ -10,6 +10,6 @@ export function TreasuryReference({ value, locale }: { value: Partial<Reference>
     {number ? value.documentPath ? <Link href={`/${locale}${value.documentPath}`} className="font-semibold text-brand-700 underline"><bdi>{number}</bdi></Link> : <bdi>{number}</bdi>
       : <span>{ar ? 'مرجع المصدر غير مسجل أو غير متاح لهذا الحساب' : 'Source reference is unrecorded or unavailable to this account'}</span>}
     {value.party && <p className="break-words">{value.party}</p>}
-    {value.journalPath && value.journalNumber && <Link href={`/${locale}${value.journalPath}`} className="block text-brand-700 underline"><bdi>{value.journalNumber}</bdi></Link>}
+    {value.journalPath && value.journalNumber && !(value.journalPath === value.documentPath && value.journalNumber === number) && <Link href={`/${locale}${value.journalPath}`} className="block text-brand-700 underline"><bdi>{value.journalNumber}</bdi></Link>}
   </div>;
 }

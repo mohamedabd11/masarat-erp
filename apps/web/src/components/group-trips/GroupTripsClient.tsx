@@ -278,6 +278,7 @@ export function GroupTripsClient({ locale }: { locale: string }) {
         <div className="grid gap-4">
           {trips.map((trip) => {
             const occupancyPct = trip.capacity ? Math.round((trip.memberCount / trip.capacity) * 100) : null;
+            const full = trip.capacity != null && trip.capacity > 0 && trip.memberCount >= trip.capacity;
             return (
               <Link key={trip.id} href={`/${locale}/group-trips/${trip.id}`}>
                 <Card className="hover:shadow-md transition-shadow cursor-pointer">
@@ -297,7 +298,12 @@ export function GroupTripsClient({ locale }: { locale: string }) {
                               : (SERVICE_LABELS[trip.serviceType]?.en ?? trip.serviceType)}
                           </p>
                         </div>
-                        <StatusBadge status={trip.status} isAr={isAr} />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusBadge status={trip.status} isAr={isAr} />
+                          {full && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                            {isAr ? 'ممتلئة' : 'Full'}
+                          </span>}
+                        </div>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                         {trip.departureDate && (

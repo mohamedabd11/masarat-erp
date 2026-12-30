@@ -290,7 +290,11 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
               ? 'تشمل حركة الفترة القيود المرحّلة والقيود العكسية. ويشمل صافي الرصيد الرصيد الافتتاحي.'
               : 'Period activity includes all posted entries, including reversals. Net closing balances include opening balances.'}
           </p>
-          <div className="overflow-x-auto">
+          <p className="mb-2 text-sm text-content-secondary sm:hidden print:hidden">
+            {isAr ? 'مرّر الجدول أفقيًا لعرض بقية أعمدة الميزان.' : 'Scroll the table horizontally to see the remaining columns.'}
+          </p>
+          <div className="overflow-x-auto" tabIndex={0} role="region"
+            aria-label={isAr ? 'جدول ميزان المراجعة' : 'Trial balance table'}>
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200">

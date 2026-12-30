@@ -550,6 +550,7 @@ function ExchangeRatesTab({
 
   const activeCount = rates.filter((r) => r.isActive).length;
   const existingCodes = rates.map((r) => r.code);
+  const hasLoaded = lastRefreshed !== null;
 
   return (
     <div className="space-y-6">
@@ -561,7 +562,7 @@ function ExchangeRatesTab({
           </div>
           <div>
             <p className="text-xs text-slate-500 mb-0.5">{isAr ? 'إجمالي العملات' : 'Total Currencies'}</p>
-            <p className="text-xl font-bold text-slate-900">{rates.length}</p>
+            <p className="text-xl font-bold text-slate-900">{hasLoaded ? rates.length : '—'}</p>
           </div>
         </Card>
         <Card className="flex items-start gap-3">
@@ -570,7 +571,7 @@ function ExchangeRatesTab({
           </div>
           <div>
             <p className="text-xs text-slate-500 mb-0.5">{isAr ? 'عملات نشطة' : 'Active Currencies'}</p>
-            <p className="text-xl font-bold text-slate-900">{activeCount}</p>
+            <p className="text-xl font-bold text-slate-900">{hasLoaded ? activeCount : '—'}</p>
           </div>
         </Card>
         <Card className="flex items-start gap-3 col-span-2 sm:col-span-1">
@@ -580,7 +581,7 @@ function ExchangeRatesTab({
           <div>
             <p className="text-xs text-slate-500 mb-0.5">{isAr ? 'آخر قراءة للأسعار المخزنة' : 'Last stored-rate read'}</p>
             <p className="text-sm font-semibold text-slate-700">
-              {lastRefreshed ? relativeTime(lastRefreshed, isAr) : (isAr ? 'جارٍ التحميل...' : 'Loading...')}
+              {lastRefreshed ? relativeTime(lastRefreshed, isAr) : (loading ? (isAr ? 'جارٍ التحميل…' : 'Loading…') : '—')}
             </p>
           </div>
         </Card>
@@ -600,10 +601,6 @@ function ExchangeRatesTab({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
-              <RefreshCw size={12} />
-              {isAr ? 'تحديث تلقائي' : 'Live updates'}
-            </span>
             <Button size="sm" onClick={() => setShowAdd(!showAdd)}>
               <Plus size={14} />
               {isAr ? 'إضافة عملة' : 'Add Currency'}
@@ -659,7 +656,7 @@ function ExchangeRatesTab({
                       <span className="text-rose-600">{isAr ? 'سعر البيع' : 'Sell Rate'}</span>
                     </th>
                     <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">
-                      {isAr ? 'آخر تحديث' : 'Last Updated'}
+                      {isAr ? 'السريان والمصدر' : 'Effective Date and Source'}
                     </th>
                     <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                       {isAr ? 'الحالة' : 'Status'}

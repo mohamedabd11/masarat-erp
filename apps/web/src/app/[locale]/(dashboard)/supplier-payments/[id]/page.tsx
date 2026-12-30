@@ -135,7 +135,7 @@ export default function SupplierPaymentVoucherPage({
       const fresh = await printFetch<{ payment: { id: string; amountHalalas: number }; originalPayment: PaymentVoucherData['originalPayment'] }>(`/api/supplier-payments/${params.id}`, { signal, cache: 'no-store' });
       if (fresh.payment.id !== params.id || JSON.stringify([fresh.payment, fresh.originalPayment]) !== printSnapshot) throw Error('Voucher changed; reload');
       const element = document.getElementById('payment-voucher'); if (!element) throw Error('Voucher unavailable');
-      return { element, options: { title: isAr ? (data.isRefund ? 'سند استرداد مبلغ مصروف' : 'سند صرف') : (data.isRefund ? 'Payment Refund Voucher' : 'Payment Voucher'), agencyName: isAr ? data.agency.nameAr : data.agency.nameEn || data.agency.nameAr, subtitle: `${data.voucherNumber} · SAR` } };
+      return { element, options: { title: isAr ? (data.isRefund ? 'سند استرداد مبلغ مصروف' : 'سند صرف') : (data.isRefund ? 'Payment Refund Voucher' : 'Payment Voucher'), useContentHeading: true } };
     });
   }
 
