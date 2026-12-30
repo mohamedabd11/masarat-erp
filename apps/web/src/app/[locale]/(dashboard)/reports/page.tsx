@@ -1939,14 +1939,14 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
               : 'Financial statements, supporting reports and a draft VAT return'}
           </p>
         </div>
-        {!['pl', 'equity'].includes(activeTab) && <div className="flex items-center gap-2 relative">
+        {!['pl', 'equity'].includes(activeTab) && <div className="flex flex-wrap items-center gap-2 relative">
           <button onClick={() => printReport()} disabled={!outputReady}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
             <Printer size={14} />{isAr ? 'طباعة' : 'Print'}
           </button>
-          <button type="button" onClick={() => printReport({ includeAppendix: true })} disabled={!outputReady} className="rounded-lg border border-surface-border px-3 py-2 text-sm text-content-primary">{isAr ? 'طباعة ملحق المطابقة' : 'Print reconciliation appendix'}</button>
+          {['ar', 'ap', 'cashflow'].includes(activeTab) && <button type="button" onClick={() => printReport({ includeAppendix: true })} disabled={!outputReady} className="rounded-lg border border-surface-border px-3 py-2 text-sm text-content-primary">{isAr ? 'طباعة ملحق المطابقة' : 'Print reconciliation appendix'}</button>}
           {activeTab === 'trial' && <button type="button" disabled={!outputReady} onClick={() => printReport({ landscape: true })} className="rounded-lg border px-3 py-2 text-sm">{isAr ? 'طباعة أفقية' : 'Landscape print'}</button>}
-          <div className="relative">
+          {['overview', 'profit', 'vat'].includes(activeTab) && <div className="relative">
             <button disabled={!outputReady} onClick={() => setShowExport(v => !v)}
               className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
               <Download size={14} />
@@ -1979,7 +1979,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
                 </div>
               </>
             )}
-          </div>
+          </div>}
         </div>}
       </div>
 

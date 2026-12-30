@@ -161,7 +161,7 @@ for (const locale of ['ar','en']) for (const scenario of ['explained','differenc
   it(`${locale}/${scenario}: AP summary keeps discrepancies visible and the signed bridge in accessible details`,async()=>{
     fixture.locale=locale;const original=send.getMockImplementation()!;
     send.mockImplementation(async(path,options)=>path.startsWith('/api/reports/supplier-aging')?Response.json({rows:[],totals:{current:8000,days31_60:0,days61_90:0,days91plus:0,unallocated:0,total:8000},reconciliation:{grossPayablesHalalas:8000,recoverableHalalas:23033,supplierBalanceTotal:-15033,unlinkedVoucherNetHalalas:-10333,unassignedInvoiceCostHalalas:88818,apGlBalance:63452,difference:78485,unexplainedDifference:scenario==='historical'?null:scenario==='difference'?123:0,historicalSnapshotAvailable:scenario!=='historical',balanceSnapshotDate:'2026-12-30',unassignedCostDocuments:[{invoiceId:'private-fixture',number:'INV-SYNTHETIC',amountHalalas:88818}]}}):original(path,options));
-    await mount();await selectTab('ap');await settle();
+    await mount();await selectTab('ap');await settle();expect(button(locale==='ar'?'تصدير':'Export')).toBeUndefined();
     const summary=host.querySelector('#report-panel section>p')!;expect(summary.closest('details')).toBeNull();expect(summary.textContent).toContain('634.52');
     expect(summary.getAttribute('role')).toBe(scenario==='explained'?'status':'alert');
     const details=host.querySelector<HTMLDetailsElement>('#report-panel details[data-print-appendix]')!;expect(details.open).toBe(false);expect(details.querySelector('summary')).not.toBeNull();

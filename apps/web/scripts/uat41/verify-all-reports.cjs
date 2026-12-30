@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),{createRequire}=require('node:module');
 const source=path.resolve(__dirname,'../..'),req=createRequire(source+'/package.json'),vr=createRequire(req.resolve('vitest/package.json')),{build}=createRequire(vr.resolve('vite/package.json'))('esbuild'),{chromium}=req('@playwright/test');
 const out=path.resolve(process.argv[2]||'/workspace/uat41-work/ui');fs.mkdirSync(out,{recursive:true});
-const layoutOnly=process.env.LAYOUT_ONLY==='1';
+const layoutOnly=process.env.LAYOUT_ONLY==='1',landscapeOnly=process.env.LANDSCAPE_ONLY==='1';
 const port=Number(process.env.PORT||31371),finalOnly=process.env.FINAL_OUTPUT_ONLY==='1',resultsName=finalOnly?'output-results.json':'all-results.json';
 const messages={ar:JSON.parse(fs.readFileSync(source+'/messages/ar.json')),en:JSON.parse(fs.readFileSync(source+'/messages/en.json'))};
 const stubs={
@@ -21,6 +21,7 @@ async function main(){
  await new Promise(r=>server.listen(port,'127.0.0.1',r));let browser;const results=process.env.RESUME==='1'&&fs.existsSync(out+'/'+resultsName)?JSON.parse(fs.readFileSync(out+'/'+resultsName)):[];
  try{browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
  for(const lang of ['ar','en'])for(const theme of (layoutOnly?['light','dark']:['light']))for(const width of (layoutOnly?[360,390,430,1280,1536,1920]:[1536]))for(const length of (layoutOnly?['short']:['short','long']))for(const kind of (layoutOnly?['trial','ap']:finalOnly?['trial','ar','cashflow']:['overview','trial','pl','bs','cashflow','equity','ar','ap','profit','booking-profit','supplier-profit','vat'])){
+  if(landscapeOnly&&kind!=='trial')continue;
   if(process.env.REPORTS&&!process.env.REPORTS.split(',').includes(kind))continue;
   if(finalOnly&&length==='long'&&kind!=='cashflow')continue;
   if(results.some(r=>r.kind===kind&&r.lang===lang&&r.length===length&&(!layoutOnly||r.theme===theme&&r.width===width)&&r.PASS))continue;
@@ -87,8 +88,9 @@ async function main(){
     assert.ok(csv.includes(ar?'"الفرق غير المفسر","0"':'"Unexplained difference","0"'));
     assert.ok(!csv.includes('internal-fixture-id'));
    }
-   await page.getByRole('button',{name:ar?'طباعة':'Print',exact:true}).last().click();await page.waitForFunction(()=>!!window.printHTML);
+   await page.getByRole('button',{name:landscapeOnly?(ar?'طباعة أفقية':'Landscape print'):(ar?'طباعة':'Print'),exact:true}).last().click();await page.waitForFunction(()=>!!window.printHTML);
    const html=await page.evaluate(()=>window.printHTML),text=await page.evaluate(()=>window.printText);assert.ok(text.includes('SAR'));assert.ok(text.includes('وكالة اصطناعية')||text.includes('Synthetic Agency'),'authorized registered agency name');assert.ok(!/<(input|button|select|textarea)\b/.test(html));assert.ok(!text.includes('Choose a report'));assert.ok(!text.includes('Export CSV'));
+   if(landscapeOnly)assert.ok(html.includes('size: landscape;'));
    if(kind==='cashflow'){
     assert.ok(html.includes('data-print-compact-report'));
     assert.ok(!html.includes('data-print-redundant'));
@@ -102,7 +104,7 @@ async function main(){
     if(kind==='ap')for(const value of ['150.33','103.33','888.18','634.52','INV-AP-FIXTURE'])assert.ok(appendix.includes(value),value);
     fs.writeFileSync(out+`/appendix-${kind}-${lang}-${length}.html`,appendix);const appendixPage=await browser.newPage();await appendixPage.setContent(appendix);for(const format of ['A4','Letter'])await appendixPage.pdf({path:out+`/appendix-${kind}-${lang}-${length}-${format}.pdf`,format,printBackground:true});await appendixPage.close();
    }
-   fs.writeFileSync(out+`/all-${kind}-${lang}-${length}.html`,html);const paper=await browser.newPage();await paper.route(/^https:\/\//,r=>r.abort());await paper.setContent(html);for(const format of ['A4','Letter'])await paper.pdf({path:out+`/all-${kind}-${lang}-${length}-${format}.pdf`,format,printBackground:true});await paper.close();
+   fs.writeFileSync(out+`/all-${kind}-${lang}-${length}.html`,html);const paper=await browser.newPage();await paper.route(/^https:\/\//,r=>r.abort());await paper.setContent(html);for(const format of ['A4','Letter'])await paper.pdf({path:out+`/all-${kind}-${lang}-${length}-${format}.pdf`,format,landscape:landscapeOnly,printBackground:true});await paper.close();
    if(length==='short')await page.screenshot({path:out+`/all-${kind}-${lang}.png`,fullPage:true});
    // Locale/theme/reload reuse the same validated report query, without persisting report data.
    const old=new URL(page.url());old.searchParams.set('lang',ar?'en':'ar');old.searchParams.set('theme','dark');await page.goto(old.href);await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>['Print','طباعة'].includes(x.textContent.trim()));return b&&!b.disabled;});assert.equal(await page.getByLabel(ar?'Choose a report':'اختر التقرير',{exact:true}).inputValue(),kind);
