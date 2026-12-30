@@ -1,0 +1,310 @@
+{
+  "recordedAt": "2026-12-30T12:44:48.478697+00:00",
+  "runtimeSourceCommit": "8c623061cc2b0afd77524cca6e823fff95e3252c",
+  "buildId": "uat41-erp-8c623061",
+  "latestIndependentUserUat": {
+    "id": "UAT-40",
+    "report": "MASARAT_UAT40_REGRESSION_AR.md",
+    "sha256": "918a837078c3a969473c6f20580b3b1edae1d8105eadec1a8ce3defd5a20db0f",
+    "testedBuild": "uat40-erp-4f625d2d",
+    "cases": 68,
+    "pass": 52,
+    "fail": 9,
+    "partial": 7,
+    "replacedInitial29CaseSummary": true
+  },
+  "developerTesting": {
+    "userUatPerformed": false,
+    "fullSuite": {
+      "commit": "3af97b274a4e9484f85cc3137a59fc8ad9757289",
+      "filesPassed": 143,
+      "passed": 1612,
+      "skipped": 1,
+      "skipReason": "Opt-in UAT38_BENCHMARK not requested; no performance result claimed",
+      "workers": 1,
+      "testTimeoutMs": 30000,
+      "hookTimeoutMs": 30000,
+      "runtimeFrozenDuringRun": true,
+      "runtimeTree": "2dcf1afe900228b716d4aad25287f02f7eb8ef15"
+    },
+    "postSuitePatch": {
+      "commit": "8c623061cc2b0afd77524cca6e823fff95e3252c",
+      "scope": "Initialize the cheque search from its treasury-reference URL; no API or financial library change",
+      "file": "src/__tests__/uat41-print-privacy.test.tsx",
+      "passed": 9,
+      "repeatedExistingCases": 7,
+      "newCases": 2,
+      "apiAndLibAndPackagesTreesUnchanged": true,
+      "newUiLinkCases": 2
+    },
+    "distinctPassedCasesAcrossPhases": 1614,
+    "typeScriptNoEmitPassed": true,
+    "broadLint": {
+      "errors": 0,
+      "warnings": 1,
+      "warning": "Existing request-generation ref cleanup in GroupTripDetailClient"
+    },
+    "postPatchLint": {
+      "files": 2,
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "browser": {
+    "localChromium": true,
+    "syntheticGetFixturesOnly": true,
+    "reportRangeNavigationCases": 96,
+    "allReportOutputCases": 48,
+    "documentOperationalCases": 56,
+    "baseCases": 200,
+    "finalOutputRechecks": 8,
+    "chequeReferenceChecks": 2,
+    "executedCaseRuns": 210,
+    "rechecksNotAddedToUniqueBaseCount": true,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "reportWidths": [
+      360,
+      390,
+      430,
+      1280,
+      1536,
+      1920
+    ],
+    "documentWidths": [
+      360,
+      1536
+    ],
+    "csvFiles": 144,
+    "pdfFiles": 108,
+    "pdfPages": 263,
+    "pdfChecks": "Rendered numeric values and ROW identifiers retained (allowing RTL adjacency/soft wrapping), repeated currency/page counters, no off-page words, short cash flow one page, long cash flow starts rows on first page",
+    "nativeWindowsPrintAcceptanceClaimed": false
+  },
+  "boundedLiveVerification": {
+    "protectedFinancialReads": 24,
+    "snapshots": [
+      {
+        "phase": "before",
+        "deploymentId": null,
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/journal",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/journal",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": false,
+        "protectedReads": 6
+      },
+      {
+        "phase": "readonly-final",
+        "deploymentId": "dpl_APtLAaA4Y3rArYiiUsoXGAWg6Zdu",
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/journal",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/journal",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": true,
+        "protectedReads": 6
+      },
+      {
+        "phase": "readonly-final",
+        "deploymentId": "dpl_9BLicJ3Q9t92BLScZk7P9EwKdWfo",
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/journal",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/journal",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": true,
+        "protectedReads": 6
+      },
+      {
+        "phase": "readonly-final",
+        "deploymentId": "dpl_CU169qp11wUxg4ahyCGQQdgw8sQv",
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/journal",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/journal",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": true,
+        "protectedReads": 6
+      }
+    ],
+    "finalBaselineMatched": true,
+    "controls": {
+      "A": {
+        "journalCount": 178,
+        "invoiceSummary": {
+          "totalInvoiced": 500373,
+          "totalCollected": 364539,
+          "totalOutstanding": 138834,
+          "refundableCreditHalalas": 3000
+        },
+        "trial": {
+          "grandTotalDebit": 8765071,
+          "grandTotalCredit": 8765071,
+          "grandPeriodDebit": 8765071,
+          "grandPeriodCredit": 8765071,
+          "isBalanced": true
+        }
+      },
+      "B": {
+        "journalCount": 87,
+        "invoiceSummary": {
+          "totalInvoiced": 243550,
+          "totalCollected": 24500,
+          "totalOutstanding": 219050,
+          "refundableCreditHalalas": 0
+        },
+        "trial": {
+          "grandTotalDebit": 933120,
+          "grandTotalCredit": 933120,
+          "grandPeriodDebit": 933120,
+          "grandPeriodCredit": 933120,
+          "isBalanced": true
+        }
+      }
+    },
+    "financialWrites": false,
+    "accountConfigurationChanged": false,
+    "liveRoleMatrixClaimed": false
+  },
+  "release": {
+    "decision": "NO-GO",
+    "awaitingIndependentRetest": true,
+    "R01": "OPEN: current monthly quota and comparable live CPU window not established",
+    "R02": "OPEN: IFRS for SMEs statement package and independent professional review incomplete",
+    "productionChanged": false,
+    "paidResourcesCreated": false,
+    "schemaChanged": false,
+    "draftPr": 26,
+    "merged": false
+  },
+  "evidence": {
+    "file": "evidence/uat-41-local-evidence.zip",
+    "bytes": 30291585,
+    "sha256": "5b5ab259baea0038923988bb89f822d684d0089226ffb95a13055af566d61842"
+  },
+  "postDocumentationPolicyCheck": {
+    "passed": 51,
+    "newCases": 0,
+    "approvedProductionSourcesRemainEmpty": true
+  }
+}

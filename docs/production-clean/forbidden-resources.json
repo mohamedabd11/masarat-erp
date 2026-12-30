@@ -90,7 +90,7 @@
     "zatca_developer_documents",
     "zatca_profiles"
   ],
-  "schemaReference": "UAT-35 managed schema; UAT-36 deployment records schemaChanged=false",
-  "sourceApprovalStatus": "BLOCKED: updated UAT-36 confirms F01-F03; await user acceptance of the fixed candidate before approving any production source",
-  "previousUatSource": "a284596e76339ee97a54b6fc78253f6884cb502b"
+  "schemaReference": "UAT-35 managed schema; UAT-41 delivery retains schemaChanged=false",
+  "sourceApprovalStatus": "BLOCKED: expanded UAT-40 has 9 FAIL and 7 PARTIAL pending independent retest of UAT-41; R01/R02 and clean production gates remain open",
+  "previousUatSource": "4f625d2d058d35c46456eda5632d7224fbaeaec6"
 }
