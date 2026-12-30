@@ -450,7 +450,7 @@ export function ChequesClient({ locale }: { locale: string }) {
   const [error, setError] = useState<string | null>(null);
 
   const [filter, setFilter] = useState<FilterTab>('all');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') || '').slice(0, 100));
   const [returning, setReturning] = useState<ChequeDoc | null>(null);
   const [reason, setReason] = useState('');
   const [writeError, setWriteError] = useState('');

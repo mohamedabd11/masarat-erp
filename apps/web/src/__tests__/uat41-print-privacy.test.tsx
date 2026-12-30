@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { QuotesClient } from '@/components/quotes/QuotesClient';
+import { ChequesClient } from '@/components/cheques/ChequesClient';
 import CustomerPage from '@/app/[locale]/(dashboard)/customers/[id]/page';
 import { printDocument } from '@/lib/isolated-print';
 import { useDocumentPrint } from '@/hooks/useDocumentPrint';
@@ -29,7 +30,7 @@ async function waitForPrint(){for(let attempt=0;attempt<100&&!captured.length&&!
 async function mount(node:React.ReactNode){await act(async()=>root.render(node));await settle();await settle();}
 async function click(text:string){const buttons=[...host.querySelectorAll<HTMLButtonElement>('button')];const target=buttons.find(node=>node.textContent?.trim()===text);expect(target, text).toBeTruthy();await act(async()=>target!.click());await settle();}
 beforeEach(()=>{
- vi.stubGlobal('React',React);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);fixture.allowed=true;captured=[];
+ vi.stubGlobal('React',React);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);fixture.allowed=true;captured=[];window.history.replaceState(null,'','/');
  fixture.user={uid:'fixture-owner',agencyId:'fixture',claims:{role:'owner'}};
  host=document.body.appendChild(document.createElement('div'));root=createRoot(host);
  const descriptor=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow')!;
@@ -40,6 +41,7 @@ beforeEach(()=>{
  });
  send=vi.fn(async(path:string,options?:RequestInit)=>{
   expect(!options?.method||options.method==='GET').toBe(true);
+  if(path==='/api/cheques')return Response.json({cheques:['SELECTED','OTHER'].map(value=>({id:value,type:'incoming',chequeNumber:'CH-'+value,amountHalalas:1234,status:'pending',issueDate:'2026-12-01',dueDate:'2027-01-15',payerName:'Synthetic '+value}))});
   if(path==='/api/quotes')return Response.json({quotes:[quote('one'),quote('two')]});
   if(path==='/api/quotes/one')return Response.json({quote:quote('one')});
   if(path.startsWith('/api/settings'))return Response.json({agency:{nameAr:'Agency fixture',nameEn:'Agency fixture',isVatRegistered:true,vatRate:15}});
@@ -80,4 +82,12 @@ it.each(['resource','identity','denied','unmount'])('does not print a late docum
  await mount(<Probe id="one"/>);let pending!:Promise<void>; await act(async()=>{pending=run(async()=>{await new Promise<void>(resolve=>{finish=resolve;});return{element:document.createElement('article'),options:{title:'Secret'}};});});
  await settle();if(mode==='identity')fixture.user={...fixture.user,uid:'different'};if(mode==='denied')fixture.allowed=false;
  await mount(mode==='unmount'?null:<Probe id={mode==='resource'?'two':'one'}/>);finish();await pending;expect(captured).toHaveLength(0);
+});
+
+it.each(['ar','en'])('opens the treasury cheque reference with the selected cheque filtered in %s', async locale=>{
+ window.history.replaceState(null,'','/'+locale+'/cheques?q=CH-SELECTED');
+ await mount(<ChequesClient locale={locale}/>);
+ await vi.waitFor(()=>{expect(host.textContent).toContain('CH-SELECTED');expect(host.textContent).not.toContain('CH-OTHER');});
+ expect(host.querySelector<HTMLInputElement>('input')?.value).toBe('CH-SELECTED');
+ expect(send.mock.calls.every(([,options])=>!options?.method||options.method==='GET')).toBe(true);
 });
