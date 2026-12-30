@@ -1519,7 +1519,7 @@ function CashFlowTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLoc
 
   function SectionHeader({ title, total, color }: { title: string; total: number; color: string }) {
     return (
-      <div className={`flex items-center justify-between px-5 py-3 ${color} border-b`}>
+      <div data-print-section-heading className={`flex items-center justify-between px-5 py-3 ${color} border-b`}>
         <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wide">{title}</h3>
         <span className={`text-base font-black tabular-nums ${total >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
           {total < 0 ? '(' : ''}{formatCurrency(Math.abs(total), fmtLocale)}{total < 0 ? ')' : ''}
@@ -1560,7 +1560,7 @@ function CashFlowTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLoc
       {!loading && data && displayed && (
         <div className="space-y-4">
           {/* Operating */}
-          <Card padding="none" className="overflow-hidden print:break-inside-avoid">
+          <Card padding="none" className="overflow-hidden">
             <SectionHeader
               title={isAr ? 'أ. التدفقات النقدية من الأنشطة التشغيلية' : 'A. Cash Flows from Operating Activities'}
               total={data.operating.total} color="bg-brand-50" />
@@ -1583,7 +1583,7 @@ function CashFlowTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLoc
           </Card>
 
           {/* Investing */}
-          <Card padding="none" className="overflow-hidden print:break-inside-avoid">
+          <Card padding="none" className="overflow-hidden">
             <SectionHeader
               title={isAr ? 'ب. التدفقات النقدية من الأنشطة الاستثمارية' : 'B. Cash Flows from Investing Activities'}
               total={data.investing.total} color="bg-amber-50" />
@@ -1602,7 +1602,7 @@ function CashFlowTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLoc
           </Card>
 
           {/* Financing */}
-          <Card padding="none" className="overflow-hidden print:break-inside-avoid">
+          <Card padding="none" className="overflow-hidden">
             <SectionHeader
               title={isAr ? 'ج. التدفقات النقدية من الأنشطة التمويلية' : 'C. Cash Flows from Financing Activities'}
               total={data.financing.total} color="bg-purple-50" />

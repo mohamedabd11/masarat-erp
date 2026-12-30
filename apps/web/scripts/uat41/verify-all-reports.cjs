@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),{createRequire}=require('node:module');
 const source=path.resolve(__dirname,'../..'),req=createRequire(source+'/package.json'),vr=createRequire(req.resolve('vitest/package.json')),{build}=createRequire(vr.resolve('vite/package.json'))('esbuild'),{chromium}=req('@playwright/test');
 const out=path.resolve(process.argv[2]||'/workspace/uat41-work/ui');fs.mkdirSync(out,{recursive:true});
-const port=Number(process.env.PORT||31371);
+const port=Number(process.env.PORT||31371),finalOnly=process.env.FINAL_OUTPUT_ONLY==='1',resultsName=finalOnly?'output-results.json':'all-results.json';
 const messages={ar:JSON.parse(fs.readFileSync(source+'/messages/ar.json')),en:JSON.parse(fs.readFileSync(source+'/messages/en.json'))};
 const stubs={
  'next-intl':`const messages=${JSON.stringify(messages)};export const useLocale=()=>new URLSearchParams(location.search).get('lang')||'en';export const useTranslations=(ns='')=>(key,values={})=>{const value=(ns?ns+'.':'')+key;let result=value.split('.').reduce((v,k)=>v?.[k],messages[useLocale()])??key;for(const [k,v]of Object.entries(values))result=String(result).replace('{'+k+'}',String(v));return result;};`,
@@ -17,9 +17,10 @@ async function main(){
  await build({stdin:{contents:entry,resolveDir:source,sourcefile:'uat41-ui.tsx',loader:'tsx'},outfile:out+'/fixture.js',bundle:true,platform:'browser',format:'iife',jsx:'automatic',tsconfig:source+'/tsconfig.json',define:{'process.env':JSON.stringify({NODE_ENV:'development'})},logLevel:'silent',plugins:[{name:'stubs',setup(b){b.onResolve({filter:/.*/},a=>stubs[a.path]?{path:a.path,namespace:'stub'}:undefined);b.onLoad({filter:/.*/,namespace:'stub'},a=>({contents:stubs[a.path],loader:'tsx',resolveDir:source}));}}]});
  const css=fs.readFileSync(out+'/fixture.css','utf8');
  const server=http.createServer((r,s)=>{if(r.url==='/fixture.js'){s.setHeader('content-type','application/javascript');return s.end(fs.readFileSync(out+'/fixture.js'))}const u=new URL(r.url,'http://local'),lang=u.searchParams.get('lang');s.end(`<html data-theme="${u.searchParams.get('theme')}" lang="${lang}" dir="${lang==='ar'?'rtl':'ltr'}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><main id="root" class="p-4"></main><script src="/fixture.js"></script></body></html>`)});
- await new Promise(r=>server.listen(port,'127.0.0.1',r));let browser;const results=process.env.RESUME==='1'&&fs.existsSync(out+'/all-results.json')?JSON.parse(fs.readFileSync(out+'/all-results.json')):[];
+ await new Promise(r=>server.listen(port,'127.0.0.1',r));let browser;const results=process.env.RESUME==='1'&&fs.existsSync(out+'/'+resultsName)?JSON.parse(fs.readFileSync(out+'/'+resultsName)):[];
  try{browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
- for(const lang of ['ar','en'])for(const theme of ['light'])for(const width of [1536])for(const length of ['short','long'])for(const kind of ['overview','trial','pl','bs','cashflow','equity','ar','ap','profit','booking-profit','supplier-profit','vat']){
+ for(const lang of ['ar','en'])for(const theme of ['light'])for(const width of [1536])for(const length of ['short','long'])for(const kind of (finalOnly?['trial','ar','cashflow']:['overview','trial','pl','bs','cashflow','equity','ar','ap','profit','booking-profit','supplier-profit','vat'])){
+  if(finalOnly&&length==='long'&&kind!=='cashflow')continue;
   if(results.some(r=>r.kind===kind&&r.lang===lang&&r.length===length&&r.PASS))continue;
   const page=await browser.newPage({viewport:{width,height:1000},colorScheme:theme==='light'?'dark':'light'}),errors=[],requests=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
   await page.route(/^https:\/\//,route=>route.abort());
@@ -63,9 +64,9 @@ async function main(){
    // Locale/theme/reload reuse the same validated report query, without persisting report data.
    const old=new URL(page.url());old.searchParams.set('lang',ar?'en':'ar');old.searchParams.set('theme','dark');await page.goto(old.href);await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>['Print','طباعة'].includes(x.textContent.trim()));return b&&!b.disabled;});assert.equal(await page.getByRole('tab',{selected:true}).getAttribute('id'),'report-tab-'+kind);
    if(kind==='trial'){const ratio=await page.evaluate(()=>{const row=[...document.querySelectorAll('tbody tr')].find(n=>n.className.includes('bg-blue-50'));if(!row)return 0;const cell=row.querySelector('td:last-child'),rgb=v=>v.match(/[\d.]+/g).slice(0,3).map(Number).map(n=>{n/=255;return n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4;}),lum=v=>{const c=rgb(v);return c[0]*0.2126+c[1]*0.7152+c[2]*0.0722;},a=lum(getComputedStyle(row).backgroundColor),b=lum(getComputedStyle(cell).color);return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);});assert.ok(ratio>=4.5,'populated category contrast '+ratio);await page.screenshot({path:out+`/populated-trial-dark-${lang}-${length}.png`,fullPage:true});}
-   assert.deepEqual(errors,[]);results.push({kind,lang,length,printFormats:['A4','Letter'],csv:true,localeThemeReload:true,PASS:true,writeCount:0});fs.writeFileSync(out+'/all-results.json',JSON.stringify(results,null,2));console.log(JSON.stringify(results.at(-1)));
+   assert.deepEqual(errors,[]);results.push({kind,lang,length,printFormats:['A4','Letter'],csv:true,localeThemeReload:true,PASS:true,writeCount:0});fs.writeFileSync(out+'/'+resultsName,JSON.stringify(results,null,2));console.log(JSON.stringify(results.at(-1)));
   }catch(e){await page.screenshot({path:out+`/FAIL-${kind}-${lang}-${theme}-${width}.png`,fullPage:true});throw e}finally{await page.close()}
  }
- }finally{await browser?.close();await new Promise(r=>server.close(r));fs.writeFileSync(out+'/all-results.json',JSON.stringify(results,null,2));console.log(JSON.stringify({cases:results.length,passed:results.filter(x=>x.PASS).length}))}
+ }finally{await browser?.close();await new Promise(r=>server.close(r));fs.writeFileSync(out+'/'+resultsName,JSON.stringify(results,null,2));console.log(JSON.stringify({cases:results.length,passed:results.filter(x=>x.PASS).length}))}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

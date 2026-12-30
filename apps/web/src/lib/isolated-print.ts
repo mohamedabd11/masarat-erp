@@ -44,6 +44,7 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       [data-print-heading] h1 {font-size:16pt;font-weight:bold;margin:2mm 0;}
       [data-print-content] {color:#111!important;} [data-print-content] * {color:inherit!important;background:transparent!important;}
       [data-print-content] table {width:100%;} thead {display:table-header-group;} tfoot {display:table-row-group;break-inside:avoid;} tr, [data-print-keep], h1,h2,h3 {break-inside:avoid;}
+      [data-print-section-heading] {break-inside:avoid;break-after:avoid;} [data-print-section-heading]+div>div {break-inside:avoid;}
       h1,h2,h3 {break-after:avoid;} [data-print-content] .overflow-x-auto {overflow:visible!important;}
       [data-print-content] input,[data-print-content] button,[data-print-content] select,[data-print-content] textarea {display:none!important;}
       [data-print-content] a {text-decoration:none;color:inherit;} img {max-width:100%;}
