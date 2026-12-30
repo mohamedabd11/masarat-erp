@@ -959,6 +959,8 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
     ]);
     downloadCSV([
       [reportTitle('bs', isAr)],
+      [isAr ? 'كما في تاريخ' : 'As of date', asOf],
+      [isAr ? 'مستوى عرض الحسابات' : 'Account display depth', reportDepth === 'all' ? (isAr ? 'الكل' : 'All') : reportDepth],
       isAr
         ? ['التصنيف', 'الكود', 'الحساب', 'المستوى', 'نوع السطر', 'الرصيد (ر.س)']
         : ['Classification', 'Code', 'Account', 'Level', 'Row Type', 'Balance (SAR)'],
@@ -969,6 +971,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
       [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي الأصول' : 'Total assets', '', '', totalAssets / 100],
       [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي الالتزامات' : 'Total liabilities', '', '', totalLiabilities / 100],
       [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي حقوق الملكية شامل النتيجة غير المقفلة' : 'Total equity including unclosed result', '', '', data!.totalEquity / 100],
+      [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي الالتزامات وحقوق الملكية' : 'Total liabilities and equity', '', '', totalLiabEquity / 100],
     ], reportFileName('bs', isAr, asOf));
   }
 

@@ -50,6 +50,9 @@ export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChang
     downloadCSV([
       [reportTitle('ar', isAr)],
       [isAr ? 'كما في تاريخ' : 'As of date', asOf],
+      [isAr ? 'نطاق تفاصيل العملاء' : 'Customer detail scope', search.trim() ? (isAr ? 'نتائج البحث' : 'Search results') : (isAr ? 'كل العملاء' : 'All customers')],
+      [isAr ? 'عدد العملاء في الملف' : 'Customers in this file', filtered.length],
+      [isAr ? 'رصيد الفواتير المفتوحة للوكالة (ر.س)' : 'Agency open invoice balance (SAR)', summary.totalOutstanding / 100],
       [isAr ? 'العميل' : 'Customer', isAr ? 'عدد الفواتير' : 'Invoices', isAr ? 'حالي وحتى 30' : 'Current to 30', '31-60', '61-90', '91+', isAr ? 'الإجمالي' : 'Total'],
       ...filtered.map((row) => [
         isAr ? row.customerNameAr : (row.customerNameEn || row.customerNameAr),
@@ -61,7 +64,8 @@ export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChang
         row.totalOutstanding / 100,
       ]),
       [],
-      [isAr ? 'رصيد دفتر الحسابات 1120' : 'GL account 1120', '', '', '', '', '', (reconciliation?.glReceivableBalance ?? 0) / 100],
+      [isAr ? 'مطابقة دفتر الأستاذ لكامل الوكالة' : 'Agency-wide ledger reconciliation'],
+      [isAr ? 'رصيد دفتر الحسابات 1120' : 'GL account 1120', (reconciliation?.glReceivableBalance ?? 0) / 100],
       ...(reconciliation && reconciliation.difference !== null ? [
         [isAr ? 'الافتتاحي دون تاريخ استحقاق' : 'Unaged opening', reconciliation.openingBalanceHalalas / 100],
         [isAr ? 'إجمالي ذمم الوكالة' : 'Agency receivables', reconciliation.subledgerTotal / 100],

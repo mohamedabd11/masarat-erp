@@ -163,6 +163,10 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
       : isAr ? ['إجمالي مدين', 'إجمالي دائن', 'رصيد مدين', 'رصيد دائن'] : ['Total Debit', 'Total Credit', 'Debit Balance', 'Credit Balance'];
     downloadCSV([
       [reportTitle('trial', isAr)],
+      [isAr ? 'كما في تاريخ' : 'As of date', data.asOf],
+      ...(data.from ? [[isAr ? 'من تاريخ' : 'From', data.from]] : []),
+      [isAr ? 'مستوى عرض الحسابات' : 'Account display depth', reportDepth === 'all' ? (isAr ? 'الكل' : 'All') : reportDepth],
+      [isAr ? 'العملة' : 'Currency', 'SAR'],
       [...accountColumns, ...amountColumns],
       ...rows.map(row => [
         row.code,
@@ -174,6 +178,12 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
         Math.max(0, row.totalDebit - row.totalCredit) / 100,
         Math.max(0, row.totalCredit - row.totalDebit) / 100,
       ]),
+      ['', isAr ? 'الإجمالي الكلي' : 'Grand Total', '', '',
+        (activity ? data.grandPeriodDebit : grandTotalDebit) / 100,
+        (activity ? data.grandPeriodCredit : grandTotalCredit) / 100,
+        balanceTotals.balanceDebit / 100,
+        balanceTotals.balanceCredit / 100,
+      ],
     ], reportFileName('trial', isAr, `${activity ? (isAr ? 'حركة-الفترة-' : 'period-activity-') : ''}${data.from ? data.from + '-' : ''}${data.asOf}`));
   }
 

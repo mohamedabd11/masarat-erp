@@ -63,6 +63,13 @@ async function main(){
    assert.equal(await page.getByRole('tab',{selected:true}).getAttribute('id'),'report-tab-'+kind);
    const dl=page.waitForEvent('download').then(value=>({value}),error=>({error}));if(['overview','profit','vat'].includes(kind)){await page.getByRole('button',{name:ar?'تصدير':'Export',exact:true}).click();await page.getByRole('button',{name:ar?'تصدير CSV':'Export CSV',exact:true}).click();}else await page.getByRole('button',{name:kind==='ar'?'CSV':ar?'تصدير CSV':'Export CSV',exact:true}).click();
    const outcome=await dl;if(outcome.error)throw outcome.error;const download=outcome.value;assert.ok(download.suggestedFilename().endsWith('.csv'));await download.saveAs(out+`/all-${kind}-${lang}-${length}.csv`);
+   if(['ar','bs','trial'].includes(kind)){
+    const csv=fs.readFileSync(out+`/all-${kind}-${lang}-${length}.csv`,'utf8');
+    const labels=kind==='ar'?(ar?['نطاق تفاصيل العملاء','مطابقة دفتر الأستاذ لكامل الوكالة']:['Customer detail scope','Agency-wide ledger reconciliation'])
+      :kind==='bs'?(ar?['كما في تاريخ','إجمالي الالتزامات وحقوق الملكية']:['As of date','Total liabilities and equity'])
+      :(ar?['كما في تاريخ','الإجمالي الكلي']:['As of date','Grand Total']);
+    for(const label of labels) assert.ok(csv.includes('"'+label+'"'));
+   }
    if(kind==='ap'){
     const csv=fs.readFileSync(out+`/all-${kind}-${lang}-${length}.csv`,'utf8');
     assert.ok(csv.includes(ar?'"طرح الأرصدة المستردة من الموردين","-230.33"':'"Less supplier recoverables","-230.33"'));
