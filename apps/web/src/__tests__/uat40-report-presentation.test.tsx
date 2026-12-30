@@ -46,12 +46,12 @@ beforeEach(() => {
     if (p === '/api/settings') return Response.json({ agency: { plan: 'active', subscriptionStatus: 'active', subscriptionEndDate: '2099-01-01', isVatRegistered: true, vatRate: 15 }, user: { role: 'owner', permissions: null }, overrides: [] });
     if (p.endsWith('/access')) return Response.json(accessStatus === 200 ? { uid: fixture.user.uid, agencyId: fixture.user.agencyId, role: 'owner' } : { error: 'denied' }, { status: accessStatus });
     if (p === '/api/accounting/coa') return Response.json({ accounts: [] });
-    if (p === '/api/reports/dashboard') return Response.json({ monthly: [], typeMix: [], period: { from: '2026-01-01', to: '2026-12-29' } });
+    if (p === '/api/reports/dashboard') return Response.json({ monthly: [{ month: 1, bookings: 0, documents: 1, rev: 10000, vat: 1500, grandTotal: 11500, revenue: 10000, expenses: 0, netIncome: 10000, hasLedgerActivity: true }], typeMix: [], period: { from: '2026-01-01', to: '2026-12-29' } });
     if (p === '/api/reports/equity-movement') return Response.json({ period, comparisonPeriod: { from: '2025-01-01', to: '2025-12-29' }, currency: 'SAR', current: { rows: [{ code: '3100', nameEn: 'Capital', nameAr: 'رأس المال', opening: 0, movement: 3150, closing: 3150 }], totals: { opening: 0, movement: 3150, closing: 3150 }, reconciled: true, difference: 0 }, comparison: { rows: [], totals: { opening: 0, movement: 0, closing: 0 }, reconciled: true, difference: 0 } });
     if (p === '/api/reports/pl') return Response.json({ period, revenue: [{ code: '4100', nameEn: 'Revenue', nameAr: 'إيراد', balance: 141050 }], expenses: [{ code: '5000', nameEn: 'Expense', nameAr: 'مصروف', balance: 287900 }], totalRevenue: 141050, totalExpenses: 287900, netIncome: -146850 });
     if (p === '/api/reports/cash-flow') return Response.json({ period, operating: { netIncome: -146850, adjustments: [], total: 3150 }, investing: { lines: [], total: 0 }, financing: { lines: [], total: 0 }, netCashChange: 3150, exchangeRateEffect: 0, cashAndBankChange: 3150, difference: 0, isReconciled: true, unclassified: [] });
     if (p === '/api/accounting/trial-balance') return Response.json({ asOf: u.searchParams.get('asOf'), from: period.from, rows: [], accounts: [], grandTotalDebit: 951846, grandTotalCredit: 951846, grandPeriodDebit: 951846, grandPeriodCredit: 951846, isBalanced: true });
-    if (p === '/api/reports/vat-return') return Response.json({ period, sales: { count: 1, netAmount: 10000, vatAmount: 1500, grossAmount: 11500 }, creditNotes: { count: 0, netAmount: 0, vatAmount: 0 }, purchases: { count: 0, netAmount: 0, vatAmount: 0, linkedInputVat: 0, inputVatDifference: 0, unmatchedCount: 0 }, summary: { standardRatedSales: 10000, zeroRatedSales: 0, exemptSales: 0, outOfScopeSales: 0, unclassifiedSales: 0, unclassifiedCount: 0, outputVat: 1500, inputVat: 0, netVatPayable: 1500 }, reconciliation: { outputVatFromInvoices: 1500, outputVatFromGl: 1500, difference: 0, reconciled: true } });
+    if (p === '/api/reports/vat-return') return Response.json({ period, sales: { count: 1, netAmount: 10000, vatAmount: 1500, grossAmount: 11500 }, creditNotes: { count: 0, netAmount: 0, vatAmount: 0 }, purchases: { count: 0, netAmount: 0, vatAmount: 0, linkedInputVat: 0, inputVatDifference: 0, unmatchedCount: 0 }, summary: { standardRatedSales: 10000, zeroRatedSales: 0, exemptSales: 0, outOfScopeSales: 0, unclassifiedSales: 0, unclassifiedCount: 0, outputVat: 1500, inputVat: 300, netVatPayable: 1200 }, reconciliation: { outputVatFromInvoices: 1500, outputVatFromGl: 1500, difference: 0, reconciled: true } });
     throw Error('Unexpected request: ' + p);
   }); vi.stubGlobal('fetch', send);
 });
@@ -132,4 +132,15 @@ it.each(['range-change', 'unmount'])('ignores a late authorization response afte
   if (reason === 'unmount') await mount(null); else await mount(<Probe view="new" />);
   finish(Response.json({ uid: fixture.user.uid, agencyId: fixture.user.agencyId, role: 'owner' }));
   await pending; expect(commit).not.toHaveBeenCalled(); expect(alert).not.toHaveBeenCalled();
+});
+
+it.each(['ar', 'en'])('distinguishes net output VAT from net VAT payable in %s without changing the figures', async lang => {
+  fixture.locale = lang; await mount();
+  const outputLabel = lang === 'ar' ? 'صافي ضريبة المخرجات' : 'Net Output VAT';
+  expect(host.textContent).toContain(outputLabel);
+  expect(host.textContent).toContain(lang === 'ar' ? 'قبل خصم ضريبة المدخلات' : 'before input VAT');
+  expect(host.textContent).not.toContain('صافي ضريبة الفواتير');
+  await selectTab('vat');
+  expect(host.textContent).toContain(lang === 'ar' ? 'صافي ضريبة القيمة المضافة المستحقة' : 'Net VAT Payable');
+  expect(host.textContent).toContain('12.00');
 });

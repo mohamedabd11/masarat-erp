@@ -18,7 +18,7 @@ async function main(){
  const server=http.createServer((r,s)=>{if(r.url==='/fixture.js'){s.setHeader('content-type','application/javascript');return s.end(fs.readFileSync(out+'/fixture.js'))}const u=new URL(r.url,'http://local'),lang=u.searchParams.get('lang');s.end(`<html data-theme="${u.searchParams.get('theme')}" lang="${lang}" dir="${lang==='ar'?'rtl':'ltr'}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><main id="root" class="p-4"></main><script src="/fixture.js"></script></body></html>`)});
  await new Promise(r=>server.listen(port,'127.0.0.1',r));let browser;const results=[];
  try{browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
- for(const lang of ['ar','en'])for(const theme of ['light','dark'])for(const width of (process.env.VAT_PRINT_ONLY?[1363]:[360,390,430,1363]))for(const kind of (process.env.VAT_PRINT_ONLY?['vat']:width<640?['equity','pl','vat']:['equity','pl','cashflow','trial','vat'])){
+ for(const lang of ['ar','en'])for(const theme of ['light','dark'])for(const width of (process.env.VAT_PRINT_ONLY?[1363]:process.env.VAT_TERMS?[360,1363]:[360,390,430,1363]))for(const kind of (process.env.VAT_PRINT_ONLY?['vat']:process.env.VAT_TERMS?['overview','profit']:width<640?['equity','pl','vat']:['equity','pl','cashflow','trial','vat'])){
   const page=await browser.newPage({viewport:{width,height:1000},colorScheme:theme==='light'?'dark':'light'}),errors=[],requests=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
   await page.route(/^https:\/\//,route=>route.abort());
   await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),p=url.pathname;requests.push({p,url:request.url(),method:request.method()});assert.equal(request.method(),'GET','No financial writes');let data;
@@ -37,10 +37,17 @@ async function main(){
    await route.fulfill({json:data});
   });
   try{
-   const ar=lang==='ar',names={equity:ar?'حركة حقوق الملكية':'Equity Movement',pl:ar?'قائمة الدخل':'Income Statement',cashflow:ar?'قائمة التدفقات النقدية':'Statement of Cash Flows',trial:ar?'ميزان المراجعة':'Trial Balance',vat:ar?'إقرار ضريبة القيمة المضافة':'VAT Return'};
+   const ar=lang==='ar',names={overview:ar?'نظرة عامة':'Overview',profit:ar?'تحليل الربحية':'Profitability Analysis',equity:ar?'حركة حقوق الملكية':'Equity Movement',pl:ar?'قائمة الدخل':'Income Statement',cashflow:ar?'قائمة التدفقات النقدية':'Statement of Cash Flows',trial:ar?'ميزان المراجعة':'Trial Balance',vat:ar?'إقرار ضريبة القيمة المضافة':'VAT Return'};
    await page.goto(`http://127.0.0.1:${port}/?lang=${lang}&theme=${theme}`);await page.locator('[data-ready]').waitFor();
    const choose=async id=>{if(width<640)await page.getByLabel(ar?'اختر التقرير':'Choose a report',{exact:true}).selectOption(id);else await page.getByRole('tab',{name:names[id],exact:true}).click();};
    await choose(kind);const panel=page.getByRole('tabpanel',{name:names[kind],exact:true});
+   if(process.env.VAT_TERMS){
+    const label=ar?'صافي ضريبة المخرجات':'Net Output VAT';await panel.getByText(label,{exact:true}).waitFor();await panel.getByText(ar?'بعد الإشعارات وقبل خصم ضريبة المدخلات':'After notes, before input VAT',{exact:true}).waitFor();
+    const figures=await panel.locator('p.tabular-nums').evaluateAll(ns=>ns.map(n=>({text:n.textContent,overflow:n.scrollWidth>n.clientWidth+1})));assert.equal(figures.length,4);assert.ok(figures.every(n=>!n.overflow));assert.ok(figures.some(n=>n.text.includes('616.14')));
+    const dl=page.waitForEvent('download');await page.getByRole('button',{name:ar?'تصدير':'Export',exact:true}).click();await page.getByRole('button',{name:ar?'تصدير Excel / CSV':'Export Excel / CSV',exact:true}).click();const download=await dl;const csvFile=out+`/${kind}-${lang}-${theme}-${width}.csv`;await download.saveAs(csvFile);const csv=fs.readFileSync(csvFile,'utf8');assert.ok(csv.includes(label));assert.ok(csv.includes(ar?'قبل خصم المدخلات':'before input VAT'));assert.ok(csv.includes('616.14'));
+    if(width===1363&&theme==='light'){await page.emulateMedia({media:'print'});await page.pdf({path:out+`/${kind}-${lang}-${theme}.pdf`,format:'A4',printBackground:true});await page.emulateMedia({media:'screen'});}
+    await page.screenshot({path:out+`/${kind}-${lang}-${theme}-${width}.png`,fullPage:true});assert.deepEqual(errors,[]);results.push({kind,lang,theme,width,PASS:true,writeCount:0,csvFileName:download.suggestedFilename(),outputVatBeforeInputVat:true,fullAmounts:true});continue;
+   }
    const result=panel.locator(kind==='pl'?'p.tabular-nums':['cashflow','vat'].includes(kind)?'.tabular-nums':'table').first();await result.waitFor();
    assert.equal(await page.locator('[role=tablist]').textContent().then(t=>t.includes('ZATCA')),false);
    const title=panel.getByRole('heading',{name:names[kind],exact:true});await title.waitFor();assert.equal(await page.title(),names[kind]);

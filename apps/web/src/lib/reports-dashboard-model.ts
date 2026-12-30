@@ -59,10 +59,10 @@ export function dashboardCsvRows(rows: readonly DashboardMonth[], period: Report
   return [
     [isAr ? 'من' : 'From', period.from, isAr ? 'إلى' : 'To', period.to],
     [isAr ? 'أساس الفترة: إنشاء الحجز بتوقيت الرياض شامل الملغى في العدد، إصدار الفاتورة، تاريخ القيد المحاسبي' : 'Period basis: Riyadh booking creation (count includes cancellations), invoice issue date, journal date'],
-    [isAr ? 'المبالغ بالريال السعودي؛ الفواتير بعد الإشعارات، والربح من القيود المرحلة دون قيود الإقفال' : 'Amounts in SAR; invoices net of notes; profit from posted journals excluding closing entries'],
+    [isAr ? 'المبالغ بالريال السعودي؛ الفواتير بعد الإشعارات، وضريبة المخرجات قبل خصم المدخلات، والربح من القيود المرحلة دون قيود الإقفال' : 'Amounts in SAR; invoices net of notes; output VAT before input VAT; profit from posted journals excluding closing entries'],
     isAr
-      ? ['الشهر', 'الحجوزات', 'مستندات الفوترة', 'صافي الفواتير دون الضريبة', 'ضريبة الفواتير', 'صافي الفواتير شامل الضريبة', 'الإيرادات المحاسبية', 'المصروفات المحاسبية', 'صافي الربح / الخسارة']
-      : ['Month', 'Bookings', 'Invoice documents', 'Net invoices excl. VAT', 'Invoice VAT', 'Net invoices incl. VAT', 'Accounting revenue', 'Accounting expenses', 'Net profit / loss'],
+      ? ['الشهر', 'الحجوزات', 'مستندات الفوترة', 'صافي الفواتير دون الضريبة', 'صافي ضريبة المخرجات', 'صافي الفواتير شامل الضريبة', 'الإيرادات المحاسبية', 'المصروفات المحاسبية', 'صافي الربح / الخسارة']
+      : ['Month', 'Bookings', 'Invoice documents', 'Net invoices excl. VAT', 'Net Output VAT', 'Net invoices incl. VAT', 'Accounting revenue', 'Accounting expenses', 'Net profit / loss'],
     ...rows.map(row => [`${period.from.slice(0, 4)}-${String(row.month).padStart(2, '0')}`, ...values(row)]),
     [isAr ? 'الإجمالي' : 'Total', ...values(dashboardTotals(rows))],
   ];

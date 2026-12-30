@@ -212,7 +212,7 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
           label={isAr ? 'صافي الربح / الخسارة' : 'Net Profit / Loss'} value={formatCurrency(totalNet, fmtLocale)}
           sub={isAr ? 'من القيود المحاسبية المرحلة' : 'From posted accounting journals'} />
         <KpiCard icon={<Receipt size={20} />} iconBg="bg-amber-50" iconColor="text-amber-600"
-          label={isAr ? 'صافي ضريبة الفواتير' : 'Net Invoice VAT'} value={formatCurrency(totalVat, fmtLocale)}
+          label={isAr ? 'صافي ضريبة المخرجات' : 'Net Output VAT'} value={formatCurrency(totalVat, fmtLocale)}
           sub={isAr ? 'بعد الإشعارات وقبل خصم ضريبة المدخلات' : 'After notes, before input VAT'} />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -715,7 +715,7 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
       noteEn: 'Net movement on input VAT account 1230 after reversals',
       base: 0, vat: inputVat },
     { box: '13', highlight: 'net-due',
-      labelAr: 'صافي الضريبة المستحقة',
+      labelAr: 'صافي ضريبة القيمة المضافة المستحقة',
       labelEn: 'Net VAT Due',
       noteAr: 'المبلغ المستحق للدفع لهيئة الزكاة والضريبة والجمارك',
       noteEn: 'Amount payable to ZATCA',
@@ -811,7 +811,7 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
       <VATSection title={isAr ? 'القسم الثاني — المشتريات وضريبة المدخلات' : 'Part II — Purchases & Input VAT'}
         boxes={inputBoxes} accentBg="bg-sky-50" accentBorder="border-sky-200" isAr={isAr} fmtLocale={fmtLocale} />
 
-      <VATSection title={isAr ? 'القسم الثالث — صافي الضريبة المستحقة' : 'Part III — Net VAT Due'}
+      <VATSection title={isAr ? 'القسم الثالث — صافي ضريبة القيمة المضافة المستحقة' : 'Part III — Net VAT Due'}
         boxes={netBoxes} accentBg="bg-emerald-50" accentBorder="border-emerald-200" isAr={isAr} fmtLocale={fmtLocale} />
 
       {/* Summary + submit */}
@@ -835,7 +835,7 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
             <span className="font-bold font-mono tabular-nums text-sky-700">{formatCurrency(inputVat, fmtLocale)}</span>
           </div>
           <div className="flex items-center justify-between pt-1">
-            <span className="text-base font-black text-slate-900">{isAr ? 'صافي الضريبة المستحقة' : 'Net VAT Payable'}</span>
+            <span className="text-base font-black text-slate-900">{isAr ? 'صافي ضريبة القيمة المضافة المستحقة' : 'Net VAT Payable'}</span>
             <span className="text-xl font-black text-emerald-700 tabular-nums font-mono">
               {formatCurrency(netVat, fmtLocale)}
             </span>
@@ -1092,7 +1092,8 @@ function ProfitabilityTab({ monthly, typeMix, loading, error, isAr, fmtLocale }:
         <KpiCard icon={<TrendingUp size={20} />} iconBg="bg-brand-50" iconColor="text-brand-600"
           label={isAr ? 'صافي الفواتير قبل الضريبة' : 'Net Invoices excl. VAT'} value={formatCurrency(totalRev, fmtLocale)} />
         <KpiCard icon={<Receipt size={20} />} iconBg="bg-amber-50" iconColor="text-amber-600"
-          label={isAr ? 'صافي ضريبة الفواتير' : 'Net Invoice VAT'} value={formatCurrency(totalVat, fmtLocale)} />
+          label={isAr ? 'صافي ضريبة المخرجات' : 'Net Output VAT'} value={formatCurrency(totalVat, fmtLocale)}
+          sub={isAr ? 'بعد الإشعارات وقبل خصم ضريبة المدخلات' : 'After notes, before input VAT'} />
         <KpiCard icon={<Wallet size={20} />} iconBg="bg-sky-50" iconColor="text-sky-600"
           label={isAr ? 'إيرادات الشهر' : 'Accounting Revenue'} value={formatCurrency(totalRevenue, fmtLocale)} />
         <KpiCard icon={<Scale size={20} />} iconBg={totalNet >= 0 ? 'bg-emerald-50' : 'bg-red-50'}
@@ -1897,7 +1898,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
           [isAr ? 'ضريبة المدخلات' : 'Input VAT', '', d.summary.inputVat / 100],
           [(isAr ? 'سندات بلا قيد مرحّل مطابق (' : 'Unmatched vouchers (') + d.purchases.unmatchedCount + ')', '', ''],
           [isAr ? 'فرق ضريبة المدخلات عن قيود الصرف' : 'Input VAT difference from vouchers', '', d.purchases.inputVatDifference / 100],
-          [isAr ? 'صافي الضريبة المستحقة' : 'Net VAT due', 0, d.summary.netVatPayable / 100],
+          [isAr ? 'صافي ضريبة القيمة المضافة المستحقة' : 'Net VAT due', 0, d.summary.netVatPayable / 100],
           [isAr ? 'فرق المطابقة مع الفواتير' : 'Invoice reconciliation difference', 0, d.reconciliation.difference / 100],
         ], reportFileName('vat', isAr, `${vatRange.from}-${vatRange.to}`));
       } else if (activeTab === 'profit') {
