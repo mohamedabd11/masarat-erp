@@ -73,6 +73,11 @@ async function main(){
    }
    await page.getByRole('button',{name:ar?'طباعة':'Print',exact:true}).last().click();await page.waitForFunction(()=>!!window.printHTML);
    const html=await page.evaluate(()=>window.printHTML),text=await page.evaluate(()=>window.printText);assert.ok(text.includes('SAR'));assert.ok(text.includes('وكالة اصطناعية')||text.includes('Synthetic Agency'),'authorized registered agency name');assert.ok(!/<(input|button|select|textarea)\b/.test(html));assert.ok(!text.includes('Choose a report'));assert.ok(!text.includes('Export CSV'));
+   if(kind==='cashflow'){
+    assert.ok(html.includes('data-print-compact-report'));
+    assert.ok(!html.includes('data-print-redundant'));
+    assert.equal((html.match(/<header data-print-heading=/g)||[]).length,1);
+   }
    fs.writeFileSync(out+`/all-${kind}-${lang}-${length}.html`,html);const paper=await browser.newPage();await paper.route(/^https:\/\//,r=>r.abort());await paper.setContent(html);for(const format of ['A4','Letter'])await paper.pdf({path:out+`/all-${kind}-${lang}-${length}-${format}.pdf`,format,printBackground:true});await paper.close();
    if(length==='short')await page.screenshot({path:out+`/all-${kind}-${lang}.png`,fullPage:true});
    // Locale/theme/reload reuse the same validated report query, without persisting report data.

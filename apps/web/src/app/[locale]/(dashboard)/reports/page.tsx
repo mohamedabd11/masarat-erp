@@ -1985,7 +1985,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
       <ReportTabs items={visibleTabs} active={activeTab} onChange={setActiveTab} isAr={isAr} />
       <section id="report-panel" role="tabpanel" aria-label={reportTitle(activeTab, isAr)}>
         <p className="mb-3 text-sm text-content-secondary print:hidden">{REPORT_CATEGORY[REPORT_CATALOG[activeTab].category][isAr ? 'ar' : 'en']}</p>
-        {!['pl', 'bs', 'vat', 'trial'].includes(activeTab) && <h2 className="mb-4 text-lg font-bold text-content-primary">{reportTitle(activeTab, isAr)}</h2>}
+        {!['pl', 'bs', 'vat', 'trial'].includes(activeTab) && <h2 data-print-redundant className="mb-4 text-lg font-bold text-content-primary">{reportTitle(activeTab, isAr)}</h2>}
         {activeTab === 'overview' && (
           <OverviewTab monthly={monthly} typeMix={typeMix} loading={loadingReports}
             error={reportsError} period={reportsPeriod} year={year} setYear={setYear} isAr={isAr} fmtLocale={fmtLocale} />
