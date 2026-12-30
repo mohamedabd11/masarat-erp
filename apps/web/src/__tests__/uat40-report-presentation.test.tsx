@@ -144,3 +144,15 @@ it.each(['ar', 'en'])('distinguishes net output VAT from net VAT payable in %s w
   expect(host.textContent).toContain(lang === 'ar' ? 'صافي ضريبة القيمة المضافة المستحقة' : 'Net VAT Payable');
   expect(host.textContent).toContain('12.00');
 });
+
+// Changing URL-bound display depth cancels output even without a view remount.
+it.each(['prepare', 'authorization'])('cancels a late export after a report query changes during %s', async phase => {
+  let run!: ReturnType<typeof useReportOutput>['run']; const commit = vi.fn();
+  function Probe() { run = useReportOutput('standard', false, 'same-view').run; return null; }
+  window.history.replaceState(null, '', '/en/reports?report=trial&trialDepth=3');
+  await mount(<Probe />); let finish!: () => void;
+  if (phase === 'authorization') send.mockImplementationOnce(async () => { await new Promise<void>(resolve => { finish = resolve; }); return Response.json({ uid: fixture.user.uid, agencyId: fixture.user.agencyId, role: 'owner' }); });
+  const pending = run(async () => { if (phase === 'prepare') await new Promise<void>(resolve => { finish = resolve; }); return commit; });
+  await settle(); window.history.replaceState(null, '', '/en/reports?report=trial&trialDepth=all'); finish(); await pending;
+  expect(commit).not.toHaveBeenCalled(); expect(alert).not.toHaveBeenCalled();
+});

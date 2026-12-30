@@ -27,7 +27,7 @@ export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChang
 
   const ready = !loading && !error && !!reconciliation && asOf === selectedDate;
   useReportReadiness(ready, onOutputReady);
-  const { downloadCSV } = useReportOutput('standard', isAr, asOf, ready);
+  const { downloadCSV } = useReportOutput('standard', isAr, JSON.stringify([asOf, search]), ready);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();

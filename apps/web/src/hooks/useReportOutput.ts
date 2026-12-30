@@ -40,7 +40,8 @@ export function useReportOutput(scope: OutputScope, isAr: boolean, view: string 
   async function run(prepare: (signal: AbortSignal) => Promise<() => void | Promise<void>>) {
     const signal = active.current?.signal;
     if (!enabled || !signal || signal.aborted || !reportSubject) return;
-    const isCurrent = () => !signal.aborted && currentView.current === key;
+    const locationAtStart = window.location.href;
+    const isCurrent = () => !signal.aborted && currentView.current === key && window.location.href === locationAtStart;
     try {
       const auth = getAuth(getApp());
       const original = auth.currentUser;
