@@ -17,7 +17,7 @@ export function ReportTabs({ items, active, onChange, isAr }: {
         </optgroup>)}
       </select>
     </label>
-    <div role="tablist" aria-label={isAr ? 'التقارير' : 'Reports'} className="hidden gap-1 overflow-x-auto border-b border-surface-border pb-px sm:flex"
+    <div role="tablist" aria-label={isAr ? 'التقارير' : 'Reports'} className="hidden flex-wrap gap-2 border-b border-surface-border pb-px sm:flex"
       onKeyDown={event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();

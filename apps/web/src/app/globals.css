@@ -342,6 +342,22 @@ html[data-theme='dark'] .shadow-lg,
 html[data-theme='dark'] .shadow-xl,
 html[data-theme='dark'] .shadow-2xl { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important; }
 
+/* Translucent semantic surfaces must stay paired with dark-theme text.
+   Screen-only: the separately reviewed invoice paper styles are unchanged. */
+@media screen {
+  html[data-theme='dark'] [class*="bg-blue-50/"],
+  html[data-theme='dark'] [class*="bg-red-50/"],
+  html[data-theme='dark'] [class*="bg-purple-50/"],
+  html[data-theme='dark'] [class*="bg-emerald-50/"],
+  html[data-theme='dark'] [class*="bg-amber-50/"],
+  html[data-theme='dark'] [class*="bg-brand-50/"],
+  html[data-theme='dark'] [class*="bg-sky-50/"],
+  html[data-theme='dark'] [class*="bg-slate-50/"],
+  html[data-theme='dark'] [class*="bg-slate-100/"] { background-color: var(--surface-elevated) !important; }
+  html[data-theme='dark'] .text-blue-800 { color: #7dd3fc !important; }
+  html[data-theme='dark'] .text-purple-800 { color: #c4b5fd !important; }
+}
+
 /* Financial reports have a paper presentation independent of screen theme.
    Scoped to reports; the separately accepted invoice print template is intact. */
 @media print {

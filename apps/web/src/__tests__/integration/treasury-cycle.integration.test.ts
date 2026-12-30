@@ -72,7 +72,7 @@ async function fx(twoRates=true) {
     });
   }
 }
-const runFx = (dryRun=false) => revalue(req({revaluationDate:today,dryRun}));
+const runFx = (dryRun=false) => revalue(req({revaluationDate:today,dryRun,acknowledgeRateDates:true}));
 
 describe.skipIf(SKIP_IF_NO_DB)('treasury route and ledger integrity',()=>{
   it('round trips currency names and distinct rates and keeps revaluation on the reference rate', async () => {

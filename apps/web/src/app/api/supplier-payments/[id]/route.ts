@@ -24,8 +24,10 @@ export async function GET(request: Request, { params }: { params: { id: string }
       }).from(journalLines).where(and(eq(journalLines.agencyId, agencyId), eq(journalLines.entryId, entry.id)))
         .orderBy(journalLines.sortOrder),
     } : null;
+    const [originalPayment] = payment.originalPaymentId ? await db.select({ id: supplierPayments.id, voucherNumber: supplierPayments.voucherNumber,
+      reference: supplierPayments.reference }).from(supplierPayments).where(and(eq(supplierPayments.id, payment.originalPaymentId), eq(supplierPayments.agencyId, agencyId))) : [];
     const correction = await findVoucherReclassification(db, agencyId, payment.id);
-    return NextResponse.json({ payment, journal, correction,
+    return NextResponse.json({ payment, journal, correction, originalPayment: originalPayment ?? null,
       eligibleForCorrection: !correction && !!entry?.isPosted && entry.source === 'payment' && entry.sourceId === payment.id
         && canReclassifyExpense(payment, journal?.lines ?? []),
     });

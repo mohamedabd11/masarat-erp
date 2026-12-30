@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { eq, and, desc } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { exchangeRates } from '@/lib/schema';
+import { exchangeRates, auditLog } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
+import { rateProvenance } from '@/lib/fx-provenance';
 import { isIsoDateOnly, normalizeCurrencyCode, storedExchangeRate } from '@/lib/fx';
 
 // GET /api/banking/rates?currency=USD&toCurrency=SAR
@@ -21,8 +22,14 @@ export async function GET(request: Request) {
       .where(and(...conditions))
       .orderBy(desc(exchangeRates.effectiveDate));
 
+    const sources = await rateProvenance(agencyId, rows);
+    const evidence = (row: typeof rows[number]) => sources.get(row.id) ?? { source: 'unrecorded', recordedAt: null };
+    if (url.searchParams.get('view') === 'stored') return NextResponse.json({ rates: rows.map(row => ({ ...row, ...evidence(row) })), providerConnected: false });
+
     // Express the stored rate (× 10000) back as a decimal for the caller
     const rates = rows.map((r: typeof rows[number]) => ({
+      ...evidence(r),
+      createdAt: r.createdAt,
       id:            r.id,
       fromCurrency:  r.fromCurrency,
       toCurrency:    r.toCurrency,
@@ -46,7 +53,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { agencyId, role } = await verifyAuth(request);
+    const { uid, agencyId, role } = await verifyAuth(request);
     assertRole(role, [...ROLES_ACCOUNTANT_UP]);
     const body = await request.json() as {
       fromCurrency: string; toCurrency?: string; rate: number; effectiveDate: string;
@@ -78,6 +85,8 @@ export async function POST(request: Request) {
         nameEn: typeof body.nameEn === 'string' ? body.nameEn.trim().slice(0, 100) || null : null,
         symbol: typeof body.symbol === 'string' ? body.symbol.trim().slice(0, 12) || null : null,
       });
+      await tx.insert(auditLog).values({ id: crypto.randomUUID(), agencyId, userId: uid, action: 'create', resource: 'exchange_rate', resourceId: id,
+        after: { source: 'manual', rate: storedRate, effectiveDate: body.effectiveDate } });
     });
     return NextResponse.json({ success: true, id });
   } catch (err) {

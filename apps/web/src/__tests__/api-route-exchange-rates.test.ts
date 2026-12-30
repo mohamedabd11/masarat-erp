@@ -17,6 +17,7 @@ vi.mock('@/lib/api-auth', () => ({
   ROLES_ACCOUNTANT_UP: ['owner', 'admin', 'manager', 'accountant'],
 }));
 vi.mock('@/lib/schema', () => ({
+  auditLog: { table: 'audit_log' },
   exchangeRates: { table: 'exchange_rates', agencyId: 'agency_id', fromCurrency: 'from', toCurrency: 'to', effectiveDate: 'date' },
 }));
 vi.mock('drizzle-orm', () => ({ eq: vi.fn(), and: vi.fn(), desc: vi.fn() }));
@@ -32,7 +33,7 @@ describe('POST /api/banking/rates — canonical currency data', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     inserted.length = 0;
-    mockVerifyAuth.mockResolvedValue({ agencyId: 'agency-1', role: 'accountant' });
+    mockVerifyAuth.mockResolvedValue({ uid: 'synthetic', agencyId: 'agency-1', role: 'accountant' });
     mockAssertRole.mockReturnValue(undefined);
     mockTransaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback({
       insert: () => ({ values: async (value: unknown) => { inserted.push(value); } }),
@@ -43,6 +44,7 @@ describe('POST /api/banking/rates — canonical currency data', () => {
     const response = await POST(request({ fromCurrency: ' usd ', toCurrency: 'sar', rate: 3.75, effectiveDate: '2026-09-14' }));
     expect(response.status).toBe(200);
     expect(inserted[0]).toMatchObject({ fromCurrency: 'USD', toCurrency: 'SAR', rate: 37_500 });
+    expect(inserted[1]).toMatchObject({ resource: 'exchange_rate', userId: 'synthetic', after: { source: 'manual', rate: 37500, effectiveDate: '2026-09-14' } });
   });
 
   it.each([

@@ -1,5 +1,7 @@
 'use client';
 
+import { useDocumentPrint } from '@/hooks/useDocumentPrint';
+import { makePrintTable } from '@/lib/print-table';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@masarat/firebase';
@@ -223,6 +225,7 @@ function VisaBadge({ status, isAr }: { status: string; isAr: boolean }) {
 // ── Main Component ─────────────────────────────────────────────────────────────
 
 export function GroupTripDetailClient({ locale, tripId }: { locale: string; tripId: string }) {
+  const documentPrint = useDocumentPrint(['bookings'], locale, tripId);
   const isAr    = locale === 'ar';
   const { user } = useAuth();
   const { canAccess, isLoading: accessLoading } = useSubscription();
@@ -370,6 +373,21 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
     }
   }
 
+  function printMembers() {
+    void documentPrint.print(async signal => {
+      const [document, result, { agency }] = await Promise.all([
+        apiFetch<{ trip: GroupTrip }>(`/api/group-trips/${encodeURIComponent(tripId)}`, { signal, cache: 'no-store' }),
+        apiFetch<{ members: Member[] }>(`/api/group-trips/${encodeURIComponent(tripId)}/members`, { signal, cache: 'no-store' }),
+        apiFetch<{ agency: { nameAr: string; nameEn?: string } }>('/api/settings?view=document', { signal, cache: 'no-store' }),
+      ]);
+      if (document.trip.id !== tripId) throw Error('Group unavailable');
+      return { element: makePrintTable({ fields: [[isAr ? 'المجموعة' : 'Group', document.trip.name]],
+        columns: isAr ? ['العضو','الهاتف','الحالة','التأشيرة','الغرفة'] : ['Member','Phone','Status','Visa','Room'],
+        rows: result.members.map(member => [isAr ? member.nameAr : member.nameEn || member.nameAr, member.phone || '—', MEMBER_STATUS[member.status]?.[isAr ? 'ar' : 'en'] || member.status, VISA_STATUS[member.visaStatus]?.[isAr ? 'ar' : 'en'] || member.visaStatus, ROOM_TYPE[member.roomType || '']?.[isAr ? 'ar' : 'en'] || member.roomType || '—']),
+      }), options: { title: isAr ? 'كشف أعضاء المجموعة' : 'Group member list', agencyName: isAr ? agency.nameAr : agency.nameEn || agency.nameAr, subtitle: document.trip.name } };
+    });
+  }
+
   if (loading || dataScope !== scope) return <div className="flex justify-center py-24"><Spinner size="lg" /></div>;
   if (notFound || !trip) return (
     <div className="py-16 text-center space-y-4">
@@ -490,6 +508,8 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
         {typeError && <p role="alert">{typeError}</p>}
       </Card>}
 
+      {documentPrint.error && <p role="alert" className="text-red-700">{documentPrint.error}</p>}
+      {trip.capacity !== null && activeMembersCount >= trip.capacity && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{isAr ? 'المجموعة ممتلئة. عدد الأعضاء المسجلين بلغ السعة؛ حالة التنفيذ والفوترة مستقلة عن الامتلاء.' : 'Group is full. Registered members have reached capacity; execution and billing status are separate.'}</p>}
       {trip.capacity !== null && occupancyPct !== null && (
         <Card>
           <div className="flex justify-between text-sm mb-2">
@@ -542,14 +562,14 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => window.print()}
+                  onClick={printMembers} disabled={documentPrint.busy}
                   className="flex items-center gap-1.5"
                 >
                   <Printer size={13} />
                   {isAr ? 'طباعة' : 'Print'}
                 </Button>
                 {trip.status !== 'cancelled' && trip.status !== 'completed' && (
-                  <Button size="sm" disabled={trip.capacity !== null && activeMembersCount >= trip.capacity} onClick={() => setShowAdd(true)} className="flex items-center gap-1.5">
+                  <Button size="sm" title={trip.capacity !== null && activeMembersCount >= trip.capacity ? (isAr ? 'المجموعة ممتلئة؛ لا توجد سعة لإضافة عضو' : 'Group is full; no member capacity remains') : undefined} disabled={trip.capacity !== null && activeMembersCount >= trip.capacity} onClick={() => setShowAdd(true)} className="flex items-center gap-1.5">
                     <Plus size={14} />{isAr ? 'إضافة عضو' : 'Add Member'}
                   </Button>
                 )}

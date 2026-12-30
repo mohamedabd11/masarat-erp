@@ -1,5 +1,6 @@
 'use client';
 
+import { readReportYear, writeReportQuery } from '@/lib/report-location';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
@@ -42,8 +43,8 @@ export interface IncomeStatementAccount {
 export function useIncomeStatement(customPeriod: ReportPeriod | null = null): IncomeStatementData {
   const { user } = useAuth();
   const agencyId = (user?.agencyId as string | undefined) ?? null;
-  const [year, setYear] = useState(new Date().getUTCFullYear());
-  const [quarter, setQuarter] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const [year, setYear] = useState(() => readReportYear('pl', new Date().getUTCFullYear()));
+  const [quarter, setQuarter] = useState<0 | 1 | 2 | 3 | 4>(() => { const value = typeof window === 'undefined' ? 0 : Number(new URLSearchParams(window.location.search).get('plQuarter')); return Number.isInteger(value) && value >= 0 && value <= 4 && (year < new Date().getUTCFullYear() || value <= Math.floor(new Date().getUTCMonth() / 3) + 1) ? value as 0 | 1 | 2 | 3 | 4 : 0; });
   const period = useMemo(() => customPeriod ?? incomeStatementPeriod(year, quarter), [customPeriod, year, quarter]);
   const invalidPeriod = !validateReportRange(period.from, period.to).valid;
   const key = `${agencyId}:${period.from}:${period.to}`;
@@ -71,7 +72,7 @@ export function useIncomeStatement(customPeriod: ReportPeriod | null = null): In
   const grossProfit = totalRevenue - costOfServices, netProfit = data?.netIncome ?? 0;
   const changeYear = (nextYear: number) => {
     if (nextYear === new Date().getUTCFullYear() && quarter > Math.floor(new Date().getUTCMonth() / 3) + 1) setQuarter(0);
-    setYear(nextYear);
+    setYear(nextYear); writeReportQuery({ plYear: String(nextYear) });
   };
   return {
     revenueLines, expenseLines, totalRevenue, totalExpense, grossProfit, netProfit,

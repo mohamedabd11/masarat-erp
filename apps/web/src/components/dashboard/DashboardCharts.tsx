@@ -58,7 +58,7 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
   const months = isAr ? MONTHS_AR : MONTHS_EN;
 
   // Theme-aware chart palette (Recharts needs concrete values, not CSS vars).
-  const axisTick     = isDark ? '#64748b' : '#94a3b8';
+  const axisTick     = isDark ? '#cbd5e1' : '#475569';
   const barColor     = isDark ? '#3b82f6' : '#0ea5e9';
   const cursorFill   = isDark ? 'rgba(148, 163, 184, 0.08)' : '#f1f5f9';
   const barGlow      = isDark ? 'drop-shadow(0 0 6px rgba(59, 130, 246, 0.5))' : undefined;
@@ -134,7 +134,7 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
 
   if (!agencyId || loading || dataScope !== scope) {
     return (
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6" role="status" aria-label={isAr ? 'جارٍ التحميل…' : 'Loading…'} aria-busy="true">
+      <div className={`grid grid-cols-1 ${showBookingTypes ? 'xl:grid-cols-3' : 'xl:grid-cols-1'} gap-6`} role="status" aria-label={isAr ? 'جارٍ التحميل…' : 'Loading…'} aria-busy="true">
         <div className="xl:col-span-2 animate-pulse h-56 bg-slate-100 rounded-2xl" />
         <div className="animate-pulse h-56 bg-slate-100 rounded-2xl" />
       </div>
@@ -147,10 +147,10 @@ export function DashboardCharts({ locale, showBookingTypes }: { locale: string; 
   const hasTypes   = types.length > 0;
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+    <div className={`grid grid-cols-1 ${showBookingTypes ? 'xl:grid-cols-3' : 'xl:grid-cols-1'} gap-6`}>
 
       {/* ── Revenue bar chart ───────────────────────────────────────────── */}
-      <Card className="xl:col-span-2">
+      <Card className={showBookingTypes ? 'xl:col-span-2' : ''}>
         <CardHeader>
           <CardTitle>{isAr ? 'إجمالي الفواتير (آخر 6 أشهر)' : 'Invoice totals — Last 6 Months'}</CardTitle>
         </CardHeader>

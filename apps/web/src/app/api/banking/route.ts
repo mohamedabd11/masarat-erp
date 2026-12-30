@@ -2,17 +2,20 @@ import { NextResponse } from 'next/server';
 import { eq, desc } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bankAccounts, bankTransactions, exchangeRates } from '@/lib/schema';
+import { treasuryReferences } from '@/lib/treasury-references';
 import { verifyAuth, ApiAuthError } from '@/lib/api-auth';
 
 export async function GET(request: Request) {
   try {
-    const { agencyId } = await verifyAuth(request);
+    const { agencyId, role, permissions } = await verifyAuth(request);
 
     const [accounts, transactions, rates] = await Promise.all([
       db.select().from(bankAccounts).where(eq(bankAccounts.agencyId, agencyId)).orderBy(desc(bankAccounts.createdAt)),
       db.select().from(bankTransactions).where(eq(bankTransactions.agencyId, agencyId)).orderBy(desc(bankTransactions.createdAt)),
       db.select().from(exchangeRates).where(eq(exchangeRates.agencyId, agencyId)).orderBy(desc(exchangeRates.createdAt)),
     ]);
+
+    const references = await treasuryReferences(agencyId, role, permissions, transactions);
 
     // Map DB column names → frontend interface names
     const mappedAccounts = accounts.map(a => ({
@@ -26,7 +29,7 @@ export async function GET(request: Request) {
     }));
 
     const mappedTxs = transactions.map(t => ({
-      ...t,
+      ...t, ...references.get(t.id),
       accountId: t.bankAccountId,
       date:        new Date(t.date).getTime(),
       descAr:      t.description ?? '',

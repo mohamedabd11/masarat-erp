@@ -23,7 +23,7 @@ import {
 type ChequeDirection = 'incoming' | 'outgoing';
 type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'cancelled' | 'deposited';
 type Target = { id: string; customerId?: string | null; number?: string; name: string; amount: number };
-type FilterTab = 'all' | 'incoming' | 'outgoing' | 'pending' | 'bounced';
+type FilterTab = 'all' | 'incoming' | 'outgoing' | 'pending' | 'bounced' | 'overdue';
 
 interface ChequeDoc {
   id: string;
@@ -77,6 +77,7 @@ const FILTER_TABS: { key: FilterTab; ar: string; en: string }[] = [
   { key: 'all',      ar: 'الكل',    en: 'All' },
   { key: 'incoming', ar: 'الواردة', en: 'Incoming' },
   { key: 'outgoing', ar: 'الصادرة', en: 'Outgoing' },
+  { key: 'overdue', ar: 'متأخرة', en: 'Overdue' },
   { key: 'pending',  ar: 'معلقة',   en: 'Pending' },
   { key: 'bounced',  ar: 'مرتجعة',  en: 'Bounced' },
 ];
@@ -498,13 +499,15 @@ export function ChequesClient({ locale }: { locale: string }) {
       (filter === 'incoming' && c.direction === 'incoming') ||
       (filter === 'outgoing' && c.direction === 'outgoing') ||
       (filter === 'pending' && c.status === 'pending') ||
-      (filter === 'bounced' && c.status === 'bounced');
+      (filter === 'bounced' && c.status === 'bounced') ||
+      (filter === 'overdue' && ['pending', 'deposited'].includes(c.status) && !!c.dueDate && c.dueDate < todayIsoDate());
 
     const searchLower = search.toLowerCase();
     const matchSearch =
       !search ||
       c.chequeNumber.toLowerCase().includes(searchLower) ||
-      c.partyName.toLowerCase().includes(searchLower);
+      c.partyName.toLowerCase().includes(searchLower) ||
+      (c.dueDate || '').includes(searchLower);
 
     return matchFilter && matchSearch;
   });
@@ -644,6 +647,7 @@ export function ChequesClient({ locale }: { locale: string }) {
         />
       )}
 
+      <Card><p className="text-sm">{isAr ? 'المرشح الحالي: ' : 'Current selection: '}{filtered.length} · {isAr ? 'القيمة: ' : 'Value: '}{formatCurrency(filtered.reduce((sum, row) => sum + row.amount, 0), localeStr)} · {isAr ? 'المعلق الوارد (جميع السجلات): ' : 'Pending incoming (all records): '}{formatCurrency(cheques.filter(row => row.direction === 'incoming' && ['pending', 'deposited'].includes(row.status)).reduce((sum, row) => sum + row.amount, 0), localeStr)} · {isAr ? 'المتأخر: ' : 'Overdue: '}{cheques.filter(row => ['pending', 'deposited'].includes(row.status) && !!row.dueDate && row.dueDate < todayIsoDate()).length}</p></Card>
       {/* ── KPI Cards ──────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {/* Incoming */}
@@ -652,7 +656,7 @@ export function ChequesClient({ locale }: { locale: string }) {
             <TrendingUp size={18} className="text-emerald-600" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 truncate">{isAr ? 'إجمالي الواردة' : 'Total Incoming'}</p>
+            <p className="text-xs text-slate-500 truncate">{isAr ? 'الواردة — تاريخي لجميع السجلات' : 'Incoming — all historical records'}</p>
             <p className="text-base font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]">{formatCurrency(totalIncoming, localeStr)}</p>
           </div>
         </Card>
@@ -663,7 +667,7 @@ export function ChequesClient({ locale }: { locale: string }) {
             <TrendingDown size={18} className="text-brand-600" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 truncate">{isAr ? 'إجمالي الصادرة' : 'Total Outgoing'}</p>
+            <p className="text-xs text-slate-500 truncate">{isAr ? 'الصادرة — تاريخي لجميع السجلات' : 'Outgoing — all historical records'}</p>
             <p className="text-base font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]">{formatCurrency(totalOutgoing, localeStr)}</p>
           </div>
         </Card>
@@ -764,6 +768,7 @@ export function ChequesClient({ locale }: { locale: string }) {
                         isIncoming ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-brand-50 text-brand-700 border-brand-200')}>
                         {isIncoming ? (isAr ? 'وارد' : 'Incoming') : (isAr ? 'صادر' : 'Outgoing')}
                       </span>
+                      {['pending', 'deposited'].includes(cheque.status) && !!cheque.dueDate && cheque.dueDate < todayIsoDate() && <span className="text-xs font-semibold text-red-700">{isAr ? 'متأخر' : 'Overdue'}</span>}
                       {cheque.dueDate && <span className="text-xs text-slate-400">{isAr ? 'استحقاق ' : 'Due '}{formatDate(cheque.dueDate, localeStr)}</span>}
                     </span>
                     <StatusBadge cheque={cheque} isAr={isAr} onStatusChange={handleStatusChange} />
@@ -845,6 +850,7 @@ export function ChequesClient({ locale }: { locale: string }) {
                       <td className="px-4 py-4">
                         <span className="text-sm text-slate-600">
                           {cheque.dueDate ? formatDate(cheque.dueDate, localeStr) : '—'}
+                          {['pending', 'deposited'].includes(cheque.status) && !!cheque.dueDate && cheque.dueDate < todayIsoDate() && <span className="block text-xs font-semibold text-red-700">{isAr ? 'متأخر' : 'Overdue'}</span>}
                         </span>
                       </td>
 

@@ -108,7 +108,7 @@ export default function DashboardPage({ params }: { params: { locale: string } }
       </Card>}
 
       {/* Content grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <div className={`grid grid-cols-1 ${canBook ? 'xl:grid-cols-3' : 'xl:grid-cols-1'} gap-6`}>
         {/* Recent bookings */}
         {canBook && <Card className="xl:col-span-2" padding="none">
           <div className="px-6 py-4 border-b border-surface-border flex items-center justify-between">

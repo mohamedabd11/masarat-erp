@@ -1,5 +1,7 @@
 'use client';
 
+import { TreasuryReference } from './TreasuryReference';
+import type { TreasuryReference as Reference } from '@/lib/treasury-references';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
@@ -39,7 +41,7 @@ interface BankAccount {
   createdAt: number;
 }
 
-interface BankTx {
+interface BankTx extends Partial<Reference> {
   id: string;
   agencyId: string;
   accountId: string;
@@ -531,7 +533,7 @@ export function BankingClient({ locale }: BankingClientProps) {
     const q = search.toLowerCase();
     return accTxs.filter(t => {
       const matchType = txFilter === 'all' || t.type === txFilter;
-      const matchSearch = !q || t.descAr.toLowerCase().includes(q) || t.descEn.toLowerCase().includes(q) || t.reference.toLowerCase().includes(q);
+      const matchSearch = !q || t.descAr.toLowerCase().includes(q) || t.descEn.toLowerCase().includes(q) || (t.reference || '').toLowerCase().includes(q) || (t.documentNumber || '').toLowerCase().includes(q) || (t.party || '').toLowerCase().includes(q);
       return matchType && matchSearch;
     });
   }, [txs, selectedId, txFilter, search]);
@@ -676,7 +678,7 @@ export function BankingClient({ locale }: BankingClientProps) {
                               <span className={cn('font-semibold', m.color)}>{isAr ? m.ar : m.en}</span>
                               {tx.isReconciled && <span className="text-emerald-600 inline-flex items-center gap-0.5"><CheckCircle2 size={10} />{isAr ? 'مطابق' : 'Rec'}</span>}
                             </span>
-                            {tx.reference && <span className="text-xs font-mono text-slate-400">{tx.reference}</span>}
+                            <TreasuryReference value={tx} locale={locale} />
                           </MobileItemFooter>
                         </MobileListItem>
                       );
@@ -713,7 +715,7 @@ export function BankingClient({ locale }: BankingClientProps) {
                                 <span className={cn('text-[11px] font-semibold', m.color)}>{isAr ? m.ar : m.en}</span>
                               </td>
                               <td className="px-3 py-3.5 hidden md:table-cell">
-                                <span className="text-xs font-mono text-slate-400">{tx.reference || '—'}</span>
+                                <TreasuryReference value={tx} locale={locale} />
                               </td>
                               <td className={cn('px-3 py-3.5 text-end text-sm font-bold tabular-nums font-mono', m.color)}>
                                 {m.sign > 0 ? '+' : '−'}{formatCurrency(tx.amountHalalas, fmtLocale)}

@@ -6,12 +6,14 @@ import { getApp } from '@masarat/firebase';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { apiFetch } from '@/lib/api-client';
 import { downloadCSV as saveCSV } from '@/lib/csv-download';
+import { formatDate } from '@/lib/utils';
+import { printDocument } from '@/lib/isolated-print';
 import { REPORT_DENIED, type OutputScope } from '@/lib/report-session';
 
 interface VerifiedSubject { uid: string; agencyId: string; role: string }
 
 export function useReportOutput(scope: OutputScope, isAr: boolean, view: string = scope, enabled = true) {
-  const { reportSubject } = useSubscription();
+  const { reportSubject, agencyName } = useSubscription();
   const active = useRef<AbortController | null>(null);
   const currentView = useRef('');
   const key = JSON.stringify([scope, view, reportSubject, enabled]);
@@ -35,7 +37,7 @@ export function useReportOutput(scope: OutputScope, isAr: boolean, view: string 
 
   // Bind both the data request and the final authorization to this view.
   // Even a response delivered after cancellation must not start a download.
-  async function run(prepare: (signal: AbortSignal) => Promise<() => void>) {
+  async function run(prepare: (signal: AbortSignal) => Promise<() => void | Promise<void>>) {
     const signal = active.current?.signal;
     if (!enabled || !signal || signal.aborted || !reportSubject) return;
     const isCurrent = () => !signal.aborted && currentView.current === key;
@@ -56,7 +58,7 @@ export function useReportOutput(scope: OutputScope, isAr: boolean, view: string 
         window.dispatchEvent(new CustomEvent(REPORT_DENIED, { detail: 'session' }));
         return;
       }
-      commit();
+      await commit();
     } catch {
       if (isCurrent()) alert(isAr ? 'تعذّر التحقق من صلاحية التقرير. أعد المحاولة.' : 'Could not verify report access. Please retry.');
     }
@@ -65,6 +67,14 @@ export function useReportOutput(scope: OutputScope, isAr: boolean, view: string 
   return {
     run,
     downloadCSV: (...args: Parameters<typeof saveCSV>) => void run(async () => () => saveCSV(...args)),
-    printReport: () => void run(async () => () => window.print()),
+    printReport: () => void run(async signal => {
+      const source = document.querySelector<HTMLElement>('[data-report-output] [role="tabpanel"], [data-trial-output]');
+      if (!source) throw Error('Report document unavailable');
+      const periods = [...source.querySelectorAll<HTMLInputElement>('input[type="date"]')].filter(input => input.value)
+        .map(input => `${input.getAttribute('aria-label') || input.closest('label')?.textContent?.trim() || (isAr ? 'الفترة' : 'Period')}: ${formatDate(input.value, isAr ? 'ar-SA' : 'en-SA')}`);
+      const content = source.cloneNode(true) as HTMLElement;
+      return () => printDocument(content, { title: source.getAttribute('aria-label') || (isAr ? 'ميزان المراجعة' : 'Trial Balance'),
+        agencyName, subtitle: [...periods, isAr ? 'العملة: ريال سعودي (SAR)' : 'Currency: Saudi riyal (SAR)'].join(' · '), locale: isAr ? 'ar' : 'en', signal });
+    }),
   };
 }

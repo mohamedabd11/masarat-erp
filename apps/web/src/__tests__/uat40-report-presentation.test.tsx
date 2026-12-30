@@ -38,7 +38,7 @@ function dates() { return [...host.querySelectorAll<HTMLInputElement>('#report-p
 beforeEach(() => {
   vi.stubGlobal('React', React); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('alert', vi.fn()); vi.spyOn(window, 'print').mockImplementation(() => {});
-  fixture.locale = 'en'; accessStatus = 200;
+  fixture.locale = 'en'; accessStatus = 200; window.history.replaceState(null, '', '/');
   host = document.body.appendChild(document.createElement('div')); root = createRoot(host);
   send = vi.fn(async (path: string, options?: RequestInit) => {
     if (options?.method && options.method !== 'GET') throw Error('No financial writes');

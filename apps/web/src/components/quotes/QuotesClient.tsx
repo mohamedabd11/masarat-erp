@@ -6,6 +6,8 @@ import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch, ApiError } from '@/lib/api-client';
 import type { PresentedQuote as Quote, QuoteItem, QuoteStatus } from '@/lib/quote-presentation';
+import { useDocumentPrint } from '@/hooks/useDocumentPrint';
+import { makePrintTable } from '@/lib/print-table';
 import { CustomerSearch, type CustomerRecord } from '@/components/customers/CustomerSearch';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -70,10 +72,11 @@ function QuoteBadge({ status, isAr }: { status: QuoteStatus; isAr: boolean }) {
 
 // ─── QuoteRow (expandable) ────────────────────────────────────────────────────
 
-function QuoteRow({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
+function QuoteRow({ q, isAr, fmtLocale, onStatusChange, onConvert, onPrint }: {
   q: Quote; isAr: boolean; fmtLocale: string;
   onStatusChange: (id: string, status: QuoteStatus) => Promise<void>;
   onConvert: (id: string) => Promise<void>;
+  onPrint: (id: string) => void;
 }) {
   const { canWrite } = useSubscription();
   const [expanded, setExpanded] = useState(false);
@@ -185,7 +188,7 @@ function QuoteRow({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
                   <button
-                    onClick={e => { e.stopPropagation(); window.print(); }}
+                    onClick={e => { e.stopPropagation(); onPrint(q.id); }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors"
                   >
                     <Printer size={12} /> {isAr ? 'طباعة' : 'Print'}
@@ -235,10 +238,11 @@ function QuoteRow({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
 
 // ─── QuoteMobileCard (expandable card for phones) ─────────────────────────────
 
-function QuoteMobileCard({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
+function QuoteMobileCard({ q, isAr, fmtLocale, onStatusChange, onConvert, onPrint }: {
   q: Quote; isAr: boolean; fmtLocale: string;
   onStatusChange: (id: string, status: QuoteStatus) => Promise<void>;
   onConvert: (id: string) => Promise<void>;
+  onPrint: (id: string) => void;
 }) {
   const { canWrite } = useSubscription();
   const [expanded, setExpanded] = useState(false);
@@ -281,7 +285,7 @@ function QuoteMobileCard({ q, isAr, fmtLocale, onStatusChange, onConvert }: {
             })}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => window.print()}
+            <button onClick={() => onPrint(q.id)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600">
               <Printer size={12} /> {isAr ? 'طباعة' : 'Print'}
             </button>
@@ -621,6 +625,7 @@ function NewQuoteModal({ isAr, onClose, onSave }: {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function QuotesClient({ locale }: QuotesClientProps) {
+  const documentPrint = useDocumentPrint(['quotes'], locale);
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const { user }  = useAuth();
@@ -728,6 +733,26 @@ export function QuotesClient({ locale }: QuotesClientProps) {
     { id: 'expired',   ar: 'منتهية',       en: 'Expired' },
   ];
 
+  function handlePrint(id: string) {
+    void documentPrint.print(async signal => {
+      const [{ quote: q }, { agency }] = await Promise.all([
+        apiFetch<{ quote: Quote }>(`/api/quotes/${encodeURIComponent(id)}`, { signal, cache: 'no-store' }),
+        apiFetch<{ agency: { nameAr: string; nameEn?: string; vatNumber?: string } }>('/api/settings?view=document', { signal, cache: 'no-store' }),
+      ]);
+      if (q.id !== id) throw Error('Quote unavailable');
+      const money = (amount: number) => formatCurrency(amount, fmtLocale);
+      return { element: makePrintTable({
+        fields: [[isAr ? 'رقم العرض' : 'Quote number', q.quoteNumber], [isAr ? 'العميل' : 'Customer', isAr ? q.customerNameAr : q.customerNameEn || q.customerNameAr],
+          [isAr ? 'الهاتف' : 'Phone', q.customerPhone], [isAr ? 'الإصدار' : 'Issued', formatDate(new Date(q.issueDate), fmtLocale)],
+          [isAr ? 'صالح حتى' : 'Valid until', formatDate(new Date(q.expiryDate), fmtLocale)],
+          [isAr ? 'الحالة' : 'Status', isAr ? STATUS_META[q.status].ar : STATUS_META[q.status].en]],
+        columns: isAr ? ['الخدمة / الوصف', 'الكمية', 'سعر الوحدة', 'الإجمالي'] : ['Service / Description', 'Quantity', 'Unit price', 'Total'],
+        rows: q.items.map(item => [item.description || item.customLabel || item.serviceType, String(item.quantity), money(Math.round(item.unitPriceSAR * 100)), money(Math.round(item.quantity * item.unitPriceSAR * 100))]),
+        totals: [[isAr ? 'قبل الضريبة' : 'Subtotal', money(q.subtotalHalalas)], [isAr ? 'ضريبة القيمة المضافة' : 'VAT', money(q.vatHalalas)], [isAr ? 'الإجمالي' : 'Total', money(q.grandTotalHalalas)]], notes: [q.notes, q.terms],
+      }), options: { title: isAr ? 'عرض سعر' : 'Quotation', agencyName: isAr ? agency.nameAr : agency.nameEn || agency.nameAr, subtitle: `${q.quoteNumber} · SAR` } };
+    });
+  }
+
   if (loading) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
 
   return (
@@ -747,6 +772,7 @@ export function QuotesClient({ locale }: QuotesClientProps) {
         </Button>}
       </div>
 
+      {documentPrint.error && <p role="alert" className="text-red-700">{documentPrint.error}</p>}
       {actionError && (
         <div role="alert" className="px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
           {actionError}
@@ -760,7 +786,7 @@ export function QuotesClient({ locale }: QuotesClientProps) {
           { icon: Send,        bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'بانتظار الرد' : 'Awaiting Reply',   value: formatCount(sent, fmtLocale) },
           { icon: CheckCircle2,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'مقبولة' : 'Accepted',               value: formatCount(accepted, fmtLocale) },
           { icon: ArrowRight,  bg: 'bg-purple-50',  color: 'text-purple-600',  accent: 'border-purple-500',  label: isAr ? 'تحوّلت لحجز' : 'Converted',        value: formatCount(converted, fmtLocale) },
-          { icon: TrendingUp,  bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'قيمة المقبولة' : 'Accepted Value',  value: formatCurrency(totalValue, fmtLocale) },
+          { icon: TrendingUp,  bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'قيمة المقبولة والمحوّلة' : 'Accepted and converted value',  value: formatCurrency(totalValue, fmtLocale) },
         ].map(k => (
           <div key={k.label} className={cn('bg-white rounded-xl border border-slate-200 shadow-sm p-4 border-s-4', k.accent)}>
             <div className="flex items-center justify-between">
@@ -835,7 +861,7 @@ export function QuotesClient({ locale }: QuotesClientProps) {
           <div className="sm:hidden divide-y divide-surface-border">
             {filtered.map(q => (
               <QuoteMobileCard key={q.id} q={q} isAr={isAr} fmtLocale={fmtLocale}
-                onStatusChange={handleStatusChange} onConvert={handleConvert} />
+                onStatusChange={handleStatusChange} onConvert={handleConvert} onPrint={handlePrint} />
             ))}
           </div>
 
@@ -856,7 +882,7 @@ export function QuotesClient({ locale }: QuotesClientProps) {
               <tbody className="divide-y divide-surface-border">
                 {filtered.map(q => (
                   <QuoteRow key={q.id} q={q} isAr={isAr} fmtLocale={fmtLocale}
-                    onStatusChange={handleStatusChange} onConvert={handleConvert} />
+                    onStatusChange={handleStatusChange} onConvert={handleConvert} onPrint={handlePrint} />
                 ))}
               </tbody>
             </table>

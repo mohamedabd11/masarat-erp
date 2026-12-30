@@ -1,5 +1,6 @@
 'use client';
 
+import { readReportRange, writeReportRange, readReportDepth, writeReportQuery } from '@/lib/report-location';
 import { todayIsoDate } from '@/lib/report-dates';
 
 import { Fragment, useState, useEffect, useMemo } from 'react';
@@ -71,8 +72,9 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
   const today = todayIsoDate();
-  const [asOf,    setAsOf]    = useState(today);
-  const [from,    setFrom]    = useState('');
+  const [initial] = useState(() => readReportRange('trial', { from: '', to: today }, true)!);
+  const [asOf, setAsOf] = useState(initial.to);
+  const [from, setFrom] = useState(initial.from);
   const [result, setData] = useState<TbResponse | null>(null);
   const [refresh, setRefresh] = useState(0);
   const data = result?.asOf === asOf && (result.from ?? '') === from ? result : null;
@@ -82,7 +84,8 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
   const ready = !issue && !!data && !loading && !err;
   useReportReadiness(ready, onOutputReady);
   const { downloadCSV } = useReportOutput(standalone ? 'ledger' : 'trial', isAr, asOf + '/' + from, ready);
-  const [reportDepth, setReportDepth] = useState<CoaReportDepth>(3);
+  const [reportDepth, setDepth] = useState<CoaReportDepth>(() => readReportDepth('trial'));
+  function setReportDepth(value: CoaReportDepth) { setDepth(value); writeReportQuery({ trialDepth: String(value) }); }
   const [expanded, setExpanded] = useState<Set<TbRow['type']>>(
     new Set<TbRow['type']>(CATEGORIES)
   );
@@ -175,10 +178,10 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
   }
 
   return (
-    <div className="space-y-5">
+    <div data-trial-output className="space-y-5">
       <h2 className="text-lg font-bold text-content-primary">{reportTitle('trial', isAr)}</h2>
       {/* ── Date controls ─────────────────────────────────────────────────── */}
-      <Card padding="sm">
+      <Card padding="sm" className="print:hidden">
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="text-xs font-medium text-slate-600 block mb-1">
@@ -187,7 +190,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
             <input
               type="date" value={asOf}
               aria-label={isAr ? 'كما في تاريخ' : 'As of date'} lang={locale} dir="ltr" aria-invalid={!!issue}
-              onChange={e => { onOutputReady?.(false); setAsOf(e.target.value); }}
+              onChange={e => { onOutputReady?.(false); writeReportRange('trial', { from, to: e.target.value }, true); setAsOf(e.target.value); }}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
@@ -198,7 +201,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
             <input
               type="date" value={from}
               aria-label={isAr ? 'من تاريخ (اختياري)' : 'From date (optional)'} lang={locale} dir="ltr" aria-invalid={!!issue}
-              onChange={e => { onOutputReady?.(false); setFrom(e.target.value); }}
+              onChange={e => { onOutputReady?.(false); writeReportRange('trial', { from: e.target.value, to: asOf }, true); setFrom(e.target.value); }}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>

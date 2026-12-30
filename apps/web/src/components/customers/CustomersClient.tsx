@@ -116,9 +116,9 @@ export function CustomersClient({ locale }: CustomersClientProps) {
       </div>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {loading || !visible ? [0,1,2,3].map(i => <div key={i} role="status" aria-label={isAr ? 'جارٍ التحميل…' : 'Loading…'} className="h-28 rounded-xl bg-slate-100 animate-pulse" />) : [
-          { icon: Users,     bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'إجمالي العملاء' : 'Total Customers', value: formatCount(total, fmtLocale) },
-          { icon: Crown,     bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'عملاء نشطين' : 'Active Customers',   value: formatCount(vipCount, fmtLocale) },
+        {loading || !visible || search !== query ? [0,1,2,3].map(i => <div key={i} role="status" aria-label={isAr ? 'جارٍ التحميل…' : 'Loading…'} className="h-28 rounded-xl bg-slate-100 animate-pulse" />) : [
+          { icon: Users,     bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'العملاء المطابقون للمرشحات' : 'Customers matching filters', value: formatCount(total, fmtLocale) },
+          { icon: Crown,     bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'العملاء النشطون' : 'Active Customers',   value: formatCount(vipCount, fmtLocale) },
           { icon: TrendingUp,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'قيمة الحجوزات غير الملغاة' : 'Non-cancelled Booking Value',   value: formatCurrency(totalSpent, fmtLocale) },
           { icon: BookOpen,  bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'متوسط قيمة الحجوزات لكل عميل' : 'Average Booking Value per Customer',     value: formatCurrency(avgSpend, fmtLocale) },
         ].map(k => (
@@ -153,7 +153,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                 )}>
                 {isAr ? label.ar : label.en}
                 <span className={cn('text-[11px] font-bold px-1.5 py-0.5 rounded-full',
-                  tierFilter === tier ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500')}>{count}</span>
+                  tierFilter === tier ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500')}>{loading || !visible || search !== query ? '…' : count}</span>
               </button>
             );
           })}
@@ -176,7 +176,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
       </div>
 
       {loadError && <div role="alert" className="flex flex-wrap gap-3 text-sm text-red-700"><p>{isAr?'تعذّر تحميل العملاء':'Unable to load customers'}</p><Button variant="outline" onClick={()=>{if(filtered.length)void loadMore();else setReload(v=>v+1)}}>{isAr?'إعادة المحاولة':'Retry'}</Button></div>}
-      {loading || !visible ? <div role="status" className="flex justify-center py-12"><Spinner size="lg" /></div> : filtered.length === 0 ? (
+      {loading || !visible || search !== query ? <div role="status" className="flex justify-center py-12"><Spinner size="lg" /></div> : filtered.length === 0 ? (
         <EmptyState icon={<Users size={48} />}
           title={search || tierFilter !== 'all' ? (isAr ? 'لا توجد نتائج' : 'No results') : (isAr ? 'لا يوجد عملاء' : 'No customers')}
           description={search || tierFilter !== 'all' ? (isAr ? 'جرّب تغيير البحث أو الفلتر' : 'Try changing the search or filter') : (isAr ? 'أضف أول عميل للبدء' : 'Add your first customer to get started')} />
@@ -201,7 +201,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                   </MobileItemHeader>
                   <MobileItemFooter>
                     <span className="text-xs text-slate-400 inline-flex items-center gap-1.5">
-                      {c.phone ? <span dir="ltr">{c.phone}</span> : <span>{c.nationality ?? '—'}</span>}
+                      {c.phone ? <span dir="ltr">{c.phone}</span> : <span>{c.nationality === 'SA' && isAr ? 'السعودية' : c.nationality ?? '—'}</span>}
                     </span>
                     <span className="text-xs text-slate-500">
                       {formatCount(c.bookingCount, fmtLocale)} {isAr ? 'حجز غير ملغى' : 'non-cancelled bookings'}
@@ -260,7 +260,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                         </div>
                       </td>
                       <td className="px-3 py-4 hidden md:table-cell">
-                        <span className="text-sm text-slate-600">{c.nationality ?? '—'}</span>
+                        <span className="text-sm text-slate-600">{c.nationality === 'SA' && isAr ? 'السعودية' : c.nationality ?? '—'}</span>
                       </td>
                       <td className="px-3 py-4 text-end hidden lg:table-cell">
                         <span className="text-sm font-semibold text-slate-900 tabular-nums">
@@ -273,14 +273,14 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                         </span>
                       </td>
                       <td className="pe-5 px-3 py-4 text-end">
-                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center justify-end gap-2">
                           {canWrite('bookings') && <Link href={`/${locale}/bookings/new?customerId=${c.id}`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 text-xs font-semibold hover:bg-brand-100 transition-colors">
                             <Plus size={11} />
                             {isAr ? 'خدمة جديدة' : 'New service'}
                           </Link>}
-                          <Link href={`/${locale}/customers/${c.id}`}
-                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors">
+                          <Link href={`/${locale}/customers/${c.id}`} aria-label={isAr ? `فتح سجل العميل ${c.nameAr}` : `Open customer ${c.nameEn || c.nameAr}`}
+                            className="p-2.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors">
                             <ChevronRight size={15} />
                           </Link>
                         </div>

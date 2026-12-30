@@ -49,7 +49,7 @@ export function DashboardStats({ locale }: { locale: string }) {
 
   if (loading) {
     return (
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${canAccess('bookings') ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-3 sm:gap-4`}>
         {[0, 1, 2, 3].map(i => (
           <div key={i} className="animate-pulse h-24 sm:h-28 bg-slate-100 rounded-xl border-s-4 border-slate-200" />
         ))}
@@ -62,7 +62,7 @@ export function DashboardStats({ locale }: { locale: string }) {
   </div>;
 
   return (
-    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+    <div className={`grid grid-cols-1 sm:grid-cols-2 ${canAccess('bookings') ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-3 sm:gap-4`}>
       {/*
        * Commission revenue (IFRS 15 agent model) — matches قائمة الدخل.
        * Subtitle shows gross bookings (حجم الأعمال) as a management indicator.
@@ -82,13 +82,13 @@ export function DashboardStats({ locale }: { locale: string }) {
           : `Recognized revenue from posted journals. Less billing-to-revenue difference (${formatCurrency(stats.revenueBridge.invoiceDifferenceHalalas, loc2)}), plus manual (${formatCurrency(stats.revenueBridge.manualRevenueHalalas, loc2)}) and other revenue (${formatCurrency(stats.revenueBridge.otherRevenueHalalas, loc2)}).`) : undefined}
       />
       <StatsCard
-        title={isAr ? 'ضريبة القيمة المضافة' : 'VAT Collected'}
+        title={isAr ? 'صافي ضريبة المخرجات' : 'Net Output VAT'}
         value={formatCurrency(stats.monthVat, loc2)}
         icon={Receipt}
         iconBg="bg-amber-50"
         iconColor="text-amber-600"
         accentColor="border-amber-500"
-        subtitle={isAr ? 'هذا الشهر' : 'This month'}
+        subtitle={isAr ? 'هذا الشهر؛ قبل خصم ضريبة المدخلات' : 'This month; before input VAT'}
       />
       {canAccess('bookings') && <StatsCard
         title={isAr ? 'خدمات نشطة' : 'Active Services'}

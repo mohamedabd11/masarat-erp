@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { readReportYear, writeReportQuery } from '@/lib/report-location';
 import { bookingServiceName } from '@/lib/booking-voucher';
 import { todayIsoDate } from '@/lib/report-dates';
 import { apiFetch } from '@/lib/api-client';
@@ -49,7 +50,8 @@ const TYPE_META: Record<string, { nameAr: string; nameEn: string; color: string;
 };
 
 export function useReportsData(agencyId: string | null): ReportsData {
-  const [year, setYear] = useState(Number(todayIsoDate().slice(0, 4)));
+  const [year, setYearState] = useState(() => readReportYear('overview', Number(todayIsoDate().slice(0, 4))));
+  function setYear(value: number) { setYearState(value); writeReportQuery({ overviewYear: String(value) }); }
   const [result, setResult] = useState<{ agencyId: string; year: number; data: DashboardReport | null; error: boolean } | null>(null);
 
   useEffect(() => {

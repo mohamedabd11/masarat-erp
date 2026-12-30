@@ -6,7 +6,7 @@ const ONES_AR = [
 const TENS_AR  = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
 const HUNDREDS_AR = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
 
-function intToArabic(n: number): string {
+function intToArabic(n: number, feminine = false): string {
   if (n === 0) return 'صفر';
   let r = '';
   if (n >= 1000000) {
@@ -23,12 +23,11 @@ function intToArabic(n: number): string {
     r += HUNDREDS_AR[Math.floor(n / 100)] + ' '; n %= 100;
     if (n > 0) r += 'و';
   }
+  const ones = feminine ? ['', 'إحدى', 'اثنتان', 'ثلاث', 'أربع', 'خمس', 'ست', 'سبع', 'ثمان', 'تسع', 'عشر', 'إحدى عشرة', 'اثنتا عشرة', 'ثلاث عشرة', 'أربع عشرة', 'خمس عشرة', 'ست عشرة', 'سبع عشرة', 'ثماني عشرة', 'تسع عشرة'] : ONES_AR;
   if (n >= 20) {
-    r += TENS_AR[Math.floor(n / 10)] + ' '; n %= 10;
-    if (n > 0) r += 'و' + ONES_AR[n];
-  } else if (n > 0) {
-    r += ONES_AR[n];
-  }
+    const ten = TENS_AR[Math.floor(n / 10)], one = n % 10;
+    r += one ? `${ones[one]} و${ten}` : ten;
+  } else if (n > 0) r += ones[n];
   return r.trim();
 }
 
@@ -38,7 +37,7 @@ export function amountInArabicWords(halalas: number): string {
     if (n === 1) return fraction ? 'هللة واحدة' : 'ريال سعودي واحد';
     if (n === 2) return fraction ? 'هللتان' : 'ريالان سعوديان';
     if (n >= 3 && n <= 10) return fraction ? `${['','','','ثلاث','أربع','خمس','ست','سبع','ثماني','تسع','عشر'][n]} هللات` : `${intToArabic(n)} ريالات سعودية`;
-    return `${intToArabic(n)} ${n % 100 === 0 ? (fraction ? 'هللة' : 'ريال سعودي') : (fraction ? 'هللة' : 'ريالًا سعوديًا')}`;
+    return `${intToArabic(n, fraction)} ${n % 100 === 0 ? (fraction ? 'هللة' : 'ريال سعودي') : (fraction ? 'هللة' : 'ريالًا سعوديًا')}`;
   }
   const parts = [sr || !hal ? unit(sr, false) : '', hal ? unit(hal, true) : ''].filter(Boolean);
   return `فقط ${parts.join(' و')} لا غير`;

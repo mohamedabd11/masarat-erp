@@ -3,7 +3,21 @@ import { eq, and, ne, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { quotes } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
-import { isQuoteExpired } from '@/lib/quote-presentation';
+import { isQuoteExpired, presentQuote } from '@/lib/quote-presentation';
+
+import { bookingVisibility, presentBookingData } from '@/lib/booking-visibility';
+
+export async function GET(request: Request, { params }: { params: { id: string } }) {
+  try {
+    const { agencyId, role, permissions } = await verifyAuth(request);
+    const [quote] = await db.select().from(quotes).where(and(eq(quotes.id, params.id), eq(quotes.agencyId, agencyId)));
+    if (!quote) return NextResponse.json({ error: 'عرض السعر غير موجود' }, { status: 404 });
+    return NextResponse.json({ quote: presentBookingData(presentQuote(quote), bookingVisibility(role, permissions)) });
+  } catch (err) {
+    if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
+    return NextResponse.json({ error: 'تعذّر تحميل المستند' }, { status: 500 });
+  }
+}
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   try {

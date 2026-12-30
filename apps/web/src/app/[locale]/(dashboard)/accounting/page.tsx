@@ -7,6 +7,7 @@ import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 import { useLocale } from 'next-intl';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { type FxRateEvidence } from '@/lib/fx-evidence';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useAuth } from '@masarat/firebase';
 import { Card } from '@/components/ui/Card';
@@ -1286,6 +1287,8 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
   const today = new Date().toISOString().slice(0, 10);
   const [revalDate, setRevalDate] = useState(today);
   const [preview, setPreview]     = useState<FxAdjustment[] | null>(null);
+  const [rateEvidence, setRateEvidence] = useState<FxRateEvidence[]>([]);
+  const [reviewRequired, setReviewRequired] = useState(false), [acknowledged, setAcknowledged] = useState(false);
   const [loading, setLoading]     = useState(false);
   const [running, setRunning]     = useState(false);
   const [result, setResult]       = useState<{ success?: boolean; journalEntryIds?: string[]; alreadyDone?: boolean; message?: string } | null>(null);
@@ -1293,15 +1296,15 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
 
   async function runDryRun() {
     if (!agencyId) return;
-    setLoading(true); setErr(''); setPreview(null); setResult(null);
+    setLoading(true); setErr(''); setPreview(null); setResult(null); setRateEvidence([]); setAcknowledged(false);
     try {
       const { apiFetch } = await import('@/lib/api-client');
-      const data = await apiFetch<{ adjustments: FxAdjustment[] }>('/api/accounting/fx-revaluation', {
+      const data = await apiFetch<{ adjustments: FxAdjustment[]; rateEvidence?: FxRateEvidence[]; rateReviewRequired?: boolean }>('/api/accounting/fx-revaluation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ revaluationDate: revalDate, dryRun: true }),
       });
-      setPreview(data.adjustments ?? []);
+      setPreview(data.adjustments ?? []); setRateEvidence(data.rateEvidence ?? []); setReviewRequired(data.rateReviewRequired === true);
     } catch (e) {
       setErr(String(e));
     } finally {
@@ -1317,7 +1320,7 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
       const data = await apiFetch<{ success?: boolean; alreadyDone?: boolean; message?: string; journalEntryIds?: string[] }>('/api/accounting/fx-revaluation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revaluationDate: revalDate, dryRun: false }),
+        body: JSON.stringify({ revaluationDate: revalDate, dryRun: false, acknowledgeRateDates: acknowledged, reviewedRates: rateEvidence }),
       });
       setResult(data);
       setPreview(null);
@@ -1333,11 +1336,11 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
   return (
     <div className="space-y-6 max-w-3xl">
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
-        <p className="font-medium mb-1">{isAr ? 'معيار IAS 21 — إعادة تقييم العملة الأجنبية' : 'IAS 21 — Foreign Currency Revaluation'}</p>
+        <p className="font-medium mb-1">{isAr ? 'إعادة تقييم أرصدة النقد والبنك بالعملة الأجنبية' : 'Foreign-currency cash and bank revaluation'}</p>
         <p className="text-blue-700 text-xs">
           {isAr
-            ? 'يعيد هذا الإجراء تقييم جميع الأصول والالتزامات النقدية بالعملة الأجنبية إلى سعر الصرف الحالي، ويسجل فروق العملة غير المحققة في قيود اليومية.'
-            : 'Revalues all foreign-currency monetary items (bank accounts) to the current exchange rate and records unrealised FX gains/losses as journal entries.'}
+            ? 'يعيد هذا الإجراء تقييم أرصدة النقد والبنك المتتبعة بالعملة الأجنبية باستخدام آخر سعر مخزن ساري في التاريخ المحدد، ويسجل فروق العملة غير المحققة. لا يشمل ذمم العملاء والموردين.'
+            : 'Revalues tracked foreign-currency cash and bank balances using the latest stored rate effective on the selected date. Records unrealised FX gains/losses; customer and supplier balances are outside this scope.'}
         </p>
       </div>
 
@@ -1361,7 +1364,7 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
             {isAr ? 'معاينة' : 'Preview'}
           </button>
           {preview && preview.length > 0 && (
-            <Button onClick={runRevaluation} disabled={running}>
+            <Button onClick={runRevaluation} disabled={running || (reviewRequired && !acknowledged)}>
               {running ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
               {isAr ? 'تطبيق إعادة التقييم' : 'Apply Revaluation'}
             </Button>
@@ -1374,7 +1377,16 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
           </div>
         )}
 
-        {result?.alreadyDone && (
+        {preview !== null && <Card>
+        <h3 className="font-bold">{isAr ? 'الأسعار المعتمدة في المعاينة (ريال سعودي لكل وحدة)' : 'Preview rates (SAR per currency unit)'}</h3>
+        {rateEvidence.length === 0 ? <p className="text-sm">{isAr ? 'لا يوجد سعر مطبق في هذه العينة.' : 'No rate is applied in this sample.'}</p> : <ul className="space-y-2 text-sm">{rateEvidence.map(rate => <li key={rate.id}>
+          <bdi>{rate.currency} · {rate.rate} · {rate.effectiveDate}</bdi> · {rate.source === 'manual' ? (isAr ? 'إدخال يدوي موثق' : 'Recorded manual entry') : (isAr ? 'مصدر غير موثق' : 'Unrecorded source')}
+          {rate.dateStatus !== 'same-date' && <span> · {isAr ? 'سريان سابق لتاريخ التقييم / يحتاج مراجعة' : 'Earlier effective date / review needed'}</span>}
+        </li>)}</ul>}
+        <p className="mt-2 text-sm">{isAr ? 'تستخدم المعاينة آخر سعر مخزن ساري في تاريخ التقييم؛ لا تشمل ذمم العملاء والموردين بالعملات، ولا تثبت موافقة معيار أو سعر سوق.' : 'The preview uses the latest stored rate effective on the valuation date. Foreign-currency AR/AP is outside this scope; this is not a market-rate or standards-compliance assertion.'}</p>
+        {reviewRequired && <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />{isAr ? 'راجعت تواريخ ومصادر الأسعار وملاءمتها لهذا التقييم قبل اعتماد الترحيل.' : 'I reviewed the rate dates, sources and suitability for this valuation before posting.'}</label>}
+      </Card>}
+      {result?.alreadyDone && (
           <div className="flex items-center gap-2 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700">
             <Clock size={14} /> {result.message ?? (isAr ? 'تم إعادة التقييم بالفعل في هذا التاريخ' : 'Already revalued for this date')}
           </div>
@@ -1392,7 +1404,7 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
         {preview !== null && (
           preview.length === 0 ? (
             <div className="text-center py-8 text-slate-400 text-sm">
-              {isAr ? 'لا توجد تعديلات مطلوبة — أسعار الصرف محدثة' : 'No adjustments needed — exchange rates are current'}
+              {isAr ? 'لا توجد فروق في العينة وفق الأسعار المخزنة المختارة؛ هذا لا يثبت حداثة سعر السوق.' : 'No differences for the selected stored rates; this does not establish market-rate freshness.'}
             </div>
           ) : (
             <div className="space-y-3">

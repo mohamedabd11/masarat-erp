@@ -37,7 +37,7 @@ type EmployeeRole       = 'admin' | 'manager' | 'agent' | 'accountant' | 'suppor
 type EmployeeDepartment = string;
 type LeaveType          = 'annual' | 'sick' | 'unpaid';
 type LeaveStatus        = 'pending' | 'approved' | 'rejected';
-type PaymentStatus      = 'paid' | 'unpaid';
+type PaymentStatus      = 'paid' | 'unpaid' | 'partial';
 
 interface Employee {
   id: string;
@@ -100,6 +100,7 @@ interface SalaryPayment {
   status: PaymentStatus;
   agencyId: string;
   paidAt?: number;
+  paidHalalas?: number;
 }
 
 interface LeaveRequest {
@@ -832,7 +833,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
   useEffect(() => {
     if (!agencyId) return;
     fetchAllEmployees()
-      .then(data => setEmployees(data.filter(e => e.isActive)))
+      .then(data => setEmployees(data))
       .catch(() => {});
   }, [agencyId]);
 
@@ -844,7 +845,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
     setLoadError(false);
     Promise.all([
       apiFetch<{ payslips: Array<{ id: string; employeeId: string; baseSalaryHalalas: number; housingAllowanceHalalas: number; transportAllowanceHalalas: number; otherAllowancesHalalas: number; deductionsHalalas: number; advanceDeductionHalalas: number; gosiEmployeeHalalas: number; netHalalas: number }> }>(`/api/employees/payslips?month=${month}`),
-      fetchAllPages<{ employeeId: string; month: string }>(`/api/salary-payments?month=${month}`, 'salaryPayments'),
+      fetchAllPages<{ employeeId: string; month: string; amountHalalas: number }>(`/api/salary-payments?month=${month}`, 'salaryPayments'),
       apiFetch<{ contracts: PayrollContractSnapshot[] }>('/api/employees/contracts')
         .catch(() => ({ contracts: [] as PayrollContractSnapshot[] })),
       apiFetch<{ due: { employeeId: string; amountHalalas: number }[] }>(`/api/employees/advances?dueMonth=${month}`),
@@ -852,7 +853,8 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
       if (!current) return;
       setContracts(contractData.contracts);
       setDueAdvances(Object.fromEntries(advanceData.due.map(row => [row.employeeId, row.amountHalalas])));
-      const paidEmpIds = new Set(spData.map(p => p.employeeId));
+      const paidAmounts = new Map<string, number>();
+      for (const row of spData) paidAmounts.set(row.employeeId, (paidAmounts.get(row.employeeId) || 0) + row.amountHalalas);
       setPayments(psData.payslips.map(ps => ({
           id:           ps.id,
           employeeId:   ps.employeeId,
@@ -866,7 +868,8 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
           deductions:   ps.deductionsHalalas + (ps.gosiEmployeeHalalas ?? 0) + (ps.advanceDeductionHalalas ?? 0),
           advanceDeduction: ps.advanceDeductionHalalas ?? 0,
           netSalary:    ps.netHalalas,
-          status:       (paidEmpIds.has(ps.employeeId) ? 'paid' : 'unpaid') as PaymentStatus,
+          paidHalalas: paidAmounts.get(ps.employeeId) || 0,
+          status: ((paidAmounts.get(ps.employeeId) || 0) >= ps.netHalalas && ps.netHalalas > 0 ? 'paid' : (paidAmounts.get(ps.employeeId) || 0) > 0 ? 'partial' : 'unpaid') as PaymentStatus,
           agencyId,
         })));
     }).catch(() => { if (current) setLoadError(true); }).finally(() => { if (current) setLoading(false); });
@@ -874,7 +877,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
   }, [agencyId, month, reload]);
 
   // Build one row per active employee, including a virtual row until a payslip is created.
-  const rows = employees.map(emp => {
+  const rows = employees.filter(emp => emp.isActive || payments.some(pay => pay.employeeId === emp.id)).map(emp => {
     const pay = payments.find(p => p.employeeId === emp.id);
     if (pay) return { emp, pay };
     const compensation = payrollCompensationForMonth({
@@ -963,7 +966,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
         body: JSON.stringify({ employeeId: emp.id, month, amountHalalas: netHalalas, bankAccountId: treasury.bankAccountId }),
       });
 
-      setPayments(prev => prev.map(p => p.employeeId === emp.id ? { ...p, status: 'paid' as PaymentStatus, paidAt: Date.now() } : p));
+      setPayments(prev => prev.map(p => p.employeeId === emp.id ? { ...p, status: 'paid' as PaymentStatus, paidHalalas: netHalalas, paidAt: Date.now() } : p));
       setPaymentSuccess(isAr ? 'تم ترحيل صرف الراتب.' : 'Salary payment posted.');
     } catch (err) {
       setPaymentError(err instanceof Error ? err.message : (isAr ? 'تعذّر صرف الراتب' : 'Could not post salary payment'));
@@ -1034,8 +1037,10 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
     recurringAllowancesHalalas: pay.recurringAllowances,
     bonusHalalas: pay.bonus ?? 0,
   })));
-  const totalPaid    = rows.filter(r => r.pay.status === 'paid').reduce((s, r) => s + r.pay.netSalary, 0);
-  const totalPending = rows.filter(r => r.pay.status === 'unpaid').reduce((s, r) => s + r.pay.netSalary, 0);
+  const totalPaid = rows.reduce((sum, row) => sum + (row.pay.paidHalalas ?? (row.pay.status === 'paid' ? row.pay.netSalary : 0)), 0);
+  const approvedNet = rows.filter(row => !!row.pay.id).reduce((sum, row) => sum + row.pay.netSalary, 0);
+  const totalPending = rows.filter(row => !!row.pay.id).reduce((sum, row) => sum + Math.max(0, row.pay.netSalary - (row.pay.paidHalalas || 0)), 0);
+  const estimatedNet = rows.filter(row => !row.pay.id).reduce((sum, row) => sum + row.pay.netSalary, 0);
 
   const fmt = (v: number) => formatCurrency(v, isAr ? 'ar-SA' : 'en-US');
 
@@ -1089,7 +1094,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
       {/* Summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="text-center py-4">
-          <p className="text-xs text-slate-500 mb-1">{isAr ? 'إجمالي الاستحقاق قبل الاستقطاعات' : 'Gross Payroll'}</p>
+          <p className="text-xs text-slate-500 mb-1">{isAr ? 'إجمالي المعروض قبل الاستقطاعات (يشمل التقديري)' : 'Displayed gross payroll (includes estimates)'}</p>
           <p className="text-xl font-bold text-slate-900">{fmt(totalGross)}</p>
         </Card>
         <Card className="text-center py-4">
@@ -1097,11 +1102,13 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
           <p className="text-xl font-bold text-emerald-600">{fmt(totalPaid)}</p>
         </Card>
         <Card className="text-center py-4">
-          <p className="text-xs text-slate-500 mb-1">{isAr ? 'صافي لم يُصرف بعد' : 'Net Pending'}</p>
+          <p className="text-xs text-slate-500 mb-1">{isAr ? 'المتبقي المعتمد غير المصروف' : 'Approved net outstanding'}</p>
           <p className="text-xl font-bold text-amber-600">{fmt(totalPending)}</p>
         </Card>
       </div>
 
+      <p className="text-xs text-content-secondary">{isAr ? 'المؤشرات تخص الموظفين المعروضين. القسائم المعتمدة منفصلة عن التقديرات قبل التأمينات؛ لا تُعتبر التقديرات ذممًا مرحلة.' : 'Metrics cover displayed employees. Approved payslips are separate from pre-GOSI estimates; estimates are not posted liabilities.'}</p>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><Card><p>{isAr ? 'صافي القسائم المعتمدة' : 'Approved payslip net'}</p><bdi>{fmt(approvedNet)}</bdi></Card><Card><p>{isAr ? 'تقدير غير معتمد قبل التأمينات' : 'Unapproved estimate before GOSI'}</p><bdi>{fmt(estimatedNet)}</bdi></Card></div>
       {/* Table */}
       {rows.length === 0 ? (
         <EmptyState
@@ -1171,7 +1178,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
                       <Badge variant={pay.status === 'paid' ? 'success' : 'warning'}>
                         {pay.status === 'paid'
                           ? (isAr ? 'مدفوع' : 'Paid')
-                          : (isAr ? 'لم يُدفع' : 'Unpaid')}
+                          : pay.status === 'partial' ? (isAr ? 'صرف جزئي' : 'Partially paid') : (isAr ? 'لم يُدفع' : 'Unpaid')}
                       </Badge>
                     </td>
                     <td className="px-4 py-3">
@@ -1197,9 +1204,9 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
                               disabled={actionId === emp.id || isFutureMonth}
                               title={isFutureMonth ? (isAr ? 'لا يمكن صرف راتب لشهر مستقبلي' : 'Future payroll cannot be paid') : undefined}>
                               {actionId === emp.id ? <Spinner size="sm" /> : <CreditCard size={13} />}
-                              {isAr ? 'صرف' : 'Mark Paid'}
+                              {pay.id ? (isAr ? 'صرف القسيمة المعتمدة' : 'Pay approved payslip') : (isAr ? 'اعتماد القسيمة ثم صرفها' : 'Approve payslip and pay')}
                             </Button>
-                          ) : <span className="text-xs text-slate-400">{isAr ? 'صرف مثبت' : 'Posted'}</span>}
+                          ) : <span className="text-xs text-content-secondary">{pay.status === 'partial' ? (isAr ? 'صرف جزئي مسجل؛ راجع مسؤول الرواتب' : 'Partial disbursement recorded; review payroll') : (isAr ? 'صرف مثبت' : 'Posted')}</span>}
                         </div>
                       )}
                     </td>
@@ -1241,7 +1248,7 @@ function LeavesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: string
   useEffect(() => {
     if (!agencyId) { setLoading(false); return; }
     fetchAllEmployees()
-      .then(data => setEmployees(data.filter(e => e.isActive)))
+      .then(data => setEmployees(data))
       .catch(() => {});
   }, [agencyId]);
 

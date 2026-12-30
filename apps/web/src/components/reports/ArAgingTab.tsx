@@ -1,5 +1,7 @@
 'use client';
 
+import { useReportReadiness, type ReportReadyChange } from '@/hooks/useReportReadiness';
+import { readReportAsOf, writeReportQuery } from '@/lib/report-location';
 import { reportTitle, reportFileName } from '@/lib/report-catalog';
 import { todayIsoDate } from '@/lib/report-dates';
 
@@ -12,16 +14,20 @@ import { Spinner } from '@/components/ui/Spinner';
 import { formatDate, formatCurrency } from '@/lib/utils';
 import { useReportOutput } from '@/hooks/useReportOutput';
 
-export function ArAgingTab() {
+export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChange } = {}) {
   const locale = useLocale();
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const today = todayIsoDate();
-  const [selectedDate, setSelectedDate] = useState(today);
-  const [asOf, setAsOf] = useState(today);
-  const { downloadCSV } = useReportOutput('standard', isAr, asOf);
+  const [selectedDate, setSelectedDate] = useState(() => readReportAsOf('ar', today));
+  const [asOf, setAsOf] = useState(() => readReportAsOf('ar', today));
+
   const [search, setSearch] = useState('');
   const { rows, summary, reconciliation, deposits, detailSnapshotDate, historicalDetailAvailable, loading, error, reload } = useArAging(asOf);
+
+  const ready = !loading && !error && !!reconciliation && asOf === selectedDate;
+  useReportReadiness(ready, onOutputReady);
+  const { downloadCSV } = useReportOutput('standard', isAr, asOf, ready);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -79,11 +85,11 @@ export function ArAgingTab() {
             <input type="date" lang={locale} dir="ltr" value={selectedDate} max={today} onChange={(event) => setSelectedDate(event.target.value)}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
-          <button type="button" onClick={() => selectedDate === asOf ? reload() : setAsOf(selectedDate)} disabled={loading || !selectedDate}
+          <button type="button" onClick={() => { writeReportQuery({ arAsOf: selectedDate }); selectedDate === asOf ? reload() : setAsOf(selectedDate); }} disabled={loading || !selectedDate}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50">
             <RefreshCw size={14} />{isAr ? 'تحديث' : 'Refresh'}
           </button>
-          <button type="button" onClick={exportCsv} disabled={loading || !reconciliation}
+          <button type="button" onClick={exportCsv} disabled={!ready}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-medium hover:bg-slate-50 disabled:opacity-50">
             <Download size={14} />CSV
           </button>

@@ -513,7 +513,21 @@ function InvoiceDetailView({ locale, invoiceId, data, setData, refreshPlan }: In
             {isCreditNote ? (isAr ? 'بنود الإشعار الدائن' : 'Credit note items') : (isAr ? 'بنود الفاتورة' : 'Invoice Items')}
           </h2>
         </div>
-        <div className="overflow-x-auto">
+        <div className="divide-y divide-surface-border sm:hidden print:hidden" data-invoice-mobile-lines>
+          {lines.map((line, index) => <article key={index} className="space-y-3 p-4">
+            <h3 className="break-words font-medium text-content-primary">{!isAr && line.descriptionEn ? line.descriptionEn : line.description}</h3>
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              {([
+                [isAr ? 'الكمية' : 'Quantity', String(line.quantity)],
+                [isAr ? 'سعر الوحدة' : 'Unit price', formatCurrency(line.unitPriceHalalas, fmtLocale)],
+                [isAr ? 'خصم الوحدة' : 'Unit discount', formatCurrency(line.unitDiscountHalalas || 0, fmtLocale)],
+                ...(isVatRegistered ? [[isAr ? 'التصنيف الضريبي' : 'VAT category', vatCategoryLabel(line.vatCategory, isAr)], [isAr ? 'مبلغ الضريبة' : 'VAT amount', formatCurrency(line.vatHalalas, fmtLocale)]] : []),
+                [isAr ? 'إجمالي البند' : 'Line total', formatCurrency(line.totalHalalas, fmtLocale)],
+              ]).map(([label, value]) => <div key={label}><dt className="text-content-secondary">{label}</dt><dd className="break-words font-semibold tabular-nums text-content-primary">{value}</dd></div>)}
+            </dl>
+          </article>)}
+        </div>
+        <div className="hidden overflow-x-auto sm:block print:block">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-surface-border bg-surface-elevated">

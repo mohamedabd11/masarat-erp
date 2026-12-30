@@ -187,13 +187,13 @@ describe.skipIf(SKIP_IF_NO_DB)('bank and period integrity', () => {
     await getTestDb().transaction(async tx => {
       await tx.update(bankAccounts).set({fxBalanceMinor:200,currentBalanceHalalas:750}).where(eq(bankAccounts.id,bankAccountId));
       const pid = (await tx.execute(query`select pg_backend_pid() pid`)).rows[0]!.pid as number;
-      pending = revalue(post({revaluationDate:today}));
+      pending = revalue(post({revaluationDate:today,acknowledgeRateDates:true}));
       await blockedBy(pid);
     });
     expect((await pending).status).toBe(409);
     expect((await balance()).currentBalanceHalalas).toBe(750);
     expect(await journals()).toHaveLength(1);
-    await ok(revalue(post({revaluationDate:today})));
+    await ok(revalue(post({revaluationDate:today,acknowledgeRateDates:true})));
     expect((await balance()).currentBalanceHalalas).toBe(800);
     expect(await gl('4900')).toBe(-50);
   });

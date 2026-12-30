@@ -1,5 +1,6 @@
 'use client';
 
+import { readReportRange, writeReportRange } from '@/lib/report-location';
 import { useState } from 'react';
 import { useWorkspaceRead } from '@/hooks/useWorkspaceRead';
 import { useReportOutput } from '@/hooks/useReportOutput';
@@ -18,7 +19,7 @@ interface Report {
 }
 
 export function EquityMovementTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLocale: string; onOutputReady?: ReportReadyChange }) {
-  const [range, setRange] = useState(() => ({ from: `${todayIsoDate().slice(0, 4)}-01-01`, to: todayIsoDate() }));
+  const [range, setRange] = useState(() => readReportRange('equity', { from: `${todayIsoDate().slice(0, 4)}-01-01`, to: todayIsoDate() })!);
   const [query, setQuery] = useState(range);
   const read = useWorkspaceRead<Report>(`/api/reports/equity-movement?from=${query.from}&to=${query.to}`, 'reports', 'finance');
   const data = range.from === query.from && range.to === query.to ? read.data : null;
@@ -26,7 +27,7 @@ export function EquityMovementTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
   const ready = !issue && !!data && !read.error && !read.refreshing;
   useReportReadiness(ready, onOutputReady);
   const { downloadCSV, printReport } = useReportOutput('standard', isAr, JSON.stringify(range), ready);
-  function changeRange(next: typeof range) { if (next.from === range.from && next.to === range.to) return; onOutputReady?.(false); setRange(next); }
+  function changeRange(next: typeof range) { writeReportRange('equity', next); if (next.from === range.from && next.to === range.to) return; onOutputReady?.(false); setRange(next); }
   const header = isAr ? ['الحساب', 'الرصيد الافتتاحي', 'صافي الحركة', 'الرصيد الختامي'] : ['Account', 'Opening', 'Net movement', 'Closing'];
   function csv() {
     if (!ready || !data) return;

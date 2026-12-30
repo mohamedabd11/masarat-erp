@@ -18,7 +18,7 @@
  * Body: { revaluationDate: YYYY-MM-DD, dryRun?: boolean }
  */
 import { NextResponse } from 'next/server';
-import { eq, and, ne, sql } from 'drizzle-orm';
+import { eq, and, ne, sql, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { bankAccounts, exchangeRates, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
@@ -26,6 +26,8 @@ import { getNextJournalNumber } from '@/lib/invoice-counter';
 import { assertPeriodOpen } from '@/lib/period-lock';
 import { logAudit } from '@/lib/audit';
 import { GL } from '@/lib/gl-accounts';
+import { rateDateStatus, type FxRateEvidence } from '@/lib/fx-evidence';
+import { rateProvenance } from '@/lib/fx-provenance';
 import { isIsoDateOnly } from '@/lib/fx';
 
 // Use the centralized FX accounts (4900 gain / 5900 loss) — single source of truth.
@@ -37,7 +39,7 @@ export async function POST(request: Request) {
     const { uid, agencyId, role } = await verifyAuth(request);
     assertRole(role, [...ROLES_ACCOUNTANT_UP]);
 
-    const body = await request.json() as { revaluationDate?: string; dryRun?: boolean };
+    const body = await request.json() as { revaluationDate?: string; dryRun?: boolean; acknowledgeRateDates?: boolean; reviewedRates?: FxRateEvidence[] };
     const revalDate = body.revaluationDate ?? new Date().toISOString().slice(0, 10);
     const dryRun    = body.dryRun === true;
     if (!isIsoDateOnly(revalDate)) {
@@ -55,7 +57,7 @@ export async function POST(request: Request) {
       ));
 
     if (fxAccounts.length === 0) {
-      return NextResponse.json({ message: 'لا توجد حسابات بعملة أجنبية للتقييم', adjustments: [] });
+      return NextResponse.json({ message: 'لا توجد حسابات بعملة أجنبية للتقييم', adjustments: [], rateEvidence: [], rateReviewRequired: false });
     }
 
     // Collect currencies needed
@@ -63,6 +65,7 @@ export async function POST(request: Request) {
 
     // Fetch latest exchange rates for these currencies (as of revalDate)
     const rateMap = new Map<string, number>();
+    const selectedRates: { id: string; currency: string; rate: number; effectiveDate: string }[] = [];
     for (const ccy of currencies) {
       const [rateRow] = await db
         .select()
@@ -71,6 +74,7 @@ export async function POST(request: Request) {
           eq(exchangeRates.agencyId, agencyId),
           eq(exchangeRates.fromCurrency, ccy),
           eq(exchangeRates.toCurrency, 'SAR'),
+          eq(exchangeRates.isActive, true),
           sql`${exchangeRates.effectiveDate} <= ${revalDate}`,
         ))
         .orderBy(sql`${exchangeRates.effectiveDate} desc`)
@@ -79,7 +83,17 @@ export async function POST(request: Request) {
       if (rateRow) {
         // Rate is stored as rate × 10000
         rateMap.set(ccy, rateRow.rate);
+        selectedRates.push({ id: rateRow.id, currency: ccy, rate: rateRow.rate, effectiveDate: rateRow.effectiveDate });
       }
+    }
+
+    const sources = await rateProvenance(agencyId, selectedRates);
+    const rateEvidence: FxRateEvidence[] = selectedRates.map(row => ({ ...row, rate: row.rate / 10000,
+      ...sources.get(row.id) || { source: 'unrecorded' as const, recordedAt: null }, dateStatus: rateDateStatus(row.effectiveDate, revalDate) }));
+    const rateReviewRequired = rateEvidence.some(row => row.dateStatus !== 'same-date' || row.source === 'unrecorded');
+
+    if (!dryRun && body.reviewedRates !== undefined && (!Array.isArray(body.reviewedRates) || body.reviewedRates.length !== rateEvidence.length || rateEvidence.some(rate => !body.reviewedRates!.some(reviewed => reviewed.id === rate.id && reviewed.rate === rate.rate && reviewed.effectiveDate === rate.effectiveDate && reviewed.source === rate.source)))) {
+      throw new BusinessError('تغيرت الأسعار أو مصادرها منذ المعاينة. أعد احتساب الفروق / Rates changed since preview; preview again', 409);
     }
 
     const adjustments: {
@@ -124,13 +138,18 @@ export async function POST(request: Request) {
     }
 
     if (adjustments.length === 0 || dryRun) {
-      return NextResponse.json({ dryRun, revaluationDate: revalDate, adjustments });
+      return NextResponse.json({ dryRun, revaluationDate: revalDate, adjustments, rateEvidence, rateReviewRequired });
     }
 
     // Validate the whole batch under ordered row locks before issuing any
     // journal number. A conflict on any member rolls back all adjustments.
     const createdEntries = await db.transaction(async tx => {
       await assertPeriodOpen(agencyId, revalDate, tx);
+      if (rateReviewRequired && body.acknowledgeRateDates !== true) throw new BusinessError('راجع تواريخ ومصادر أسعار الصرف واعتمدها قبل الترحيل / Review and acknowledge the rate dates and sources before posting', 422);
+      const lockedRates = await tx.select().from(exchangeRates).where(and(eq(exchangeRates.agencyId, agencyId), inArray(exchangeRates.id, selectedRates.map(row => row.id)))).orderBy(exchangeRates.id).for('share');
+      if (selectedRates.some(original => !lockedRates.some(row => row.id === original.id && row.rate === original.rate && row.effectiveDate === original.effectiveDate && row.isActive))) {
+        throw new BusinessError('تغير سعر الصرف أثناء المعاينة. أعد احتساب الفروق / Rate changed; run the preview again', 409);
+      }
       const locked = await tx.select().from(bankAccounts).where(and(eq(bankAccounts.agencyId,agencyId),
         ne(bankAccounts.currency,'SAR'),eq(bankAccounts.isActive,true))).orderBy(bankAccounts.id).for('update');
       const byId = new Map(locked.map(row=>[row.id,row]));
@@ -205,13 +224,13 @@ export async function POST(request: Request) {
     await logAudit({
       agencyId, userId: uid, action: 'create', resource: 'fx_revaluation',
       resourceId: revalDate,
-      after: { revaluationDate: revalDate, adjustmentCount: adjustments.length },
+      after: { revaluationDate: revalDate, adjustmentCount: adjustments.length, rateEvidence, rateDatesAcknowledged: body.acknowledgeRateDates === true },
     });
 
     return NextResponse.json({
       success:         true,
       revaluationDate: revalDate,
-      adjustments,
+      adjustments, rateEvidence, rateReviewRequired,
       journalEntryIds: createdEntries,
     });
   } catch (err) {

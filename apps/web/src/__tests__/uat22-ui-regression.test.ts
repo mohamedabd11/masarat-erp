@@ -267,10 +267,10 @@ it('keeps a cancelled approval as a draft and pays its bonus and deduction only 
   expect(posted).toHaveLength(0);
   await click('Close draft');
   expect(container.textContent).toContain('Draft');
-  await click('Mark Paid');
+  await click('Approve payslip and pay');
   expect(posted).toHaveLength(0);
   vi.mocked(window.confirm).mockReturnValue(true);
-  await click('Mark Paid');
+  await click('Approve payslip and pay');
   expect(posted).toEqual([
     { path: '/api/employees/payslips', body: expect.objectContaining({ otherAllowancesHalalas: 24000, deductionsHalalas: 2400 }) },
     { path: '/api/salary-payments', body: expect.objectContaining({ amountHalalas: 121600 }) },

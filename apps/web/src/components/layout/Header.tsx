@@ -236,7 +236,7 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
             <div className="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
               <User size={14} className="text-brand-600" />
             </div>
-            <span className="text-sm font-medium text-slate-700 hidden sm:block max-w-[120px] truncate">
+            <span className="text-xs font-medium text-content-primary hidden sm:block max-w-[200px] break-words leading-tight">
               {displayName}
             </span>
           </button>
@@ -250,7 +250,7 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
               <div className="absolute end-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-lg z-20 py-1">
                 <div className="px-4 py-2 border-b border-slate-100">
                   <p className="text-xs text-slate-500">{locale === 'ar' ? 'مسجل الدخول بـ' : 'Signed in as'}</p>
-                  <p className="text-sm font-medium text-slate-900 truncate">{user?.email}</p>
+                  <p className="text-sm font-medium text-slate-900 break-words">{user?.email}</p>
                 </div>
                 <button
                   onClick={() => { signOut(); setUserMenuOpen(false); }}

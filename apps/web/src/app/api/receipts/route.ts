@@ -4,6 +4,7 @@ import { db } from '@/lib/db';
 import { receiptVouchers } from '@/lib/schema';
 import { verifyAuth, ApiAuthError, BusinessError } from '@/lib/api-auth';
 
+import { receiptRefundAvailability } from '@/lib/receipt-refund-availability';
 import { readForAgency } from '@/lib/db-context';
 import { requireFeature } from '@/lib/feature-access';
 import { userHasFeature } from '@/lib/user-permissions';
@@ -51,7 +52,9 @@ export async function GET(request: Request) {
             select d.id, d.kind, coalesce(d.voucher_number, '—') as "voucherNumber", d.date,
               coalesce(d.customer_name, '—') as "customerName", d.method, d.amount_halalas as "amountHalalas",
               coalesce(d.is_refund, false) as "isRefund", d.booking_id as "bookingId",
-              d.invoice_id as "invoiceId", i.invoice_number as "invoiceNumber", d.created_at, d.reversed
+              d.invoice_id as "invoiceId", i.invoice_number as "invoiceNumber", d.created_at, d.reversed,
+              case when i.id is not null then json_build_object('type', i.type, 'status', i.status, 'paidHalalas', i.paid_halalas,
+                'totalHalalas', i.total_halalas, 'creditedHalalas', i.credited_halalas, 'cancelledHalalas', i.cancelled_halalas) else null end as "invoiceSnapshot"
             from documents d
             left join invoices i on i.id = d.invoice_id and i.agency_id = ${agencyId}
             where (${method} = 'all' or d.method = ${method})
@@ -69,7 +72,10 @@ export async function GET(request: Request) {
         `);
         const total = Number(result?.count ?? 0);
         return NextResponse.json({
-          vouchers: result?.vouchers ?? [],
+          vouchers: ((result?.vouchers ?? []) as (Parameters<typeof receiptRefundAvailability>[0])[]).map(row => {
+            const { invoiceSnapshot, ...document } = row;
+            return { ...document, refundableHalalas: receiptRefundAvailability(row) };
+          }),
           summary: {
             collected: Number(result?.collected ?? 0),
             refunded: Number(result?.refunded ?? 0),

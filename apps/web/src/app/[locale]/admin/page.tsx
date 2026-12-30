@@ -428,6 +428,7 @@ export default function SuperAdminPage() {
   const isAr = locale === 'ar';
   const { user, loading: authLoading } = useAuth();
 
+  const [agencySearch, setAgencySearch] = useState(''), [statusFilter, setStatusFilter] = useState('all');
   const [agencies,       setAgencies]      = useState<AgencyRow[]>([]);
   const [loading,        setLoading]       = useState(true);
   const [error,          setError]         = useState('');
@@ -610,6 +611,7 @@ export default function SuperAdminPage() {
         </div>
       )}
 
+      <div className="mb-4 flex flex-wrap gap-3"><label className="grid gap-1 text-sm">{isAr ? 'بحث الوكالات' : 'Search agencies'}<input value={agencySearch} onChange={event=>setAgencySearch(event.target.value)} className="rounded-lg border bg-slate-900 p-2" /></label><label className="grid gap-1 text-sm">{isAr ? 'حالة الاشتراك' : 'Subscription status'}<select value={statusFilter} onChange={event=>setStatusFilter(event.target.value)} className="rounded-lg border bg-slate-900 p-2">{['all','trial','active','lifetime','suspended','expired','past_due','cancelled'].map(value=><option key={value} value={value}>{({all:isAr?'الكل':'All',trial:isAr?'تجريبي':'Trial',active:isAr?'نشط':'Active',lifetime:isAr?'دائم':'Lifetime',suspended:isAr?'موقوف':'Suspended',expired:isAr?'منتهي':'Expired',past_due:isAr?'متأخر':'Past due',cancelled:isAr?'ملغى':'Cancelled'} as Record<string,string>)[value]}</option>)}</select></label></div>
       {/* Agencies list */}
       {agencies.length === 0 ? (
         <div className="text-center py-20 text-slate-600">
@@ -618,7 +620,7 @@ export default function SuperAdminPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {agencies.map(agency => {
+          {agencies.filter(agency => (statusFilter === 'all' || agency.subscriptionStatus === statusFilter) && (!agencySearch.trim() || [agency.nameAr,agency.nameEn,agency.id].join(' ').toLowerCase().includes(agencySearch.trim().toLowerCase()))).map(agency => {
             const endDate = agency.isLifetime
               ? null
               : agency.subscriptionStatus === 'trial'
@@ -750,7 +752,17 @@ export default function SuperAdminPage() {
                       {isAr ? 'إعادة تفعيل' : 'Reactivate'}
                     </button>
 
+                    {/* Features */}
                     <button
+                      onClick={() => setFeaturesTarget(agency)}
+                      disabled={!!acting}
+                      className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-brand-700 disabled:opacity-30 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+                    >
+                      <Sliders size={13} />
+                      {isAr ? 'الميزات' : 'Features'}
+                    </button>
+
+                    <details className="rounded-lg border border-red-800 p-2"><summary className="cursor-pointer text-xs font-semibold text-red-200">{isAr ? 'إجراءات حساسة' : 'Sensitive actions'}</summary><div className="mt-3 flex flex-wrap gap-2">                    <button
                       onClick={() => {
                         if (confirm(isAr ? `تعيين اشتراك "${agency.nameAr}" كمنتهٍ؟` : `Mark "${agency.nameEn || agency.nameAr}" subscription as expired?`)) {
                           void doAction(agency.id, 'expire');
@@ -776,16 +788,6 @@ export default function SuperAdminPage() {
                       {isAr ? 'إيقاف' : 'Suspend'}
                     </button>
 
-                    {/* Features */}
-                    <button
-                      onClick={() => setFeaturesTarget(agency)}
-                      disabled={!!acting}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-brand-700 disabled:opacity-30 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition-colors"
-                    >
-                      <Sliders size={13} />
-                      {isAr ? 'الميزات' : 'Features'}
-                    </button>
-
                     {/* Wipe — trial only */}
                     {agency.subscriptionStatus === 'trial' && (
                       <button
@@ -796,7 +798,7 @@ export default function SuperAdminPage() {
                         <Trash2 size={13} />
                         {isAr ? 'حذف بيانات الوكالة' : 'Reset agency data'}
                       </button>
-                    )}
+                    )}</div></details>
                   </div>
 
                   {/* Max-users inline editor */}

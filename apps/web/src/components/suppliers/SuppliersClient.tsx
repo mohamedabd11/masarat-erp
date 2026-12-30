@@ -236,10 +236,10 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
         </div>
         <div className="relative flex-shrink-0">
           <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+          <input aria-label={isAr ? 'البحث في الموردين' : 'Search suppliers'} type="search" value={search} onChange={e => setSearch(e.target.value)}
             placeholder={isAr ? 'ابحث عن مورد...' : 'Search supplier...'}
             className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2.5 text-sm w-56 focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          {search && <button onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
+          {search && <button aria-label={isAr ? 'مسح البحث' : 'Clear search'} onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
         </div>
       </div>
 
@@ -270,8 +270,8 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
                       {isAr ? meta.ar : meta.en}
                     </span>
                   </div>
-                  <button onClick={() => toggleActive(s)}
-                    className="flex-shrink-0 text-slate-400 hover:text-slate-600 transition-colors">
+                  <button aria-label={isAr ? (s.isActive ? `تعطيل المورد ${name}` : `تفعيل المورد ${name}`) : (s.isActive ? `Deactivate supplier ${name}` : `Activate supplier ${name}`)} onClick={() => toggleActive(s)}
+                    className="flex-shrink-0 p-2 text-slate-400 hover:text-slate-600 transition-colors">
                     {s.isActive
                       ? <ToggleRight size={22} className="text-emerald-500" />
                       : <ToggleLeft size={22} className="text-slate-400" />}
