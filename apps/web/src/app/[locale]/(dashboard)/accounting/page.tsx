@@ -2,6 +2,7 @@
 
 // NOTE: 'use client' is required for the tab state and expandable journal entry rows.
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { Suspense, useState, useEffect, type ReactNode } from 'react';
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 import { useLocale } from 'next-intl';
@@ -231,9 +232,9 @@ function EntryRow({
       >
         {/* Expand indicator */}
         <td className="ps-4 pe-2 py-3.5 w-8">
-          <span className="text-slate-400">
+          <button type="button" aria-expanded={expanded} aria-label={(isAr ? 'تفاصيل القيد ' : 'Journal details ') + entry.id} onClick={event => { event.stopPropagation(); setExpanded(value => !value); }} className="rounded p-1 text-content-secondary focus-visible:ring-2 focus-visible:ring-brand-500">
             {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-          </span>
+          </button>
         </td>
 
         {/* Entry # */}
@@ -467,9 +468,7 @@ function JournalEntriesTab({
           <h2 className="text-base font-semibold text-slate-900">
             {isAr ? 'القيود اليومية' : 'Journal Entries'}
           </h2>
-          <p className="text-xs text-slate-400">
-            {isAr ? 'انقر على القيد لعرض التفاصيل' : 'Click a row to expand details'}
-          </p>
+
         </div>
 
         <Card padding="none">
@@ -1337,11 +1336,11 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
     <div className="space-y-6 max-w-3xl">
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
         <p className="font-medium mb-1">{isAr ? 'إعادة تقييم أرصدة النقد والبنك بالعملة الأجنبية' : 'Foreign-currency cash and bank revaluation'}</p>
-        <p className="text-blue-700 text-xs">
+        <MetricInfo isAr={isAr} label={isAr ? 'نطاق إعادة التقييم' : 'Revaluation scope'}><p className="text-blue-700 text-xs">
           {isAr
             ? 'يعيد هذا الإجراء تقييم أرصدة النقد والبنك المتتبعة بالعملة الأجنبية باستخدام آخر سعر مخزن ساري في التاريخ المحدد، ويسجل فروق العملة غير المحققة. لا يشمل ذمم العملاء والموردين.'
             : 'Revalues tracked foreign-currency cash and bank balances using the latest stored rate effective on the selected date. Records unrealised FX gains/losses; customer and supplier balances are outside this scope.'}
-        </p>
+        </p></MetricInfo>
       </div>
 
       <Card className="p-5 space-y-4">
@@ -1384,6 +1383,7 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
           {rate.dateStatus !== 'same-date' && <span> · {isAr ? 'سريان سابق لتاريخ التقييم / يحتاج مراجعة' : 'Earlier effective date / review needed'}</span>}
         </li>)}</ul>}
         <p className="mt-2 text-sm">{isAr ? 'تستخدم المعاينة آخر سعر مخزن ساري في تاريخ التقييم؛ لا تشمل ذمم العملاء والموردين بالعملات، ولا تثبت موافقة معيار أو سعر سوق.' : 'The preview uses the latest stored rate effective on the valuation date. Foreign-currency AR/AP is outside this scope; this is not a market-rate or standards-compliance assertion.'}</p>
+        <p role="note" className="mt-2 text-sm font-semibold">{isAr ? 'قبل الترحيل: يشمل النقد والبنك فقط؛ لا يشمل ذمم العملاء والموردين.' : 'Before posting: cash and bank only; customer and supplier balances are excluded.'}</p>
         {reviewRequired && <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />{isAr ? 'راجعت تواريخ ومصادر الأسعار وملاءمتها لهذا التقييم قبل اعتماد الترحيل.' : 'I reviewed the rate dates, sources and suitability for this valuation before posting.'}</label>}
       </Card>}
       {result?.alreadyDone && (

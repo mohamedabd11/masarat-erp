@@ -1,5 +1,6 @@
 'use client';
 
+import { MetricInfo, ReconciliationDetails } from '@/components/ui/ReportDisclosure';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useEffect, useState, useMemo } from 'react';
 import { useFirestoreBookings, type BookingListItem } from '@/hooks/useFirestoreBookings';
@@ -162,9 +163,9 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
       </Card>}
       {summary && <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
         {[
-          { icon: Wallet,     bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'إجمالي المحصّل' : 'Total Collected',   value: formatCurrency(totalPaid,  fmtLocale) },
+          { icon: Wallet,     bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'صافي المحصّل' : 'Net Collected',   value: formatCurrency(totalPaid,  fmtLocale) },
           { icon: AlertCircle,bg: 'bg-red-50',     color: 'text-red-600',     accent: 'border-red-500',     label: isAr ? 'إجمالي المستحق' : 'Total Outstanding', value: formatCurrency(totalDue,   fmtLocale) },
-          { icon: TrendingUp, bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'نسبة التحصيل' : 'Collection Rate',    value: `${collectionRate}%` },
+          { icon: TrendingUp, bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'نسبة تحصيل الفواتير' : 'Invoice Collection Rate',    value: `${collectionRate}%` },
           { icon: BarChart3,  bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'حجوزات بدفع جزئي' : 'Bookings with partial payments',       value: formatCount(bookings.filter(b => paymentStatus(b) === 'partial').length, fmtLocale) },
         ].filter(k => showBookingList || k.icon !== BarChart3).map(k => (
           <div key={k.label} className={cn('bg-white rounded-xl border border-slate-200 shadow-sm p-4 border-s-4', k.accent)}>
@@ -181,8 +182,8 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
         ))}
       </div>}
 
-      <p className="text-xs text-slate-600">{isAr ? 'نسبة التحصيل = صافي تحصيل الفواتير ÷ (صافي التحصيل + مستحق الفواتير). أعداد الحالات تخص الحجوزات؛ الإجماليات تشمل الفواتير المستقلة.' : 'Collection rate = net invoice collections ÷ (net collections + invoice outstanding). Status counts refer to bookings; totals also include standalone invoices.'}</p>
-      {summary && Number.isFinite(summary.invoiceCollected) && Number.isFinite(summary.unallocatedCollected) && <Card>
+      <MetricInfo isAr={isAr}><p className="text-xs text-slate-600">{isAr ? 'نسبة التحصيل = صافي تحصيل الفواتير ÷ (صافي التحصيل + مستحق الفواتير). أعداد الحالات تخص الحجوزات؛ الإجماليات تشمل الفواتير المستقلة.' : 'Collection rate = net invoice collections ÷ (net collections + invoice outstanding). Status counts refer to bookings; totals also include standalone invoices.'}</p></MetricInfo>
+      {summary && Number.isFinite(summary.invoiceCollected) && Number.isFinite(summary.unallocatedCollected) && <ReconciliationDetails isAr={isAr} summary={<>{isAr ? 'صافي المحصّل: ' : 'Net collected: '}<bdi>{formatCurrency(totalPaid, fmtLocale)}</bdi></>}>
         <h2 className="text-sm font-bold">{isAr ? 'مطابقة المحصّل' : 'Collection reconciliation'}</h2>
         <p className="mt-2 text-sm text-slate-600">
           {isAr ? 'صافي تحصيل الفواتير بعد الاستردادات' : 'Net invoice collections after refunds'}: {formatCurrency(summary.invoiceCollected!, fmtLocale)}
@@ -192,7 +193,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
         <p className="mt-1 text-xs text-slate-500">{isAr
           ? 'صفحة الفواتير تعرض الجزء المرتبط بالفواتير فقط. الأرصدة الافتتاحية ليست تحصيلاً نقدياً ولا تدخل هذه المطابقة.'
           : 'The invoices page shows only the invoice allocation. Opening balances are not cash collections and are excluded from this reconciliation.'}</p>
-      </Card>}
+      </ReconciliationDetails>}
 
       {maySeeVouchers && vouchers.length > 0 && <Card>
         <div className="mb-3 flex justify-between gap-2">

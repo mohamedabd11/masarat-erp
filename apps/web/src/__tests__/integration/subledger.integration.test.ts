@@ -130,8 +130,15 @@ describe.skipIf(SKIP_IF_NO_DB)('posted sales and control accounts', () => {
   it('cancels an unpaid sale once and restores supplier and GL together', async () => {
     await sale();
     expect(await posted()).toMatchObject({ ar: 20000, ap: 10000, supplier: 10000 });
+    const originals = await getTestDb().select().from(journalEntries).where(eq(journalEntries.agencyId, agencyId));
+    const lines = await getTestDb().select().from(journalLines).where(eq(journalLines.agencyId, agencyId));
     const results = await Promise.all([cancelSale(), cancelSale()]);
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    const after = await getTestDb().select().from(journalEntries).where(eq(journalEntries.agencyId, agencyId));
+    for (const original of originals) expect(after.find(entry => entry.id === original.id)).toEqual(original);
+    const afterLines = await getTestDb().select().from(journalLines).where(eq(journalLines.agencyId, agencyId));
+    for (const line of lines) expect(afterLines.find(item => item.id === line.id)).toEqual(line);
+    expect(after.filter(entry => entry.source === 'invoice_cancel')).toHaveLength(originals.filter(entry => entry.source === 'invoice').length);
     expect(await posted()).toMatchObject({ ar: 0, ap: 0, supplier: 0 });
     expect((await ap()).reconciliation).toMatchObject({ reconciled: true, difference: 0 });
   });

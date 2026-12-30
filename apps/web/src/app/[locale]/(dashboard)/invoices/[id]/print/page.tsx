@@ -133,7 +133,7 @@ export default function PrintInvoicePage({
 
         setInvoice(mapped);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'حدث خطأ');
+        if (!cancelled) setError(err instanceof Error ? err.message : (params.locale === 'ar' ? 'تعذّر تحميل المستند' : 'Unable to load document'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -154,7 +154,7 @@ export default function PrintInvoicePage({
   if (error || !invoice) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center">
-        <p className="text-slate-500">{error || 'الفاتورة غير موجودة'}</p>
+        <p className="text-slate-500">{error || (params.locale === 'ar' ? 'المستند غير متاح لهذا الحساب.' : 'This document is unavailable for this account.')}</p>
       </div>
     );
   }

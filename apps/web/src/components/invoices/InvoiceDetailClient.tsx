@@ -871,8 +871,8 @@ function InvoiceDetailView({ locale, invoiceId, data, setData, refreshPlan }: In
 
             <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 text-sm text-orange-800">
               {isAr
-                ? 'سيتم إلغاء هذه الفاتورة وحذف قيدها المحاسبي من ميزان المراجعة. هذا الإجراء لا يمكن التراجع عنه.'
-                : 'This invoice will be cancelled and its journal entry removed from the trial balance. This action cannot be undone.'}
+                ? 'سيتم إلغاء الفاتورة وعكس قيودها المرحّلة مع حفظ القيود الأصلية وسجل المراجعة. لا يمكن التراجع عن الإلغاء.'
+                : 'Cancels this invoice and reverses its posted journals, preserving the originals and audit history. Cancellation cannot be undone.'}
             </div>
 
             <div className="space-y-1.5">

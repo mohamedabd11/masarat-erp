@@ -803,8 +803,8 @@ export function ChartOfAccountsClient({ locale }: ChartOfAccountsClientProps) {
           <div className="px-5 py-3 border-t border-surface-border bg-slate-50/40">
             <p className="text-xs text-slate-400">
               {isAr
-                ? `إجمالي ${accounts.length} حساب — محدَّث في الوقت الفعلي`
-                : `${accounts.length} total accounts — live updates`}
+                ? `عدد الحسابات: ${accounts.length}`
+                : `Accounts: ${accounts.length}`}
             </p>
           </div>
         </Card>

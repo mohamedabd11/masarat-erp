@@ -627,6 +627,7 @@ function ExchangeRatesTab({
         )}
 
         {/* Table */}
+        {!loading && rates.length > 0 && <p className="mb-2 text-xs text-content-secondary sm:hidden">{isAr ? 'مرّر الجدول لعرض السريان والمصدر وبقية الأعمدة.' : 'Scroll to view effective dates, sources and remaining columns.'}</p>}
         <Card padding="none">
           {loading && rates.length === 0 ? (
             <div className="flex justify-center py-16">
@@ -636,11 +637,11 @@ function ExchangeRatesTab({
             <EmptyState
               icon={<Globe2 size={48} />}
               title={isAr ? 'لا توجد عملات' : 'No Currencies'}
-              description={isAr ? 'جارٍ تهيئة العملات الافتراضية...' : 'Seeding default currencies...'}
+              description={isAr ? 'لا توجد أسعار صرف مخزنة بعد.' : 'No exchange rates have been stored yet.'}
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={isAr ? 'جدول أسعار الصرف — مرر لعرض جميع الأعمدة' : 'Exchange rates — scroll to view every column'}>
+              <table className="w-full min-w-[640px]">
                 <thead>
                   <tr className="border-b border-surface-border bg-slate-50/60">
                     <th className="text-start ps-5 pe-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -655,7 +656,7 @@ function ExchangeRatesTab({
                     <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">
                       <span className="text-rose-600">{isAr ? 'سعر البيع' : 'Sell Rate'}</span>
                     </th>
-                    <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">
+                    <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider ">
                       {isAr ? 'السريان والمصدر' : 'Effective Date and Source'}
                     </th>
                     <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
@@ -969,10 +970,11 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
 
   // ── REST fetch & bootstrap ──────────────────────────────────────────────────
 
-  const fetchRates = useCallback(async () => {
+  const fetchRates = useCallback(async (signal: AbortSignal) => {
     if (!user?.agencyId) return;
     try {
-      const data = await apiFetch<{ accounts: unknown[]; transactions: unknown[]; rates: ApiExchangeRate[] }>('/api/banking/rates?view=stored');
+      const data = await apiFetch<{ accounts: unknown[]; transactions: unknown[]; rates: ApiExchangeRate[] }>('/api/banking/rates?view=stored', { signal });
+      if (signal.aborted) return;
       const latest = new Map<string, ApiExchangeRate>();
       for (const row of data.rates) {
         if (row.toCurrency !== 'SAR' || row.effectiveDate > todayIsoDate()) continue;
@@ -988,6 +990,7 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
       setLastRefreshed(Date.now());
       setLoading(false);
     } catch (ex) {
+      if (signal.aborted) return;
       console.error('Fetch rates error:', ex);
       setError(isAr ? 'خطأ في تحميل أسعار الصرف' : 'Failed to load exchange rates');
       setLoading(false);
@@ -996,8 +999,10 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
 
   useEffect(() => {
     if (!user?.agencyId) return;
-    setLoading(true);
-    void fetchRates();
+    const controller = new AbortController();
+    setLoading(true); setRates([]); setLastRefreshed(null); setError(null);
+    void fetchRates(controller.signal);
+    return () => controller.abort();
   }, [user?.agencyId, fetchRates, tick]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────

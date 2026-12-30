@@ -68,14 +68,14 @@ export function useReportOutput(scope: OutputScope, isAr: boolean, view: string 
   return {
     run,
     downloadCSV: (...args: Parameters<typeof saveCSV>) => void run(async () => () => saveCSV(...args)),
-    printReport: () => void run(async signal => {
+    printReport: (options?: { includeAppendix?: boolean; landscape?: boolean } | React.MouseEvent) => void run(async signal => {
       const source = document.querySelector<HTMLElement>('[data-report-output] [role="tabpanel"], [data-trial-output]');
       if (!source) throw Error('Report document unavailable');
       const periods = [...source.querySelectorAll<HTMLInputElement>('input[type="date"]')].filter(input => input.value)
         .map(input => `${input.getAttribute('aria-label') || input.closest('label')?.textContent?.trim() || (isAr ? 'الفترة' : 'Period')}: ${formatDate(input.value, isAr ? 'ar-SA' : 'en-SA')}`);
       const content = source.cloneNode(true) as HTMLElement;
       return () => printDocument(content, { title: source.getAttribute('aria-label') || (isAr ? 'ميزان المراجعة' : 'Trial Balance'),
-        agencyName, subtitle: [...periods, isAr ? 'العملة: ريال سعودي (SAR)' : 'Currency: Saudi riyal (SAR)'].join(' · '), locale: isAr ? 'ar' : 'en', signal });
+        agencyName, subtitle: [...periods, isAr ? 'العملة: ريال سعودي (SAR)' : 'Currency: Saudi riyal (SAR)'].join(' · '), locale: isAr ? 'ar' : 'en', includeAppendix: options && 'includeAppendix' in options ? options.includeAppendix : false, landscape: options && 'landscape' in options ? options.landscape : false, signal });
     }),
   };
 }

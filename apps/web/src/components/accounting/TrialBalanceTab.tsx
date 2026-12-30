@@ -1,5 +1,6 @@
 'use client';
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { readReportRange, writeReportRange, readReportDepth, writeReportQuery } from '@/lib/report-location';
 import { todayIsoDate } from '@/lib/report-dates';
 
@@ -189,7 +190,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
 
   return (
     <div data-trial-output className="space-y-5">
-      <h2 className="text-lg font-bold text-content-primary">{reportTitle('trial', isAr)}</h2>
+      <h2 data-print-redundant className="text-lg font-bold text-content-primary">{reportTitle('trial', isAr)}</h2>
       {/* ── Date controls ─────────────────────────────────────────────────── */}
       <Card padding="sm" className="print:hidden">
         <div className="flex flex-wrap items-end gap-3">
@@ -279,6 +280,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
       {data && (
         <div className={cn(
           'flex items-center gap-3 px-4 py-3 rounded-xl border text-sm font-semibold',
+          isBalanced && 'print:hidden',
           isBalanced
             ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
             : 'bg-red-50 border-red-200 text-red-800',
@@ -295,11 +297,11 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
       {/* ── Table ─────────────────────────────────────────────────────────── */}
       {data && (
         <Card padding="none">
-          <p className="px-5 py-3 text-xs text-slate-600">
+          <MetricInfo isAr={isAr}><p className="px-5 py-3 text-xs text-slate-600">
             {isAr
               ? 'تشمل حركة الفترة القيود المرحّلة والقيود العكسية. ويشمل صافي الرصيد الرصيد الافتتاحي.'
               : 'Period activity includes all posted entries, including reversals. Net closing balances include opening balances.'}
-          </p>
+          </p></MetricInfo>
           <p className="mb-2 text-sm text-content-secondary sm:hidden print:hidden">
             {isAr ? 'مرّر الجدول أفقيًا لعرض بقية أعمدة الميزان.' : 'Scroll the table horizontally to see the remaining columns.'}
           </p>
@@ -360,11 +362,11 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
                         >
                           <td colSpan={2} className="ps-4 pe-3 py-2.5">
                             <div className="flex items-center gap-2">
-                              <span className="text-slate-400">{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</span>
+                              <span className="print:hidden text-slate-400">{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</span>
                               <span className={cn('text-sm font-bold', meta.textColor)}>
                                 {isAr ? meta.labelAr : meta.labelEn}
                               </span>
-                              <span className="text-xs text-slate-400 font-normal">({catRows.length})</span>
+                              <span className="print:hidden text-xs text-slate-400 font-normal">({catRows.length})</span>
                             </div>
                           </td>
                           <td className="px-3 py-2.5 text-end text-sm font-semibold tabular-nums font-mono text-slate-700">{catTotD > 0 ? formatCurrency(catTotD, fmtLocale) : '—'}</td>
@@ -384,7 +386,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
                               </td>
                               <td className="pe-3 py-2.5 text-slate-700" style={{ paddingInlineStart: `${24 + Math.max(0, r.level - 1) * 16}px` }}>
                                 {isAr ? r.nameAr : (r.nameEn || r.nameAr)}
-                                <span className="ms-2 text-[10px] font-normal text-slate-400">{isAr ? `م${r.level}` : `L${r.level}`}</span>
+                                <span className="print:hidden ms-2 text-[10px] font-normal text-slate-400">{isAr ? `م${r.level}` : `L${r.level}`}</span>
                               </td>
                               <td className="px-3 py-2.5 text-end text-xs font-mono tabular-nums text-slate-600">{r.periodDebit > 0 ? formatCurrency(r.periodDebit, fmtLocale) : <span className="text-slate-300">—</span>}</td>
                               <td className="px-3 py-2.5 text-end text-xs font-mono tabular-nums text-slate-600">{r.periodCredit > 0 ? formatCurrency(r.periodCredit, fmtLocale) : <span className="text-slate-300">—</span>}</td>

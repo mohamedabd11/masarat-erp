@@ -3,6 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict'),{createRequire}=require('node:module');
 const source=path.resolve(__dirname,'../..'),req=createRequire(source+'/package.json'),vr=createRequire(req.resolve('vitest/package.json')),{build}=createRequire(vr.resolve('vite/package.json'))('esbuild'),{chromium}=req('@playwright/test');
 const out=path.resolve(process.argv[2]||'/workspace/uat41-work/ui');fs.mkdirSync(out,{recursive:true});
+const layoutOnly=process.env.LAYOUT_ONLY==='1';
 const port=Number(process.env.PORT||31371),finalOnly=process.env.FINAL_OUTPUT_ONLY==='1',resultsName=finalOnly?'output-results.json':'all-results.json';
 const messages={ar:JSON.parse(fs.readFileSync(source+'/messages/ar.json')),en:JSON.parse(fs.readFileSync(source+'/messages/en.json'))};
 const stubs={
@@ -19,9 +20,10 @@ async function main(){
  const server=http.createServer((r,s)=>{if(r.url==='/fixture.js'){s.setHeader('content-type','application/javascript');return s.end(fs.readFileSync(out+'/fixture.js'))}if(process.env.UAT_PRINT_CSP)s.setHeader('content-security-policy',process.env.UAT_PRINT_CSP);const u=new URL(r.url,'http://local'),lang=u.searchParams.get('lang');s.end(`<html data-theme="${u.searchParams.get('theme')}" lang="${lang}" dir="${lang==='ar'?'rtl':'ltr'}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><main id="root" class="p-4"></main><script src="/fixture.js"></script></body></html>`)});
  await new Promise(r=>server.listen(port,'127.0.0.1',r));let browser;const results=process.env.RESUME==='1'&&fs.existsSync(out+'/'+resultsName)?JSON.parse(fs.readFileSync(out+'/'+resultsName)):[];
  try{browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
- for(const lang of ['ar','en'])for(const theme of ['light'])for(const width of [1536])for(const length of ['short','long'])for(const kind of (finalOnly?['trial','ar','cashflow']:['overview','trial','pl','bs','cashflow','equity','ar','ap','profit','booking-profit','supplier-profit','vat'])){
+ for(const lang of ['ar','en'])for(const theme of (layoutOnly?['light','dark']:['light']))for(const width of (layoutOnly?[360,390,430,1280,1536,1920]:[1536]))for(const length of (layoutOnly?['short']:['short','long']))for(const kind of (layoutOnly?['trial','ap']:finalOnly?['trial','ar','cashflow']:['overview','trial','pl','bs','cashflow','equity','ar','ap','profit','booking-profit','supplier-profit','vat'])){
+  if(process.env.REPORTS&&!process.env.REPORTS.split(',').includes(kind))continue;
   if(finalOnly&&length==='long'&&kind!=='cashflow')continue;
-  if(results.some(r=>r.kind===kind&&r.lang===lang&&r.length===length&&r.PASS))continue;
+  if(results.some(r=>r.kind===kind&&r.lang===lang&&r.length===length&&(!layoutOnly||r.theme===theme&&r.width===width)&&r.PASS))continue;
   const page=await browser.newPage({viewport:{width,height:1000},colorScheme:theme==='light'?'dark':'light'}),errors=[],requests=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
   await page.route(/^https:\/\//,route=>route.abort());
   await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),p=url.pathname;requests.push({p,url:request.url(),method:request.method()});assert.equal(request.method(),'GET','No financial writes');let data;
@@ -60,7 +62,14 @@ async function main(){
    const ar=lang==='ar';await page.addInitScript(()=>{const getter=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow').get;Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{get(){const win=getter.call(this);if(win)win.print=()=>{window.printHTML=win.document.documentElement.outerHTML;window.printText=win.document.body.textContent;win.dispatchEvent(new Event('afterprint'));};return win;}});});
    await page.goto(`http://127.0.0.1:${port}/?lang=${lang}&theme=${theme}&report=${kind}`);await page.locator('[data-ready]').waitFor();
    const panel=page.getByRole('tabpanel');await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>['Print','طباعة'].includes(x.textContent.trim()));return b&&!b.disabled;});
-   assert.equal(await page.getByRole('tab',{selected:true}).getAttribute('id'),'report-tab-'+kind);
+   assert.equal(await page.getByLabel(ar?'اختر التقرير':'Choose a report',{exact:true}).inputValue(),kind);
+   if(layoutOnly){
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No page-level horizontal overflow');
+    const picker=page.getByLabel(ar?'اختر التقرير':'Choose a report',{exact:true});assert.equal(await picker.locator('option').count(),12);
+    const find=page.getByLabel(ar?'البحث عن تقرير':'Find a report',{exact:true});await find.fill('NONMATCHING-SYNTHETIC');await page.getByRole('status').filter({hasText:ar?'لا توجد تقارير تطابق البحث':'No matching reports'}).waitFor();assert.equal(await picker.inputValue(),kind);await find.fill('');
+    if(kind==='ap'){const details=panel.locator('details[data-print-appendix]');await details.locator('summary').focus();await page.keyboard.press('Enter');assert.ok(await details.evaluate(node=>node.open));for(const value of ['888.18','634.52','INV-AP-FIXTURE'])assert.ok((await details.innerText()).includes(value));}
+    await page.screenshot({path:out+`/layout-${kind}-${lang}-${theme}-${width}.png`,fullPage:true});assert.deepEqual(errors,[]);results.push({kind,lang,theme,width,PASS:true,writeCount:0});fs.writeFileSync(out+'/'+resultsName,JSON.stringify(results,null,2));console.log(JSON.stringify(results.at(-1)));continue;
+   }
    const dl=page.waitForEvent('download').then(value=>({value}),error=>({error}));if(['overview','profit','vat'].includes(kind)){await page.getByRole('button',{name:ar?'تصدير':'Export',exact:true}).click();await page.getByRole('button',{name:ar?'تصدير CSV':'Export CSV',exact:true}).click();}else await page.getByRole('button',{name:kind==='ar'?'CSV':ar?'تصدير CSV':'Export CSV',exact:true}).click();
    const outcome=await dl;if(outcome.error)throw outcome.error;const download=outcome.value;assert.ok(download.suggestedFilename().endsWith('.csv'));await download.saveAs(out+`/all-${kind}-${lang}-${length}.csv`);
    if(['ar','bs','trial'].includes(kind)){
@@ -85,10 +94,18 @@ async function main(){
     assert.ok(!html.includes('data-print-redundant'));
     assert.equal((html.match(/<header data-print-heading=/g)||[]).length,1);
    }
+   assert.ok(!html.includes('data-print-appendix'),'Default document excludes optional diagnostic details');
+   if(kind==='trial'){assert.ok(!text.includes(ar?'المدين يساوي الدائن':'Debit = Credit'));assert.equal(text.split(ar?'ميزان المراجعة':'Trial Balance').length-1,1);}
+   if(['ap','ar','cashflow'].includes(kind)){
+    await page.evaluate(()=>{window.printHTML='';});await page.getByRole('button',{name:ar?'طباعة ملحق المطابقة':'Print reconciliation appendix',exact:true}).click();await page.waitForFunction(()=>!!window.printHTML);
+    const appendix=await page.evaluate(()=>window.printHTML);assert.ok(appendix.includes('data-print-appendix'));
+    if(kind==='ap')for(const value of ['150.33','103.33','888.18','634.52','INV-AP-FIXTURE'])assert.ok(appendix.includes(value),value);
+    fs.writeFileSync(out+`/appendix-${kind}-${lang}-${length}.html`,appendix);const appendixPage=await browser.newPage();await appendixPage.setContent(appendix);for(const format of ['A4','Letter'])await appendixPage.pdf({path:out+`/appendix-${kind}-${lang}-${length}-${format}.pdf`,format,printBackground:true});await appendixPage.close();
+   }
    fs.writeFileSync(out+`/all-${kind}-${lang}-${length}.html`,html);const paper=await browser.newPage();await paper.route(/^https:\/\//,r=>r.abort());await paper.setContent(html);for(const format of ['A4','Letter'])await paper.pdf({path:out+`/all-${kind}-${lang}-${length}-${format}.pdf`,format,printBackground:true});await paper.close();
    if(length==='short')await page.screenshot({path:out+`/all-${kind}-${lang}.png`,fullPage:true});
    // Locale/theme/reload reuse the same validated report query, without persisting report data.
-   const old=new URL(page.url());old.searchParams.set('lang',ar?'en':'ar');old.searchParams.set('theme','dark');await page.goto(old.href);await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>['Print','طباعة'].includes(x.textContent.trim()));return b&&!b.disabled;});assert.equal(await page.getByRole('tab',{selected:true}).getAttribute('id'),'report-tab-'+kind);
+   const old=new URL(page.url());old.searchParams.set('lang',ar?'en':'ar');old.searchParams.set('theme','dark');await page.goto(old.href);await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>['Print','طباعة'].includes(x.textContent.trim()));return b&&!b.disabled;});assert.equal(await page.getByLabel(ar?'Choose a report':'اختر التقرير',{exact:true}).inputValue(),kind);
    if(kind==='trial'){const ratio=await page.evaluate(()=>{const row=[...document.querySelectorAll('tbody tr')].find(n=>n.className.includes('bg-blue-50'));if(!row)return 0;const cell=row.querySelector('td:last-child'),rgb=v=>v.match(/[\d.]+/g).slice(0,3).map(Number).map(n=>{n/=255;return n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4;}),lum=v=>{const c=rgb(v);return c[0]*0.2126+c[1]*0.7152+c[2]*0.0722;},a=lum(getComputedStyle(row).backgroundColor),b=lum(getComputedStyle(cell).color);return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);});assert.ok(ratio>=4.5,'populated category contrast '+ratio);await page.screenshot({path:out+`/populated-trial-dark-${lang}-${length}.png`,fullPage:true});}
    assert.deepEqual(errors,[]);results.push({kind,lang,length,printFormats:['A4','Letter'],csv:true,localeThemeReload:true,PASS:true,writeCount:0});fs.writeFileSync(out+'/'+resultsName,JSON.stringify(results,null,2));console.log(JSON.stringify(results.at(-1)));
   }catch(e){await page.screenshot({path:out+`/FAIL-${kind}-${lang}-${theme}-${width}.png`,fullPage:true});throw e}finally{await page.close()}

@@ -1,5 +1,6 @@
 'use client';
 
+import { ReconciliationDetails } from '@/components/ui/ReportDisclosure';
 import { useReportReadiness, type ReportReadyChange } from '@/hooks/useReportReadiness';
 import { readReportAsOf, writeReportQuery } from '@/lib/report-location';
 import { reportTitle, reportFileName } from '@/lib/report-catalog';
@@ -104,6 +105,7 @@ export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChang
       {loading ? <div className="flex justify-center py-20"><Spinner size="lg" /></div> : null}
 
       {!loading && reconciliation && reconciliation.difference !== null ? (
+        <ReconciliationDetails isAr={isAr} warning={!reconciliation.reconciled} summary={<>{isAr ? 'فرق مطابقة الذمم: ' : 'Receivables reconciliation difference: '}<bdi>{formatCurrency(reconciliation.difference, fmtLocale)}</bdi>{reconciliation.reconciled ? (isAr ? ' — مطابقة' : ' — reconciled') : (isAr ? ' — يحتاج مراجعة' : ' — review required')}</>}>
         <div className={`flex items-start gap-3 px-4 py-3 rounded-xl border text-sm ${reconciliation.reconciled ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
           {reconciliation.reconciled ? <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0" /> : <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" />}
           <div>
@@ -120,9 +122,11 @@ export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChang
             </p>
           </div>
         </div>
+        </ReconciliationDetails>
       ) : null}
 
       {!loading && deposits && (
+        <ReconciliationDetails isAr={isAr} warning={!deposits.reconciled} summary={<>{isAr ? 'ودائع العملاء: ' : 'Customer deposits: '}<bdi>{formatCurrency(deposits.glBalance, fmtLocale)}</bdi>{deposits.reconciled ? (isAr ? ' — مطابقة' : ' — reconciled') : <>{isAr ? ' — فرق يحتاج مراجعة: ' : ' — difference requires review: '}<bdi>{formatCurrency(deposits.difference, fmtLocale)}</bdi></>}</>}>
         <div className={`rounded-xl border px-4 py-3 text-sm ${deposits.reconciled ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
           <p className="font-bold">{deposits.reconciled
             ? (isAr ? 'ودائع العملاء مطابقة لدفتر الحسابات' : 'Customer deposits reconcile to the ledger')
@@ -134,6 +138,7 @@ export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChang
             {' · '}{isAr ? 'الفرق: ' : 'Difference: '}{formatCurrency(deposits.difference, fmtLocale)}
           </p>
         </div>
+        </ReconciliationDetails>
       )}
 
       {!loading && !historicalDetailAvailable ? (

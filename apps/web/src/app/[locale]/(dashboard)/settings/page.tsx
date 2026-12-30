@@ -2294,12 +2294,12 @@ function AgencySettings() {
                       </div>
                       {statusLine && <p className="text-sm text-slate-500 mt-1">{statusLine}</p>}
                       <dl className="mt-3 space-y-2 text-sm text-slate-700">
-                        <div><dt className="inline font-semibold">{isAr ? 'الخطة: ' : 'Plan: '}</dt><dd className="inline">{plan === 'lifetime' ? (isAr ? 'مدى الحياة' : 'Lifetime') : plan === 'trial' ? (isAr ? 'تجريبية' : 'Trial') : (isAr ? 'اشتراك محدد المدة' : 'Fixed-term subscription')}</dd></div>
+                        <div><dt className="inline font-semibold">{isAr ? 'الخطة المسجلة: ' : 'Recorded plan: '}</dt><dd className="inline">{plan === 'lifetime' ? (isAr ? 'مدى الحياة' : 'Lifetime') : plan === 'trial' ? (isAr ? 'تجريبية' : 'Trial') : (isAr ? 'اشتراك محدد المدة' : 'Fixed-term subscription')}</dd></div>
                         <div><dt className="inline font-semibold">{isAr ? 'تاريخ النهاية: ' : 'End date: '}</dt><dd className="inline">{isLifetime ? (isAr ? 'لا ينتهي' : 'No expiry') : subscriptionEndDate ? formatDate(subscriptionEndDate, locale) : (isAr ? 'لم يُحدد تاريخ نهاية في سجل الوكالة' : 'No end date is recorded for this agency')}</dd></div>
                         {!isLifetime && subscriptionEndDate && <p>{formatSubscriptionDaysRemaining(daysRemaining ?? 0, locale)}</p>}
                       </dl>
                     </div>
-                    {plan === 'trial' && billingStatus !== 'trial' && <p className="px-6 text-sm text-slate-600">{isAr ? 'اسم الخطة تجريبية في السجل، لكن حالة وصول الوكالة مختلفة. لا يُفترض تاريخ انتهاء أو اشتراك مدفوع من اسم الخطة وحده.' : 'The stored plan is trial, while agency access has a different status. The plan name alone does not imply an expiry date or a paid subscription.'}</p>}
+                    {plan === 'trial' && billingStatus !== 'trial' && <p className="px-6 text-sm text-slate-600">{isAr ? 'الخطة المسجلة وحالة الوصول مختلفتان؛ راجع التفاصيل أعلاه.' : 'Recorded plan and access status differ; review the details above.'}</p>}
                     {isTrial && daysRemaining !== null && (
                       <div className={cn(
                         'rounded-xl px-5 py-3 text-center flex-shrink-0',

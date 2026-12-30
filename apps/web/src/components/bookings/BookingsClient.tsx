@@ -1,5 +1,6 @@
 'use client';
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@masarat/firebase';
@@ -180,7 +181,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
       </div>
 
       <div className="flex flex-wrap gap-3 text-sm"><label>{isAr?'من تاريخ':'From'} <input className="rounded border p-2" type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{isAr?'إلى تاريخ':'To'} <input className="rounded border p-2" type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
-      <p className="text-xs text-slate-500">{isAr?'الإجماليات تشمل كل صفحات البحث والفترة؛ تستبعد قيمة الحجوزات الملغاة ماليًا.':'Totals cover every page of this search and date range; cancelled bookings are excluded from financial totals.'}</p>
+      <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">{isAr?'الإجماليات تشمل كل صفحات البحث والفترة؛ تستبعد قيمة الحجوزات الملغاة ماليًا.':'Totals cover every page of this search and date range; cancelled bookings are excluded from financial totals.'}</p></MetricInfo>
       {/* ── Status filter tabs ────────────────────────────────────────────── */}
       <div className="flex flex-wrap gap-2" aria-label={isAr ? 'تصفية حالة الحجز' : 'Booking status filters'}>
         {STATUS_TABS.map(tab => {

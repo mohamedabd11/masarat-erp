@@ -26,7 +26,7 @@ async function mount(node: React.ReactNode = <Reports />) {
 }
 function button(name: string) { return [...host.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent?.trim() === name)!; }
 async function click(name: string) { await act(async () => { const b = button(name); if (b.type === 'submit' && b.closest('form')) b.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else b.click(); }); await settle(); }
-async function selectTab(id: string) { await act(async () => host.querySelector<HTMLButtonElement>(`#report-tab-${id}`)!.click()); await settle(); }
+async function selectTab(id: string) { await act(async () => { const picker=host.querySelector<HTMLSelectElement>('select[aria-controls=report-panel]')!; picker.value=id; picker.dispatchEvent(new Event('change',{bubbles:true})); }); await settle(); }
 async function date(index: number, value: string) {
   await act(async () => {
     const input = host.querySelectorAll<HTMLInputElement>('#report-panel input[type=date]')[index]!;
@@ -100,14 +100,14 @@ for (const lang of ['ar', 'en']) for (const tab of ['equity', 'pl', 'cashflow', 
 it.each(['ar', 'en'])('uses canonical %s report names, supporting equity and draft VAT without the authority badge', async lang => {
   fixture.locale = lang; await mount();
   for (const id of Object.keys(REPORT_CATALOG) as (keyof typeof REPORT_CATALOG)[]) {
-    expect(host.querySelector(`#report-tab-${id}`)?.textContent).toBe(reportTitle(id, lang === 'ar'));
+    expect(host.querySelector(`select[aria-controls=report-panel] option[value="${id}"]`)?.textContent).toBe(reportTitle(id, lang === 'ar'));
     expect(reportFileName(id, lang === 'ar', '2026-12-29')).toContain('2026-12-29.csv');
   }
   await selectTab('equity'); expect(host.querySelector('#report-panel')?.textContent).toContain(lang === 'ar' ? 'تقرير مساند' : 'Supporting report');
   expect(host.textContent).not.toContain('Statement of Changes');
   await selectTab('vat'); expect(host.querySelector('h2')?.textContent).toBe(reportTitle('vat', lang === 'ar'));
-  expect(host.textContent).toContain(lang === 'ar' ? 'مسودة مراجعة' : 'ledger-based review draft');
-  expect(host.querySelector('[role=tablist]')?.textContent).not.toContain('ZATCA');
+  expect(host.textContent).toContain(lang === 'ar' ? 'مسودة — للمراجعة' : 'Draft — review');
+  expect(host.querySelector('nav')!.textContent).not.toContain('ZATCA');
 });
 
 it('cancels prepared output when dates change, blocks disabled output and still verifies fresh authorization', async () => {
@@ -156,3 +156,18 @@ it.each(['prepare', 'authorization'])('cancels a late export after a report quer
   await settle(); window.history.replaceState(null, '', '/en/reports?report=trial&trialDepth=all'); finish(); await pending;
   expect(commit).not.toHaveBeenCalled(); expect(alert).not.toHaveBeenCalled();
 });
+
+for (const locale of ['ar','en']) for (const scenario of ['explained','difference','historical']) {
+  it(`${locale}/${scenario}: AP summary keeps discrepancies visible and the signed bridge in accessible details`,async()=>{
+    fixture.locale=locale;const original=send.getMockImplementation()!;
+    send.mockImplementation(async(path,options)=>path.startsWith('/api/reports/supplier-aging')?Response.json({rows:[],totals:{current:8000,days31_60:0,days61_90:0,days91plus:0,unallocated:0,total:8000},reconciliation:{grossPayablesHalalas:8000,recoverableHalalas:23033,supplierBalanceTotal:-15033,unlinkedVoucherNetHalalas:-10333,unassignedInvoiceCostHalalas:88818,apGlBalance:63452,difference:78485,unexplainedDifference:scenario==='historical'?null:scenario==='difference'?123:0,historicalSnapshotAvailable:scenario!=='historical',balanceSnapshotDate:'2026-12-30',unassignedCostDocuments:[{invoiceId:'private-fixture',number:'INV-SYNTHETIC',amountHalalas:88818}]}}):original(path,options));
+    await mount();await selectTab('ap');await settle();
+    const summary=host.querySelector('#report-panel section>p')!;expect(summary.closest('details')).toBeNull();expect(summary.textContent).toContain('634.52');
+    expect(summary.getAttribute('role')).toBe(scenario==='explained'?'status':'alert');
+    const details=host.querySelector<HTMLDetailsElement>('#report-panel details[data-print-appendix]')!;expect(details.open).toBe(false);expect(details.querySelector('summary')).not.toBeNull();
+    if(scenario!=='historical')for(const amount of ['230.33','150.33','103.33','888.18','INV-SYNTHETIC'])expect(details.textContent).toContain(amount);
+    else expect(summary.textContent).toContain(locale==='ar'?'المطابقة التاريخية غير متاحة':'Historical reconciliation unavailable');
+    if(scenario==='difference')expect(summary.textContent).toContain('1.23');
+    expect(send.mock.calls.every(([,options])=>!options?.method||options.method==='GET')).toBe(true);
+  });
+}

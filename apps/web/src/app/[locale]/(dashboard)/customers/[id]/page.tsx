@@ -1,5 +1,6 @@
 'use client';
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { useRouter } from 'next/navigation';
 import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useState, useEffect } from 'react';
@@ -481,9 +482,9 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
 
           {/* KPIs */}
           <div className="space-y-3">
-            {canReadStatement && <p className="text-xs text-slate-500">{isAr
+            {canReadStatement && <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">{isAr
               ? 'صافي الفواتير يشمل تخفيض الإشعارات الدائنة ويستبعد المسودات والملغاة؛ يختلف عن قيمة الحجوزات غير الملغاة في القائمة وعن المحصّل النقدي.'
-              : 'Net invoices deduct credit notes and exclude drafts and cancelled invoices; this differs from non-cancelled booking value in the directory and from cash collected.'}</p>}
+              : 'Net invoices deduct credit notes and exclude drafts and cancelled invoices; this differs from non-cancelled booking value in the directory and from cash collected.'}</p></MetricInfo>}
             {[
               {
                 icon: <BookOpen size={16} />,

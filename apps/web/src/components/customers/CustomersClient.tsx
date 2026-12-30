@@ -1,5 +1,6 @@
 'use client';
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSubscription } from '@/providers/SubscriptionProvider';
@@ -136,9 +137,9 @@ export function CustomersClient({ locale }: CustomersClientProps) {
         ))}
       </div>
 
-      <p className="text-xs text-slate-500">{isAr
+      <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">{isAr
         ? 'مقاييس القائمة تشمل الحجوزات غير الملغاة فقط. المتوسط = قيمتها ÷ عدد العملاء في نتائج الفلتر، بما فيهم من لا حجوزات لهم. هذه قيم حجوزات وليست صافي الفواتير أو المحصّل النقدي.'
-        : 'Directory metrics include only non-cancelled bookings. Average = booking value ÷ all customers matching the filters, including those with no bookings. These are booking values, not net invoices or cash collected.'}</p>
+        : 'Directory metrics include only non-cancelled bookings. Average = booking value ÷ all customers matching the filters, including those with no bookings. These are booking values, not net invoices or cash collected.'}</p></MetricInfo>
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex gap-1 overflow-x-auto pb-px flex-1">

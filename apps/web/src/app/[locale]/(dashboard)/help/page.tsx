@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
 import { useLocale } from 'next-intl';
-import { MessageCircle, Mail, Clock, Zap } from 'lucide-react';
+import { MessageCircle, Mail, Clock } from 'lucide-react';
 
 const WHATSAPP_NUMBER = '249969837823';
 const SUPPORT_EMAIL   = 'mohamed@masarat-erp.com';
@@ -40,11 +40,7 @@ export default function HelpPage() {
         <h1 className="text-2xl font-bold text-slate-900">
           {isAr ? 'الدعم الفني' : 'Technical Support'}
         </h1>
-        <p className="text-slate-500 text-sm mt-1">
-          {isAr
-            ? 'فريق مسارات جاهز لمساعدتك — تواصل معنا مباشرةً'
-            : 'The Masarat team is ready to help — reach us directly'}
-        </p>
+
       </div>
 
       {errorScope === scope && scope && <div role="alert"><p>{isAr ? 'تعذّر تحميل جهة اتصال الوكالة.' : 'Could not load the agency contact.'}</p><button className="underline" onClick={() => setRetry(v => v + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</button></div>}
@@ -54,6 +50,8 @@ export default function HelpPage() {
         {ownContact.contactPhone && <p><a className="underline" href={`tel:${ownContact.contactPhone.replace(/[^+0-9]/g, '')}`} dir="ltr">{ownContact.contactPhone}</a></p>}
         {ownContact.contactHours && <p>{ownContact.contactHours}</p>}
       </section>}
+      <section aria-label={isAr ? 'دعم مسارات' : 'Masarat support'} className="space-y-3">
+      <h2 className="font-bold text-content-primary">{isAr ? 'دعم مسارات' : 'Masarat support'}</h2>
       {/* WhatsApp — primary card */}
       <a
         href={whatsappUrl(isAr ? 'مرحباً، أحتاج مساعدة في نظام مسارات' : 'Hello, I need help with Masarat ERP')}
@@ -78,22 +76,7 @@ export default function HelpPage() {
       </a>
 
       {/* Info cards row */}
-      <div className="grid grid-cols-2 gap-3">
-        {/* Response time */}
-        <div className="p-5 bg-white rounded-2xl border border-slate-200 flex gap-3 items-start">
-          <div className="p-2.5 bg-brand-50 rounded-xl flex-shrink-0">
-            <Zap size={18} className="text-brand-600" />
-          </div>
-          <div className="min-w-0">
-            <p className="font-semibold text-slate-900 text-sm">
-              {isAr ? 'وقت الاستجابة' : 'Response Time'}
-            </p>
-            <p className="text-slate-500 text-xs mt-1 leading-snug">
-              {isAr ? 'خلال ساعات العمل' : 'Within working hours'}
-            </p>
-          </div>
-        </div>
-
+      <div className="grid gap-3">
         {/* Hours */}
         <div className="p-5 bg-white rounded-2xl border border-slate-200 flex gap-3 items-start">
           <div className="p-2.5 bg-purple-50 rounded-xl flex-shrink-0">
@@ -105,7 +88,7 @@ export default function HelpPage() {
             </p>
             <p className="text-slate-500 text-xs mt-1 leading-snug">
               {isAr ? 'الأحد – الخميس' : 'Sun – Thu'}
-              <br /><bdi dir="ltr">09:00 → 18:00</bdi><br />{isAr ? 'من 9 صباحًا إلى 6 مساءً — توقيت الرياض (UTC+3)' : '9 am to 6 pm — Riyadh time (UTC+3)'}
+              {' · '}<bdi dir="ltr">09:00–18:00</bdi>{' · '}{isAr ? 'بتوقيت الرياض' : 'Riyadh time'}
             </p>
           </div>
         </div>
@@ -128,6 +111,7 @@ export default function HelpPage() {
           </p>
         </div>
       </a>
+      </section>
 
     </div>
   );

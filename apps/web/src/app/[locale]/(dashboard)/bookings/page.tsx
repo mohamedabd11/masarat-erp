@@ -17,9 +17,7 @@ export default async function BookingsPage({ params }: { params: { locale: strin
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex-1">
           <h1 className="text-2xl font-bold text-slate-900">{t('title')}</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            {isAr ? 'جميع الحجوزات في النظام' : 'All bookings in the system'}
-          </p>
+
         </div>
         <NewBookingButton label={t('newBooking')} />
       </div>

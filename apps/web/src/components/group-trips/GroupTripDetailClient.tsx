@@ -1,5 +1,6 @@
 'use client';
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { useDocumentPrint } from '@/hooks/useDocumentPrint';
 import { makePrintTable } from '@/lib/print-table';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -531,11 +532,11 @@ export function GroupTripDetailClient({ locale, tripId }: { locale: string; trip
           {[
             [isAr ? 'صافي المحصل' : 'Net collected', members.reduce((sum,m) => sum + (m.billing?.paidHalalas ?? 0),0)],
             [isAr ? 'مستحق الفواتير' : 'Invoice outstanding', members.reduce((sum,m) => sum + (m.billing?.dueHalalas ?? 0),0)],
-            [isAr ? 'غير مفوتر (متوقع)' : 'Unbilled (projected)', members.reduce((sum,m) => sum + (!m.billing?.invoiceId ? m.billing?.totalHalalas ?? 0 : 0),0)],
+            [isAr ? 'غير مفوتر (تقديري)' : 'Unbilled (projected)', members.reduce((sum,m) => sum + (!m.billing?.invoiceId ? m.billing?.totalHalalas ?? 0 : 0),0)],
             [isAr ? 'رصيد دائن للرد' : 'Refundable credit', members.reduce((sum,m) => sum + (m.billing?.refundableCreditHalalas ?? 0),0)],
           ].map(([label,amount]) => <div key={String(label)}><p className="text-xs text-slate-500">{label}</p><p className="font-bold">{formatCurrency(Number(amount),isAr?'ar-SA':'en-SA')}</p></div>)}
         </div>
-        <p className="mt-2 text-xs text-slate-500">{isAr ? 'المدفوع والمتبقي من الفواتير والاستردادات الفعلية. القيم غير المفوترة تقديرية ولا تدخل ذمم العملاء حتى إصدار الفاتورة.' : 'Paid and due values follow actual invoices and refunds. Unbilled projections enter receivables only after invoice issuance.'}</p>
+        <MetricInfo isAr={isAr}><p className="mt-2 text-xs text-slate-500">{isAr ? 'المدفوع والمتبقي من الفواتير والاستردادات الفعلية. القيم غير المفوترة تقديرية ولا تدخل ذمم العملاء حتى إصدار الفاتورة.' : 'Paid and due values follow actual invoices and refunds. Unbilled projections enter receivables only after invoice issuance.'}</p></MetricInfo>
       </Card>}
 
       {/* Members */}

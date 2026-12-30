@@ -116,7 +116,7 @@ export function PrintablePaymentVoucher({ data }: { data: PaymentVoucherData }) 
                 {isAr ? 'ص' : 'P'}
               </div>
             )}
-            <p className="text-base font-black text-slate-900 tracking-tight mt-1">{title}</p>
+            <p data-document-title className="text-base font-black text-slate-900 tracking-tight mt-1">{title}</p>
           </div>
         </div>
       </div>

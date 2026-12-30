@@ -124,7 +124,7 @@ export function SuppliersClient({ locale, recordId }: SuppliersClientProps) {
   // KPIs
   const active = suppliers.filter(s => s.isActive).length;
 
-  if (loadFailed) return <div role="alert" className="space-y-3 p-6 text-red-700"><p>{isAr ? 'تعذر تحميل الموردين؛ لم تُعرض أرقام غير مكتملة.' : 'Unable to load suppliers. Incomplete totals are hidden.'}</p><Button onClick={() => setTick(t=>t+1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button></div>;
+  if (loadFailed) return <div role="alert" className="space-y-3 p-6 text-red-700"><p>{isAr ? 'تعذر تحميل الموردين.' : 'Unable to load suppliers.'}</p><Button onClick={() => setTick(t=>t+1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button></div>;
   if (loading || isLoading || !agencyId) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
 
   return (

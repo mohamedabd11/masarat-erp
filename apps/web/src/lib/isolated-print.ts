@@ -6,6 +6,8 @@ export interface PrintDocumentOptions {
   agencyName?: string;
   subtitle?: string;
   useContentHeading?: boolean;
+  includeAppendix?: boolean;
+  landscape?: boolean;
   signal?: AbortSignal;
 }
 
@@ -36,7 +38,7 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       doc.head.append(copy);
     }
     const sheet = doc.createElement('style');
-    sheet.textContent = `@page { margin: 12mm; @bottom-center { content: counter(page) " / " counter(pages); font-size: 9pt; direction:ltr; unicode-bidi:isolate; } }
+    sheet.textContent = `@page { ${options.landscape ? 'size: landscape;' : ''} margin: 12mm; @bottom-center { content: counter(page) " / " counter(pages); font-size: 9pt; direction:ltr; unicode-bidi:isolate; } }
       html,body { background: white !important; color: #111 !important; margin:0; }
       body { font: 10pt Arial,Tahoma,sans-serif; } * { box-shadow:none!important; text-shadow:none!important; }
       [data-print-shell] { width:100%; border-collapse:collapse; } [data-print-shell]>thead {display:table-header-group;}
@@ -55,7 +57,9 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       [data-print-compact-report] [data-print-section-heading] { padding: 1.5mm 2mm !important; }
       [data-print-compact-report] [data-print-section-heading] + div > div,
       [data-print-compact-report] > * > p { padding: 1mm 2mm !important; }
-      [data-print-content] .tabular-nums {white-space:nowrap;} p,td,th {overflow-wrap:anywhere;}
+      [data-print-content] .tabular-nums {white-space:nowrap;} p,td {overflow-wrap:anywhere;} th {overflow-wrap:normal;word-break:normal;hyphens:none;}
+      [data-print-content] .tabular-nums {direction:ltr;unicode-bidi:isolate;}
+      [data-print-content] summary {list-style:none;}
       `;
     doc.head.append(sheet);
     const shell = doc.createElement('table'); shell.dataset.printShell = 'true';
@@ -71,6 +75,8 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
     const content = element.cloneNode(true) as HTMLElement;
     content.removeAttribute('hidden');
     content.querySelectorAll('script,iframe,form,label,button,input,select,textarea,nav,[data-document-controls],[data-print-redundant],.print\\:hidden').forEach(node => node.remove());
+    if (options.includeAppendix) content.querySelectorAll<HTMLDetailsElement>('details[data-print-appendix]').forEach(node => { node.open = true; });
+    else content.querySelectorAll('[data-print-appendix]').forEach(node => node.remove());
     body.append(content); doc.body.append(shell);
     await new Promise<void>((resolve, reject) => { const timer = setTimeout(() => reject(Error('Print stylesheet timeout')), 8000); Promise.all(styles).then(() => { clearTimeout(timer); resolve(); }, error => { clearTimeout(timer); reject(error); }); });
     await new Promise<void>(resolve => { const timer = setTimeout(resolve, 3000); Promise.resolve(doc.fonts?.ready).then(() => { clearTimeout(timer); resolve(); }, () => { clearTimeout(timer); resolve(); }); });

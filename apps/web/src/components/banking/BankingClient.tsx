@@ -775,8 +775,8 @@ export function BankingClient({ locale }: BankingClientProps) {
 
             <p className="text-sm text-slate-600">
               {isAr
-                ? 'سيتم حذف هذا الحساب نهائياً مع قيد الرصيد الافتتاحي. هذا الإجراء لا يمكن التراجع عنه.'
-                : 'This account and its opening balance journal entry will be permanently deleted. This cannot be undone.'}
+                ? 'يمكن حذف حساب غير مستخدم فقط. الحساب المرتبط برصيد افتتاحي أو قيد أو حركة لا يُحذف؛ يمكنك تعطيله مع حفظ سجله.'
+                : 'Only an unused account can be deleted. An opening balance, journal or transaction prevents deletion; deactivate the account to preserve its history.'}
             </p>
             <p className="text-xs text-slate-500 bg-slate-50 rounded-lg p-2">
               {isAr

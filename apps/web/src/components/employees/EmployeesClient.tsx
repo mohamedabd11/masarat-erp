@@ -1,5 +1,6 @@
 'use client';
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -910,7 +911,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
       : (isAr
         ? `اعتماد القسيمة وصرفها؟ المكافأة ${formatCurrency(pay.bonus ?? 0, 'ar-SA')}، الخصم اليدوي ${formatCurrency(pay.deductions, 'ar-SA')}، الصافي التقديري قبل التأمينات ${formatCurrency(pay.netSalary, 'ar-SA')}.`
         : `Approve and pay this payslip? Bonus ${formatCurrency(pay.bonus ?? 0, 'en-SA')}, manual deduction ${formatCurrency(pay.deductions, 'en-SA')}, estimated net before GOSI ${formatCurrency(pay.netSalary, 'en-SA')}.`);
-    if (!window.confirm(confirmation)) return;
+    if (!window.confirm(confirmation + (!pay.id ? (isAr ? '\nالخصم اليدوي: مستحقات 2390؛ قسط السلفة: 1140؛ التأمينات: 2400. المسودة لا ترحّل قبل الاعتماد.' : '\nManual deductions: payable 2390; advances: 1140; GOSI: 2400. Drafts do not post before approval.') : ''))) return;
     setActionId(emp.id);
     setPaymentError('');
     setPaymentSuccess('');
@@ -1079,9 +1080,9 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
         </p>
       )}
 
-      <p className="text-xs text-slate-600">{isAr
+      <MetricInfo isAr={isAr}><p className="text-xs text-slate-600">{isAr
         ? 'عند اعتماد القسيمة: يُرحّل الخصم اليدوي إلى حساب 2390 «استقطاعات رواتب مستحقة»، وقسط السلفة إلى 1140، والتأمينات إلى 2400. المسودة غير المعتمدة لا تُرحّل قيدًا.'
-        : 'On payslip approval, manual deductions post to 2390 Payroll Deductions Payable, advances to 1140 and GOSI to 2400. Unapproved drafts do not post a journal.'}</p>
+        : 'On payslip approval, manual deductions post to 2390 Payroll Deductions Payable, advances to 1140 and GOSI to 2400. Unapproved drafts do not post a journal.'}</p></MetricInfo>
 
       {loadError ? (
         <div role="alert" className="rounded-lg border border-red-200 p-4 text-sm text-red-700">
@@ -1094,11 +1095,11 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
       {/* Summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="text-center py-4">
-          <p className="text-xs text-slate-500 mb-1">{isAr ? 'إجمالي المعروض قبل الاستقطاعات (يشمل التقديري)' : 'Displayed gross payroll (includes estimates)'}</p>
+          <p className="text-xs text-slate-500 mb-1">{isAr ? 'إجمالي الرواتب (يشمل التقديرات)' : 'Gross payroll (includes estimates)'}</p>
           <p className="text-xl font-bold text-slate-900">{fmt(totalGross)}</p>
         </Card>
         <Card className="text-center py-4">
-          <p className="text-xs text-slate-500 mb-1">{isAr ? 'صافي ما تم صرفه' : 'Net Paid'}</p>
+          <p className="text-xs text-slate-500 mb-1">{isAr ? 'صافي المصروف' : 'Net Paid'}</p>
           <p className="text-xl font-bold text-emerald-600">{fmt(totalPaid)}</p>
         </Card>
         <Card className="text-center py-4">
@@ -1107,8 +1108,8 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
         </Card>
       </div>
 
-      <p className="text-xs text-content-secondary">{isAr ? 'المؤشرات تخص الموظفين المعروضين. القسائم المعتمدة منفصلة عن التقديرات قبل التأمينات؛ لا تُعتبر التقديرات ذممًا مرحلة.' : 'Metrics cover displayed employees. Approved payslips are separate from pre-GOSI estimates; estimates are not posted liabilities.'}</p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><Card><p>{isAr ? 'صافي القسائم المعتمدة' : 'Approved payslip net'}</p><bdi>{fmt(approvedNet)}</bdi></Card><Card><p>{isAr ? 'تقدير غير معتمد قبل التأمينات' : 'Unapproved estimate before GOSI'}</p><bdi>{fmt(estimatedNet)}</bdi></Card></div>
+      <MetricInfo isAr={isAr}><p className="text-xs text-content-secondary">{isAr ? 'المؤشرات تخص الموظفين المعروضين. القسائم المعتمدة منفصلة عن التقديرات قبل التأمينات؛ لا تُعتبر التقديرات ذممًا مرحلة.' : 'Metrics cover displayed employees. Approved payslips are separate from pre-GOSI estimates; estimates are not posted liabilities.'}</p></MetricInfo>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2"><Card><p>{isAr ? 'صافي المعتمد' : 'Approved payslip net'}</p><bdi>{fmt(approvedNet)}</bdi></Card><Card><p>{isAr ? 'غير معتمد (تقديري قبل التأمينات)' : 'Unapproved estimate before GOSI'}</p><bdi>{fmt(estimatedNet)}</bdi></Card></div>
       {/* Table */}
       {rows.length === 0 ? (
         <EmptyState

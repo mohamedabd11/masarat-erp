@@ -1,4 +1,5 @@
 'use client';
+import { MetricInfo, ReconciliationDetails } from '@/components/ui/ReportDisclosure';
 import { bookingServiceName } from '@/lib/booking-voucher';
 
 import { Fragment, useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
@@ -177,7 +178,7 @@ function YearNav({ year, setYear, isAr }: { year: number; setYear: (y: number) =
 
 function ReportLoadError({ isAr }: { isAr: boolean }) {
   return <Card><p role="alert" className="text-sm text-red-700 text-center py-8">
-    {isAr ? 'تعذّر تحميل التقرير. لم تُعرض أرقام صفرية بديلة؛ أعد المحاولة.' : 'Report failed to load. No substitute zero values were shown; please retry.'}
+    {isAr ? 'تعذّر تحميل التقرير. أعد المحاولة.' : 'Unable to load the report. Please retry.'}
   </p></Card>;
 }
 
@@ -198,16 +199,17 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
   if (error) return <ReportLoadError isAr={isAr} />;
   return (
     <div className="space-y-6">
-      {period && <p className="text-xs text-slate-500">
+      {period && <p className="text-xs text-content-secondary"><bdi>{formatDate(period.from, fmtLocale)} — {formatDate(period.to, fmtLocale)}</bdi></p>}
+      {period && <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">
         {isAr ? `الفترة حتى ${formatDate(period.to, fmtLocale)} · عدد الحجوزات يشمل الملغى وبتوقيت الرياض، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
           : `Through ${formatDate(period.to, fmtLocale)} · booking creation, invoice issue, and journal dates`}
-      </p>}
+      </p></MetricInfo>}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard icon={<TrendingUp size={20} />} iconBg="bg-brand-50" iconColor="text-brand-600"
           label={isAr ? 'صافي الفواتير قبل الضريبة' : 'Net Invoices excl. VAT'} value={formatCurrency(totalRev, fmtLocale)}
           sub={isAr ? `${formatCount(totalDocs, fmtLocale)} مستند بعد الإشعارات` : `${formatCount(totalDocs, fmtLocale)} documents after notes`} />
         <KpiCard icon={<BarChart3 size={20} />} iconBg="bg-sky-50" iconColor="text-sky-600"
-          label={isAr ? 'إجمالي الحجوزات' : 'Total Bookings'} value={formatCount(totalBook, fmtLocale)}
+          label={isAr ? 'الحجوزات (تشمل الملغاة)' : 'Bookings (including cancelled)'} value={formatCount(totalBook, fmtLocale)}
           sub={isAr ? 'عمليات الحجز وليست مستندات الفوترة' : 'Booking records, not invoice documents'} />
         <KpiCard icon={<Wallet size={20} />} iconBg={totalNet >= 0 ? 'bg-emerald-50' : 'bg-red-50'}
           iconColor={totalNet >= 0 ? 'text-emerald-600' : 'text-red-600'}
@@ -457,7 +459,7 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale, onOutputReady }: { acco
               className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50 transition-colors">
               <Download size={13} />{isAr ? 'تصدير CSV' : 'Export CSV'}
             </button>
-            <button onClick={printReport}
+            <button onClick={() => printReport()}
               className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 border border-slate-200 rounded-lg px-3 py-1.5 hover:bg-slate-50 transition-colors">
               <Printer size={13} />{isAr ? 'طباعة' : 'Print'}
             </button>
@@ -734,8 +736,8 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
       <div className="flex items-center gap-2 text-brand-700">
         <Stamp size={20} />
         <div>
-          <h2 className="font-black text-base">{reportTitle('vat', isAr)}</h2>
-          <p className="text-xs text-brand-600">{isAr ? 'مسودة مراجعة من دفتر الحسابات' : 'Ledger-based review draft'}</p>
+          <h2 data-print-redundant className="font-black text-base">{reportTitle('vat', isAr)}</h2>
+          <p className="text-xs text-brand-600">{isAr ? 'مسودة — للمراجعة؛ اعتماد المحاسب قبل التقديم' : 'Draft — review and accountant approval before filing'}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 print:hidden">
@@ -845,14 +847,7 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
           </div>
         </div>
 
-        <div className="mt-5 flex items-start gap-3 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl">
-          <AlertCircle size={18} className="text-slate-500 flex-shrink-0 mt-0.5" />
-          <p className="text-xs text-slate-600">
-            {isAr
-              ? 'هذه مسودة مراجعة مبنية على دفتر الحسابات. لا ترسل أي بيانات إلى هيئة الزكاة تلقائياً، ويجب اعتمادها من المحاسب قبل التقديم.'
-              : 'This is a ledger-based review draft. It does not submit anything to ZATCA and must be approved by the accountant before filing.'}
-          </p>
-        </div>
+
       </Card>
     </div>
   );
@@ -986,12 +981,12 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
           <Download size={13} />{isAr ? 'تصدير CSV' : 'Export CSV'}
         </button>
       </div>
-      <h2 className="text-lg font-bold text-content-primary">{reportTitle('bs', isAr)}</h2>
+      <h2 data-print-redundant className="text-lg font-bold text-content-primary">{reportTitle('bs', isAr)}</h2>
       {/* Summary chips */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           { labelAr: 'إجمالي الأصول',        labelEn: 'Total Assets',       amount: totalAssets,      bg: 'bg-brand-600', text: 'text-white' },
-          { labelAr: 'إجمالي الخصوم',        labelEn: 'Total Liabilities',  amount: totalLiabilities, bg: 'bg-red-600',   text: 'text-white' },
+          { labelAr: 'إجمالي الالتزامات',        labelEn: 'Total Liabilities',  amount: totalLiabilities, bg: 'bg-red-600',   text: 'text-white' },
           { labelAr: 'إجمالي حقوق الملكية',  labelEn: 'Total Equity',       amount: totalEquity + netProfit, bg: 'bg-purple-600', text: 'text-white' },
         ].map(s => (
           <div key={s.labelEn} className={`${s.bg} ${s.text} rounded-2xl p-5 shadow-sm`}>
@@ -1002,16 +997,17 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
       </div>
 
       {/* Balance check */}
-      <div className={`flex items-center gap-3 px-4 py-3 rounded-xl border ${balanced ? 'bg-emerald-50 border-emerald-200' : 'bg-red-50 border-red-200'}`}>
+      <div className={`flex items-center gap-3 px-4 py-3 rounded-xl border ${balanced ? 'bg-emerald-50 border-emerald-200 print:hidden' : 'bg-red-50 border-red-200'}`}>
         {balanced
           ? <CheckCircle2 size={18} className="text-emerald-600 flex-shrink-0" />
           : <AlertCircle  size={18} className="text-red-600 flex-shrink-0" />}
         <div>
           <p className={`text-sm font-bold ${balanced ? 'text-emerald-700' : 'text-red-700'}`}>
             {balanced
-              ? (isAr ? 'المركز المالي متوازن — الأصول = الالتزامات + حقوق الملكية' : 'Financial position balanced — Assets = Liabilities + Equity')
+              ? (isAr ? 'المركز المالي متوازن' : 'Financial position balanced')
               : (isAr ? 'تحذير: المركز المالي غير متوازن' : 'Warning: Financial Position is out of balance')}
           </p>
+          <MetricInfo isAr={isAr}>
           <p className="text-xs text-slate-500 mt-0.5">
             <bdi>{formatCurrency(totalAssets, fmtLocale)}</bdi> = <bdi>{formatCurrency(totalLiabilities, fmtLocale)}</bdi> + (<bdi>{formatCurrency(data.totalEquity, fmtLocale)}</bdi>)
           </p>
@@ -1019,6 +1015,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
             {isAr ? 'حقوق الملكية قبل النتيجة + الربح / الخسارة غير المقفلة = إجمالي حقوق الملكية: ' : 'Equity before result + unclosed profit / loss = total equity: '}
             <bdi>{formatCurrency(totalEquity, fmtLocale)}</bdi> + (<bdi>{formatCurrency(netProfit, fmtLocale)}</bdi>) = <bdi>{formatCurrency(data.totalEquity, fmtLocale)}</bdi>
           </p>
+          </MetricInfo>
         </div>
       </div>
 
@@ -1368,7 +1365,7 @@ function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
   useReportReadiness(ready, onOutputReady);
   const { downloadCSV } = useReportOutput('manager', isAr, 'supplier-profit', ready);
   function exportCsv() { if (!ready) return; downloadCSV([
-    [reportTitle('supplier-profit', isAr)], isAr ? ['المورد','المدفوعات','الحجوزات','الإيراد','التكلفة','الربح','الهامش %'] : ['Supplier','Payments','Bookings','Revenue','Cost','Profit','Margin %'],
+    [reportTitle('supplier-profit', isAr)], isAr ? ['المورد','المدفوعات','الحجوزات','قيمة الحجوزات','صافي مدفوعات المورد','فرق المبيعات والصرف','نسبة الفرق %'] : ['Supplier','Payments','Bookings','Booking value','Net supplier payments','Sales less net payments','Difference %'],
     ...rows.map(row => [row.supplierName, row.paymentCount, row.bookingCount, row.totalRevenue / 100, row.totalCost / 100, row.totalProfit / 100, row.marginPct]),
   ], reportFileName('supplier-profit', isAr, todayIsoDate())); }
   return (
@@ -1386,17 +1383,17 @@ function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
         </Card>
       ) : (
         <Card>
-          <p className="mb-3 text-xs text-slate-500">{isAr?'هذا العرض يقارن قيمة الحجوزات المرتبطة بصافي حركات الصرف بما فيها المقدم والعكس؛ لا يمثل ربح دفتر الأستاذ أو تكلفة الاستحقاق.':'This view compares linked booking values with net supplier cash movements, including advances and reversals; it is not accrual profit.'}</p><div className="overflow-x-auto">
+          <MetricInfo isAr={isAr}><p className="mb-3 text-xs text-slate-500">{isAr?'هذا العرض يقارن قيمة الحجوزات المرتبطة بصافي حركات الصرف بما فيها المقدم والعكس؛ لا يمثل ربح دفتر الأستاذ أو تكلفة الاستحقاق.':'This view compares linked booking values with net supplier cash movements, including advances and reversals; it is not accrual profit.'}</p></MetricInfo><div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-400">
                   <th className="py-3 pe-4 text-start">{isAr ? 'المورد' : 'Supplier'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'الدفعات' : 'Payments'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'الحجوزات' : 'Bookings'}</th>
-                  <th className="py-3 px-3 text-end">{isAr ? 'الإيرادات' : 'Revenue'}</th>
+                  <th className="py-3 px-3 text-end">{isAr ? 'قيمة الحجوزات' : 'Booking value'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'صافي المدفوع للمورد' : 'Net supplier payments'}</th>
                   <th className="py-3 px-3 text-end">{isAr ? 'فرق المبيعات والصرف' : 'Sales less net payments'}</th>
-                  <th className="py-3 ps-3 text-end">{isAr ? 'الهامش' : 'Margin'}</th>
+                  <th className="py-3 ps-3 text-end">{isAr ? 'نسبة الفرق' : 'Difference %'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
@@ -1631,16 +1628,11 @@ function CashFlowTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLoc
                 <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-0.5">
                   {isAr ? 'صافي التدفقات المصنفة' : 'Classified net change'}
                 </p>
-                <p className="text-xs text-slate-400">
-                  {data.isReconciled
-                    ? (isAr ? 'يطابق حركة النقدية في دفتر الأستاذ بعد فروق الصرف' : 'Matches ledger movement after exchange effects')
-                    : (isAr ? 'تحتاج المطابقة إلى مراجعة' : 'Reconciliation requires review')}
-                </p>
-                <p className="text-xs mt-1">
-                  {isAr ? 'أثر تغير أسعار الصرف على النقدية' : 'Exchange rate effect on cash'} {formatCurrency(data.exchangeRateEffect, fmtLocale)}
-                  {' · '}{isAr ? 'حركة الصندوق والبنك' : 'Cash and bank movement'} {formatCurrency(data.cashAndBankChange, fmtLocale)}
-                  {' · '}{isAr ? 'الفرق' : 'Difference'} {formatCurrency(data.difference, fmtLocale)}
-                </p>
+                {!data.isReconciled && <p role="alert" className="text-sm text-amber-800">{isAr ? 'تحتاج المطابقة إلى مراجعة — الفرق: ' : 'Reconciliation requires review — difference: '}<bdi>{formatCurrency(data.difference, fmtLocale)}</bdi></p>}
+                <p className="text-xs mt-1">{isAr ? 'أثر تغير أسعار الصرف على النقدية: ' : 'Exchange rate effect on cash: '}<bdi>{formatCurrency(data.exchangeRateEffect, fmtLocale)}</bdi></p>
+                <details data-print-appendix className="text-xs mt-2"><summary className="cursor-pointer rounded py-1 focus-visible:ring-2">{isAr ? 'تفاصيل المطابقة' : 'Reconciliation details'}</summary>
+                  <p>{isAr ? 'حركة الصندوق والبنك: ' : 'Cash and bank movement: '}<bdi>{formatCurrency(data.cashAndBankChange, fmtLocale)}</bdi>{' · '}{isAr ? 'الفرق: ' : 'Difference: '}<bdi>{formatCurrency(data.difference, fmtLocale)}</bdi></p>
+                </details>
                 {data.mixedFinancingCount > 0 && <p role="alert" className="text-sm mt-1 text-amber-800">
                   {isAr ? 'راجع توزيع النقد بين الاستثمار والتمويل قبل اعتماد الإجماليات' : 'Verify the cash split between investing and financing before relying on the totals'}
                   {' · '}{data.mixedFinancingCount}
@@ -1725,6 +1717,9 @@ function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; f
       {loading && <LoadingPane />}
 
       {ready && reconciliation && (
+        <ReconciliationDetails isAr={isAr} warning={!explained || !reconciliation.historicalSnapshotAvailable}
+          summary={<>{isAr ? 'رصيد الأستاذ: ' : 'Ledger balance: '}<bdi>{formatCurrency(reconciliation.apGlBalance, fmtLocale)}</bdi>{' · '}
+            {!reconciliation.historicalSnapshotAvailable ? (isAr ? 'المطابقة التاريخية غير متاحة' : 'Historical reconciliation unavailable') : <>{isAr ? 'فرق غير مفسر: ' : 'Unexplained difference: '}<bdi>{reconciliation.unexplainedDifference === null ? '—' : formatCurrency(reconciliation.unexplainedDifference, fmtLocale)}</bdi>{!explained && (isAr ? ' — يحتاج مراجعة' : ' — review required')}</>}</>}>
         <div className={`flex items-start gap-3 px-4 py-3 rounded-xl border text-sm ${explained ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
           {explained ? <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0" /> : <AlertCircle size={18} className="mt-0.5 flex-shrink-0" />}
           <div>
@@ -1761,6 +1756,7 @@ function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; f
             )}
           </div>
         </div>
+        </ReconciliationDetails>
       )}
 
       {ready && reconciliation?.historicalSnapshotAvailable && rows.length === 0 && (
@@ -1887,7 +1883,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
         const d = await apiFetch<VatReturnData>(`/api/reports/vat-return?from=${vatRange.from}&to=${vatRange.to}`, { signal, cache: 'no-store' });
         return () => saveCSV([
           [reportTitle(activeTab, isAr)],
-          [isAr ? 'مسودة مراجعة من دفتر الأستاذ؛ لا تُرسل إلى الهيئة وتحتاج اعتماد المحاسب.' : 'Ledger-based review draft; not submitted to the authority and requires accountant approval.'],
+          [isAr ? 'مسودة مراجعة من دفتر الأستاذ؛ لا تُرسل إلى الهيئة وتحتاج اعتماد المحاسب.' : 'Draft — review and accountant approval before filing; not submitted to the authority and requires accountant approval.'],
           [isAr ? 'من تاريخ' : 'From', d.period.from, isAr ? 'إلى تاريخ' : 'To', d.period.to],
           isAr ? ['البند', 'الوعاء الضريبي (ر.س)', 'الضريبة (ر.س)'] : ['Item', 'Tax base (SAR)', 'VAT (SAR)'],
           [isAr ? 'إمدادات بالنسبة الأساسية' : 'Standard-rated supplies', d.summary.standardRatedSales / 100, d.summary.outputVat / 100],
@@ -1943,11 +1939,13 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
               : 'Financial statements, supporting reports and a draft VAT return'}
           </p>
         </div>
-        {activeTab !== 'pl' && <div className="flex items-center gap-2 relative">
-          <button onClick={printReport} disabled={!outputReady}
+        {!['pl', 'equity'].includes(activeTab) && <div className="flex items-center gap-2 relative">
+          <button onClick={() => printReport()} disabled={!outputReady}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
             <Printer size={14} />{isAr ? 'طباعة' : 'Print'}
           </button>
+          <button type="button" onClick={() => printReport({ includeAppendix: true })} disabled={!outputReady} className="rounded-lg border border-surface-border px-3 py-2 text-sm text-content-primary">{isAr ? 'طباعة ملحق المطابقة' : 'Print reconciliation appendix'}</button>
+          {activeTab === 'trial' && <button type="button" disabled={!outputReady} onClick={() => printReport({ landscape: true })} className="rounded-lg border px-3 py-2 text-sm">{isAr ? 'طباعة أفقية' : 'Landscape print'}</button>}
           <div className="relative">
             <button disabled={!outputReady} onClick={() => setShowExport(v => !v)}
               className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">

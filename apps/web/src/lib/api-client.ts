@@ -6,6 +6,7 @@ import { AGENCY_BLOCKED_MESSAGE, FEATURE_REVOKED_MESSAGE } from './subscription-
 import { REPORT_DENIED, denialScope } from './report-session';
 import { notifyDataChange } from './data-refresh';
 import { getAuth } from 'firebase/auth';
+import { readAccessMessage } from './read-access-message';
 
 async function getToken(forceRefresh = false): Promise<string | undefined> {
   try {
@@ -101,7 +102,9 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     const body = await res.json().catch(() => ({})) as { error?: string; code?: string };
     if (res.status === 403 && [AGENCY_BLOCKED_MESSAGE, FEATURE_REVOKED_MESSAGE].includes(body.error ?? '') &&
         !/^\/api\/(settings|agencies\/my-features|auth\/account-status)(?:[?\/]|$)/.test(path)) notifyDataChange('/api/settings', 'PATCH');
-    throw new ApiError(body.error ?? res.statusText, res.status, body.code);
+    const accessMessage = (!options.method || options.method === 'GET') && typeof document !== 'undefined'
+      ? readAccessMessage(res.status, document.documentElement.lang.startsWith('ar')) : undefined;
+    throw new ApiError(accessMessage || body.error || res.statusText, res.status, body.code);
   }
   const result = await res.json() as T;
   if (options.method === 'POST') await confirmDelivery(path, used, result);

@@ -1,3 +1,5 @@
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
+import { useLocale } from 'next-intl';
 import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 
@@ -30,6 +32,7 @@ export function StatsCard({
   className,
   accentColor = 'border-brand-500',
 }: StatsCardProps) {
+  const isAr = useLocale() === 'ar';
   return (
     <div className={cn(
       'min-w-0 bg-surface-card rounded-xl border border-surface-border shadow-card p-3.5 sm:p-5',
@@ -48,7 +51,7 @@ export function StatsCard({
           {subtitle && (
             <p className="text-xs text-content-secondary [overflow-wrap:anywhere]">{subtitle}</p>
           )}
-          {description && <details className="mt-2 text-xs text-content-secondary"><summary className="cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-brand-500">{title} — ⓘ</summary><p className="mt-2 leading-relaxed">{description}</p></details>}
+          {description && <MetricInfo isAr={isAr}><p>{description}</p></MetricInfo>}
           {trend && (
             <div className={cn(
               'inline-flex items-center gap-1 mt-2 text-xs font-semibold px-2 py-0.5 rounded-full',

@@ -1,5 +1,6 @@
 'use client';
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { todayIsoDate } from '@/lib/report-dates';
 
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
@@ -427,7 +428,8 @@ export function BookingPaymentPlanSection({
 
         {!pending && !error && <p className="mb-3 text-xs text-slate-600">{isAr ? 'صافي المحصل النقدي للفاتورة: ' : 'Net cash collected on invoice: '}{formatCurrency(plan?.invoicePaidHalalas ?? paidHalalas, isAr ? 'ar-SA' : 'en-SA')}
           {!!plan?.invoiceCreditedHalalas && <>{' · '}{isAr ? 'تسوية بإشعارات دائنة: ' : 'Credit-note settlement: '}{formatCurrency(plan.invoiceCreditedHalalas, isAr ? 'ar-SA' : 'en-SA')}</>}
-          {' · '}{isAr ? 'الخطة الجديدة توزّع الرصيد المتبقي فقط؛ الدفعات السابقة لا تتحول إلى أقساط مؤرخة بأثر رجعي.' : 'A new plan schedules only the remaining balance; previous payments are not converted into historical installments.'}</p>}
+          </p>}
+        {!pending && !error && <MetricInfo isAr={isAr}><p>{isAr ? 'الخطة الجديدة توزّع الرصيد المتبقي فقط؛ الدفعات السابقة لا تتحول إلى أقساط مؤرخة بأثر رجعي.' : 'A new plan schedules only the remaining balance; previous payments are not converted into historical installments.'}</p></MetricInfo>}
 
         {!!plan?.settlementGapHalalas && <p role="alert" className="mb-3 text-sm text-amber-800">
           {isAr ? 'عُكست تسوية سابقة بعد دفع قسط. المتبقي الصحيح ظاهر أدناه؛ راجع الفاتورة وسدده منها مباشرة.' : 'A previous settlement was reversed after an installment was paid. The current balance is shown below; review and settle it on the invoice.'}

@@ -91,3 +91,9 @@ it.each(['ar','en'])('opens the treasury cheque reference with the selected cheq
  expect(host.querySelector<HTMLInputElement>('input')?.value).toBe('CH-SELECTED');
  expect(send.mock.calls.every(([,options])=>!options?.method||options.method==='GET')).toBe(true);
 });
+
+it.each(['ar','en'])('keeps a real warning but omits balanced screen status and optional reconciliation in %s default print',async locale=>{
+ const selected=document.createElement('article');selected.innerHTML='<p role="alert">REAL-DIFFERENCE -22.22</p><p class="print:hidden">BALANCED-DIAGNOSTIC</p><details data-print-appendix><summary>Reconciliation</summary><p>FULL-BRIDGE 888.18</p></details><div data-document-controls>CALCULATION HELP</div>';
+ await printDocument(selected,{title:'Scoped',locale});expect(captured[0]!.text).toContain('REAL-DIFFERENCE -22.22');expect(captured[0]!.text).not.toContain('FULL-BRIDGE');expect(captured[0]!.text).not.toContain('BALANCED-DIAGNOSTIC');expect(captured[0]!.text).not.toContain('CALCULATION HELP');
+ await printDocument(selected,{title:'Scoped',locale,includeAppendix:true});expect(captured[1]!.text).toContain('FULL-BRIDGE 888.18');expect(captured[1]!.html).toContain('open');expect(captured[1]!.text).toContain('REAL-DIFFERENCE -22.22');
+});

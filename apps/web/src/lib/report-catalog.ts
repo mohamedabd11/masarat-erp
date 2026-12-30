@@ -9,7 +9,7 @@ export const REPORT_CATALOG = {
   ap: { ar: 'أعمار الذمم الدائنة', en: 'Accounts Payable Aging', category: 'supporting', fileAr: 'أعمار-الذمم-الدائنة', fileEn: 'accounts-payable-aging' },
   profit: { ar: 'تحليل الربحية', en: 'Profitability Analysis', category: 'supporting', fileAr: 'تحليل-الربحية', fileEn: 'profitability-analysis' },
   'booking-profit': { ar: 'ربحية الحجوزات', en: 'Booking Profitability', category: 'supporting', fileAr: 'ربحية-الحجوزات', fileEn: 'booking-profitability' },
-  'supplier-profit': { ar: 'ربحية الموردين', en: 'Supplier Profitability', category: 'supporting', fileAr: 'ربحية-الموردين', fileEn: 'supplier-profitability' },
+  'supplier-profit': { ar: 'الحجوزات وصافي مدفوعات الموردين', en: 'Bookings and Net Supplier Payments', category: 'supporting', fileAr: 'ربحية-الموردين', fileEn: 'supplier-profitability' },
   vat: { ar: 'إقرار ضريبة القيمة المضافة', en: 'VAT Return', category: 'vat', fileAr: 'إقرار-ضريبة-القيمة-المضافة', fileEn: 'vat-return' },
 } as const;
 export type ReportId = keyof typeof REPORT_CATALOG;

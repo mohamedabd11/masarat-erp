@@ -1,5 +1,6 @@
 'use client';
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { readReportRange, writeReportRange } from '@/lib/report-location';
 import { useState } from 'react';
 import { useWorkspaceRead } from '@/hooks/useWorkspaceRead';
@@ -40,6 +41,7 @@ export function EquityMovementTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
     downloadCSV([
       [reportTitle('equity', isAr)],
       [isAr ? 'ورقة ربط حقوق الملكية بالأستاذ — ليست حزمة قوائم معتمدة' : 'Equity ledger bridge — not an approved financial statement package'],
+      [isAr ? 'المقارنات رهن اعتماد الأرصدة الافتتاحية.' : 'Comparatives depend on approved opening balances.'],
       ...section(isAr ? 'الفترة الحالية' : 'Current period', data.period, data.current), [],
       ...section(isAr ? 'الفترة المقارنة' : 'Comparative period', data.comparisonPeriod, data.comparison),
     ], reportFileName('equity', isAr, `${query.from}-${query.to}`));
@@ -75,10 +77,12 @@ export function EquityMovementTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
       <button type="button" disabled={!ready} className="rounded-lg border px-4 py-2 text-content-primary disabled:opacity-60" onClick={printReport}>{isAr ? 'طباعة' : 'Print'}</button>
     </div>
     <ReportRangeFeedback from={range.from} to={range.to} isAr={isAr} unapplied={!data && (range.from !== query.from || range.to !== query.to)} />
-    <p className="rounded-xl border border-surface-border bg-surface-elevated p-4 text-sm text-content-secondary">
+    <p className="font-semibold text-amber-800">{isAr ? 'تقرير مساند — ليست قائمة مالية معتمدة' : 'Supporting report — not an approved financial statement'}</p>
+    <p role="note" className="text-sm text-content-secondary">{isAr ? 'المقارنات رهن اعتماد الأرصدة الافتتاحية.' : 'Comparatives depend on approved opening balances.'}</p>
+    <MetricInfo isAr={isAr} label={isAr ? 'نطاق التقرير' : 'Report scope'}><p className="rounded-xl border border-surface-border bg-surface-elevated p-4 text-sm text-content-secondary">
       {isAr ? 'ورقة ربط حسابات حقوق الملكية بالأستاذ، مع رصيد الربح أو الخسارة غير المقفلة ومقارنة الفترة نفسها من السنة السابقة. تتضمن القيود المرحلة والإقفالات والأرصدة الافتتاحية المسجلة؛ تحقّق من تاريخ اعتماد الأرصدة الافتتاحية قبل الاعتماد على المقارنة. لا تصنف تلقائيًا مساهمات الملاك أو توزيعاتهم أو الدخل الشامل الآخر؛ ليست بديلًا لقائمة التغيرات المعتمدة أو الإيضاحات وفق IFRS للمنشآت الصغيرة والمتوسطة.'
         : 'Ledger bridge for equity accounts and unclosed profit or loss, with the same period of the previous year. Includes posted entries, closing transfers and recorded opening balances; confirm the opening-balance approval date before relying on comparatives. Owner contributions, distributions and OCI are not automatically classified. This does not replace an approved statement of changes in equity or IFRS for SMEs notes.'}
-    </p>
+    </p></MetricInfo>
     <ReadRecovery retained={!!data} error={read.error} pending={read.refreshing} retry={read.retry} isAr={isAr}>
       {!issue && data ? <>{table(isAr ? 'الفترة الحالية' : 'Current period', data.period, data.current)}{table(isAr ? 'الفترة المقارنة' : 'Comparative period', data.comparisonPeriod, data.comparison)}</>
         : !issue && range.from === query.from && range.to === query.to ? <p className="text-content-secondary">{isAr ? 'جارٍ تحميل حركة حقوق الملكية…' : 'Loading equity movement…'}</p> : null}
