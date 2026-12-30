@@ -20,6 +20,15 @@ export type ReportRangeValidation =
   | { valid: true }
   | { valid: false; error: string };
 
+export type ReportRangeIssue = 'required' | 'date' | 'order';
+/** UI classification; keeps existing API validation/error contracts unchanged. */
+export function reportRangeIssue(from: string, to: string, optionalFrom = false): ReportRangeIssue | null {
+  if (!to || (!optionalFrom && !from)) return 'required';
+  if (!isStrictIsoDate(to) || (from && !isStrictIsoDate(from))) return 'date';
+  if (from && from > to) return 'order';
+  return null;
+}
+
 export function validateReportRange(from: string, to: string): ReportRangeValidation {
   if (!isStrictIsoDate(from) || !isStrictIsoDate(to)) {
     return { valid: false, error: 'صيغة التاريخ يجب أن تكون YYYY-MM-DD وتمثل تاريخاً صحيحاً' };

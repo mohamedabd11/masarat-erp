@@ -6,15 +6,19 @@ import { useLocale } from 'next-intl';
 import { useAuth } from '@masarat/firebase';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
-import { formatCurrency, formatCount } from '@/lib/utils';
+import { formatCurrency, formatCount, formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/api-client';
 import { useReportOutput } from '@/hooks/useReportOutput';
 import { downloadCSV as saveCSV } from '@/lib/csv-download';
 import { useReportsData, type MonthlyRow, type TypeMixRow } from '@/hooks/useReportsData';
 import { dashboardCsvRows, type ReportPeriod } from '@/lib/reports-dashboard-model';
-import { todayIsoDate, validateReportRange } from '@/lib/report-dates';
+import { todayIsoDate, reportRangeIssue } from '@/lib/report-dates';
 import { useChartOfAccounts, type ChartAccountWithBalance as ChartAccount } from '@/hooks/useChartOfAccounts';
+import { ReportTabs } from '@/components/reports/ReportTabs';
+import { ReportRangeFeedback } from '@/components/reports/ReportRangeFeedback';
+import { useReportReadiness, type ReportReadyChange } from '@/hooks/useReportReadiness';
+import { REPORT_CATALOG, REPORT_CATEGORY, reportTitle, reportFileName, type ReportId } from '@/lib/report-catalog';
 import { EquityMovementTab } from '@/components/reports/EquityMovementTab';
 import { useIncomeStatement } from '@/hooks/useIncomeStatement';
 import { ArAgingTab } from '@/components/reports/ArAgingTab';
@@ -193,8 +197,8 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
   return (
     <div className="space-y-6">
       {period && <p className="text-xs text-slate-500">
-        {isAr ? `الفترة حتى ${period.to} · عدد الحجوزات يشمل الملغى وبتوقيت الرياض، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
-          : `Through ${period.to} · booking creation, invoice issue, and journal dates`}
+        {isAr ? `الفترة حتى ${formatDate(period.to, fmtLocale)} · عدد الحجوزات يشمل الملغى وبتوقيت الرياض، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
+          : `Through ${formatDate(period.to, fmtLocale)} · booking creation, invoice issue, and journal dates`}
       </p>}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard icon={<TrendingUp size={20} />} iconBg="bg-brand-50" iconColor="text-brand-600"
@@ -292,8 +296,7 @@ const QUARTER_OPTS: { value: 0 | 1 | 2 | 3 | 4; ar: string; en: string }[] = [
   { value: 4, ar: 'ر٤ (أكتوبر–ديسمبر)',en: 'Q4 Oct–Dec' },
 ];
 
-function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAccount[]; isAr: boolean; fmtLocale: string }) {
-  const { downloadCSV, printReport } = useReportOutput('standard', isAr);
+function IncomeStatementTab({ accounts, isAr, fmtLocale, onOutputReady }: { accounts: ChartAccount[]; isAr: boolean; fmtLocale: string; onOutputReady?: ReportReadyChange }) {
   const [customPeriod, setCustomPeriod] = useState<ReportPeriod | null>(null);
   const [dateDraft, setDateDraft] = useState<ReportPeriod | null>(null);
   const {
@@ -305,7 +308,12 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAcco
     fromDate, toDate, period,
   } = useIncomeStatement(customPeriod);
   const dates = dateDraft ?? period;
-  const validDates = validateReportRange(dates.from, dates.to).valid;
+  const validDates = !reportRangeIssue(dates.from, dates.to);
+  const unapplied = dates.from !== period.from || dates.to !== period.to;
+  const ready = validDates && !unapplied && !loading && !error;
+  useReportReadiness(ready, onOutputReady);
+  const { downloadCSV, printReport } = useReportOutput('standard', isAr, JSON.stringify(dates), ready);
+  function editDates(next: ReportPeriod) { if (next.from === dates.from && next.to === dates.to) return; onOutputReady?.(false); setDateDraft(next); }
   const [reportDepth, setReportDepth] = useState<CoaReportDepth>(3);
   const { revenueLines, expenseLines } = useMemo(() => {
     const knownCodes = new Set(accounts.map(account => account.code));
@@ -335,7 +343,9 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAcco
   }, [accounts, directExpenseLines, directRevenueLines, reportDepth]);
 
   function handleExport() {
+    if (!ready) return;
     downloadCSV([
+      [reportTitle('pl', isAr)],
       [isAr ? 'من تاريخ' : 'Start date', period.from, isAr ? 'إلى تاريخ' : 'End date', period.to],
       isAr
         ? ['النوع', 'الكود', 'البند', 'المستوى', 'نوع السطر', 'المبلغ (ر.س)']
@@ -351,7 +361,7 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAcco
       ['', '', isAr ? 'إجمالي الإيرادات' : 'Total revenue', '', '', totalRevenue / 100],
       ['', '', isAr ? 'إجمالي المصروفات' : 'Total expenses', '', '', totalExpense / 100],
       ['', '', isAr ? 'صافي الربح أو الخسارة' : 'Net profit or loss', '', '', netProfit / 100],
-    ], `${isAr ? 'قائمة-الدخل' : 'income-statement'}-${period.from}-${period.to}.csv`);
+    ], reportFileName('pl', isAr, `${period.from}-${period.to}`));
   }
 
   const periodLabel = (() => {
@@ -391,18 +401,18 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAcco
       }}>
         <label className="grid gap-1 text-sm">
           {isAr ? 'من تاريخ' : 'Start date'}
-          <input type="date" required value={dates.from} onChange={event => setDateDraft({ ...dates, from: event.target.value })} className="rounded-lg border px-2 py-1" />
+          <input type="date" lang={isAr ? 'ar' : 'en'} dir="ltr" aria-invalid={!validDates} required value={dates.from} onChange={event => editDates({ ...dates, from: event.target.value })} className="rounded-lg border px-2 py-1" />
         </label>
         <label className="grid gap-1 text-sm">
           {isAr ? 'إلى تاريخ' : 'End date'}
-          <input type="date" required value={dates.to} onChange={event => setDateDraft({ ...dates, to: event.target.value })} className="rounded-lg border px-2 py-1" />
+          <input type="date" lang={isAr ? 'ar' : 'en'} dir="ltr" aria-invalid={!validDates} required value={dates.to} onChange={event => editDates({ ...dates, to: event.target.value })} className="rounded-lg border px-2 py-1" />
         </label>
         <button type="submit" disabled={!validDates} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {isAr ? 'تطبيق الفترة' : 'Apply dates'}
         </button>
-        {!validDates && <p role="alert" className="text-sm text-red-700">{isAr ? 'اختر تاريخ بداية يسبق تاريخ النهاية أو يساويه.' : 'Choose a start date on or before the end date.'}</p>}
+        <ReportRangeFeedback from={dates.from} to={dates.to} isAr={isAr} unapplied={unapplied} />
       </form>
-      {loading ? <LoadingPane /> : error ? <ReportLoadError isAr={isAr} /> : <>
+      {!validDates || unapplied ? null : loading ? <LoadingPane /> : error ? <ReportLoadError isAr={isAr} /> : <>
 
       {/* KPI cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
@@ -432,11 +442,11 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale }: { accounts: ChartAcco
         <div className="px-6 py-4 border-b border-surface-border flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              {isAr ? 'قائمة الدخل (الأرباح والخسائر)' : 'Income Statement (Profit & Loss)'}
+              {reportTitle('pl', isAr)}
             </h2>
             <p className="text-xs text-slate-600 mt-0.5 print:hidden">{isAr ? `من القيود المحاسبية · ${periodLabel}` : `From journal entries · ${periodLabel}`}</p>
             <p className="hidden text-xs text-slate-700 print:block">
-              {isAr ? 'الفترة من ' : 'Period from '}<bdi>{period.from}</bdi>{isAr ? ' إلى ' : ' to '}<bdi>{period.to}</bdi>
+              {isAr ? 'الفترة من ' : 'Period from '}<bdi>{formatDate(period.from, fmtLocale)}</bdi>{isAr ? ' إلى ' : ' to '}<bdi>{formatDate(period.to, fmtLocale)}</bdi>
             </p>
           </div>
           <div className="flex gap-2 print:hidden">
@@ -625,18 +635,24 @@ function VATSection({ title, boxes, accentBg, accentBorder, isAr, fmtLocale }: {
 
 // ─── VAT Return Tab ───────────────────────────────────────────────────────────
 
-function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange }: {
+function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputReady }: {
   isAr: boolean; fmtLocale: string;
-  vatRange: VatDateRange; onVatRangeChange: (r: VatDateRange) => void;
+  vatRange: VatDateRange; onVatRangeChange: (r: VatDateRange) => void; onOutputReady?: ReportReadyChange;
 }) {
   const [data, setData] = useState<VatReturnData | null>(null);
   const [loadingVat, setLoadingVat] = useState(true);
   const [vatError, setVatError] = useState('');
+  const rangeIssue = reportRangeIssue(vatRange.from, vatRange.to);
+  const ready = !rangeIssue && !loadingVat && !vatError && !!data && data.period.from === vatRange.from && data.period.to === vatRange.to;
+  useReportReadiness(ready, onOutputReady);
+  function editRange(next: VatDateRange) { if (next.from === vatRange.from && next.to === vatRange.to) return; onOutputReady?.(false); onVatRangeChange(next); }
 
   useEffect(() => {
     let cancelled = false;
-    setLoadingVat(true);
     setVatError('');
+    setData(null);
+    if (reportRangeIssue(vatRange.from, vatRange.to)) { setLoadingVat(false); return; }
+    setLoadingVat(true);
     apiFetch<VatReturnData & { error?: string }>(`/api/reports/vat-return?from=${vatRange.from}&to=${vatRange.to}`)
       .then((response) => {
         if (cancelled) return;
@@ -715,13 +731,13 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange }: {
       <div className="flex items-center gap-2 text-brand-700">
         <Stamp size={20} />
         <div>
-          <p className="font-black text-base">{isAr ? 'إقرار ضريبة القيمة المضافة' : 'VAT Return — ZATCA'}</p>
+          <h2 className="font-black text-base">{reportTitle('vat', isAr)}</h2>
           <p className="text-xs text-brand-600">{isAr ? 'مسودة مراجعة من دفتر الحسابات' : 'Ledger-based review draft'}</p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
         {VAT_QUICK_PERIODS.map(p => (
-          <button key={p.id} onClick={() => onVatRangeChange({ from: p.from, to: p.to })}
+          <button key={p.id} onClick={() => editRange({ from: p.from, to: p.to })}
             className={cn('px-3 py-1.5 rounded-lg text-xs font-bold transition-colors',
               activePreset?.id === p.id ? 'bg-brand-600 text-white' : 'bg-white border border-brand-200 text-brand-700 hover:bg-brand-100')}>
             {isAr ? p.labelAr : p.labelEn}
@@ -733,19 +749,22 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange }: {
         <div className="flex items-center gap-2 flex-wrap">
           <div>
             <label className="text-[10px] font-bold text-brand-700 block mb-0.5">{isAr ? 'من تاريخ' : 'From'}</label>
-            <input type="date" value={vatRange.from} onChange={e => onVatRangeChange({ ...vatRange, from: e.target.value })}
+            <input type="date" lang={isAr ? 'ar' : 'en'} dir="ltr" aria-invalid={!!rangeIssue} value={vatRange.from} onChange={e => editRange({ ...vatRange, from: e.target.value })}
               className="border border-brand-200 rounded-lg px-3 py-1.5 text-sm text-brand-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400" />
           </div>
           <span className="text-brand-400 mt-4 hidden sm:block">—</span>
           <div>
             <label className="text-[10px] font-bold text-brand-700 block mb-0.5">{isAr ? 'إلى تاريخ' : 'To'}</label>
-            <input type="date" value={vatRange.to} onChange={e => onVatRangeChange({ ...vatRange, to: e.target.value })}
+            <input type="date" lang={isAr ? 'ar' : 'en'} dir="ltr" aria-invalid={!!rangeIssue} value={vatRange.to} onChange={e => editRange({ ...vatRange, to: e.target.value })}
               className="border border-brand-200 rounded-lg px-3 py-1.5 text-sm text-brand-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-400" />
           </div>
         </div>
       </div>
+      <ReportRangeFeedback from={vatRange.from} to={vatRange.to} isAr={isAr} />
+      {!rangeIssue && <p className="text-xs text-content-secondary">{isAr ? 'الفترة المختارة: ' : 'Selected period: '}<time dateTime={vatRange.from}>{formatDate(vatRange.from, fmtLocale)}</time> — <time dateTime={vatRange.to}>{formatDate(vatRange.to, fmtLocale)}</time></p>}
     </div>
   );
+  if (rangeIssue) return <div>{selector}</div>;
   if (loadingVat || vatError || !data || data.period.from !== vatRange.from || data.period.to !== vatRange.to) {
     return <div className="space-y-6">
       {selector}
@@ -912,12 +931,12 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
   const picker = (
     <label className="flex items-center gap-2 text-sm text-slate-600">
       {isAr ? 'كما في تاريخ' : 'As of'}
-      <input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} className="rounded-lg border px-3 py-2" />
+      <input type="date" lang={isAr ? 'ar' : 'en'} dir="ltr" value={asOf} onChange={e => setAsOf(e.target.value)} className="rounded-lg border px-3 py-2" />
     </label>
   );
   if (!data || !sections) return <div className="space-y-4">{picker}
     {asOf && result?.date !== asOf ? <LoadingPane /> :
-      <p className="text-sm text-red-600">{isAr ? 'تعذر عرض الميزانية لهذا التاريخ' : 'Balance sheet unavailable for this date'}</p>}
+      <p className="text-sm text-red-600">{isAr ? 'تعذّر عرض قائمة المركز المالي لهذا التاريخ' : 'Statement of Financial Position unavailable for this date'}</p>}
   </div>;
   const { assetAccounts, liabilityAccounts, equityAccounts } = sections;
   const { totalAssets, totalLiabilities, netProfit, totalLiabilitiesAndEquity: totalLiabEquity, balanced } = data;
@@ -933,6 +952,7 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
       account.amount / 100,
     ]);
     downloadCSV([
+      [reportTitle('bs', isAr)],
       isAr
         ? ['التصنيف', 'الكود', 'الحساب', 'المستوى', 'نوع السطر', 'الرصيد (ر.س)']
         : ['Classification', 'Code', 'Account', 'Level', 'Row Type', 'Balance (SAR)'],
@@ -943,7 +963,7 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
       [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي الأصول' : 'Total assets', '', '', totalAssets / 100],
       [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي الالتزامات' : 'Total liabilities', '', '', totalLiabilities / 100],
       [isAr ? 'الإجمالي' : 'Total', '', isAr ? 'إجمالي حقوق الملكية شامل النتيجة غير المقفلة' : 'Total equity including unclosed result', '', '', data!.totalEquity / 100],
-    ], `${isAr ? 'الميزانية-العمومية' : 'balance-sheet'}-${asOf}.csv`);
+    ], reportFileName('bs', isAr, asOf));
   }
 
 
@@ -957,7 +977,7 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
           <Download size={13} />{isAr ? 'تصدير CSV' : 'Export CSV'}
         </button>
       </div>
-      <h2 className="text-lg font-bold text-content-primary">{isAr ? 'قائمة المركز المالي (الميزانية العمومية)' : 'Statement of financial position (balance sheet)'}</h2>
+      <h2 className="text-lg font-bold text-content-primary">{reportTitle('bs', isAr)}</h2>
       {/* Summary chips */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
@@ -981,7 +1001,7 @@ function BalanceSheetTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string
           <p className={`text-sm font-bold ${balanced ? 'text-emerald-700' : 'text-red-700'}`}>
             {balanced
               ? (isAr ? 'المركز المالي متوازن — الأصول = الالتزامات + حقوق الملكية' : 'Financial position balanced — Assets = Liabilities + Equity')
-              : (isAr ? 'تحذير: الميزانية غير متوازنة' : 'Warning: Balance sheet is out of balance')}
+              : (isAr ? 'تحذير: المركز المالي غير متوازن' : 'Warning: Financial Position is out of balance')}
           </p>
           <p className="text-xs text-slate-500 mt-0.5">
             <bdi>{formatCurrency(totalAssets, fmtLocale)}</bdi> = <bdi>{formatCurrency(totalLiabilities, fmtLocale)}</bdi> + (<bdi>{formatCurrency(data.totalEquity, fmtLocale)}</bdi>)
@@ -1421,8 +1441,7 @@ interface CashFlowData {
   isReconciled:      boolean;
 }
 
-function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) {
-  const { downloadCSV } = useReportOutput('standard', isAr);
+function CashFlowTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLocale: string; onOutputReady?: ReportReadyChange }) {
   const currentYear = Number(todayIsoDate().slice(0, 4));
   const [from, setFrom] = useState(`${currentYear}-01-01`);
   const [to,   setTo]   = useState(() => todayIsoDate());
@@ -1443,9 +1462,14 @@ function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) 
     return () => { cancelled = true; };
   }, [query, isAr]);
 
-  const displayed = data && data.period.from === from && data.period.to === to ? data : null;
+  const issue = reportRangeIssue(from, to);
+  const displayed = !issue && data && data.period.from === from && data.period.to === to ? data : null;
+  const ready = !!displayed && !loading && !err;
+  useReportReadiness(ready, onOutputReady);
+  const { downloadCSV } = useReportOutput('standard', isAr, `${from}/${to}`, ready);
   function exportFlow(d: CashFlowData) {
     const rows: (string | number)[][] = [
+      [reportTitle('cashflow', isAr)],
       [isAr ? 'من' : 'From', d.period.from], [isAr ? 'إلى' : 'To', d.period.to],
       [isAr ? 'البند' : 'Item', isAr ? 'المبلغ (ر.س)' : 'SAR'],
       [isAr ? 'صافي الدخل' : 'Net income', d.operating.netIncome / 100],
@@ -1462,7 +1486,7 @@ function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) 
       [isAr ? 'عدد قيود الاستثمار والتمويل النقدية المختلطة التي تحتاج مراجعة' : 'Mixed investing and financing entries requiring review', d.mixedFinancingCount],
       ...d.unclassified.map(l => [(isAr ? 'غير مصنف ' : 'Unclassified ') + l.code, l.amount / 100]),
     ];
-    downloadCSV(rows, `cash-flow-${d.period.from}-${d.period.to}.csv`);
+    downloadCSV(rows, reportFileName('cashflow', isAr, `${d.period.from}-${d.period.to}`));
   }
 
   function SectionHeader({ title, total, color }: { title: string; total: number; color: string }) {
@@ -1483,23 +1507,25 @@ function CashFlowTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: string }) 
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="text-xs font-medium text-slate-600 block mb-1">{isAr ? 'من' : 'From'}</label>
-            <input type="date" value={from} onChange={e => setFrom(e.target.value)}
+            <input type="date" value={from} lang={isAr ? 'ar' : 'en'} dir="ltr" aria-label={isAr ? 'من' : 'From'} aria-invalid={!!issue} onChange={e => { onOutputReady?.(false); setFrom(e.target.value); }}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <div>
             <label className="text-xs font-medium text-slate-600 block mb-1">{isAr ? 'إلى' : 'To'}</label>
-            <input type="date" value={to} onChange={e => setTo(e.target.value)}
+            <input type="date" value={to} lang={isAr ? 'ar' : 'en'} dir="ltr" aria-label={isAr ? 'إلى' : 'To'} aria-invalid={!!issue} onChange={e => { onOutputReady?.(false); setTo(e.target.value); }}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
-          <button onClick={() => setQuery({ from, to })} disabled={loading || !from || !to || from > to}
+          <button onClick={() => { onOutputReady?.(false); setData(null); setQuery({ from, to }); }} disabled={loading || !!issue}
             className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 transition-colors disabled:opacity-50">
             {loading ? '...' : (isAr ? 'تحديث' : 'Refresh')}
           </button>
-          <button onClick={() => displayed && exportFlow(displayed)} disabled={loading || !displayed}
+          <button onClick={() => displayed && exportFlow(displayed)} disabled={!ready}
             className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50">{isAr ? 'تصدير CSV' : 'Export CSV'}</button>
         </div>
       </Card>
 
+      <ReportRangeFeedback from={from} to={to} isAr={isAr} unapplied={from !== query.from || to !== query.to} />
+      {ready && <p className="text-sm text-content-secondary"><time dateTime={from}>{formatDate(from, fmtLocale)}</time> — <time dateTime={to}>{formatDate(to, fmtLocale)}</time></p>}
       {err && <Card><p className="text-red-600 text-sm py-4 text-center">{err}</p></Card>}
       {loading && <LoadingPane />}
 
@@ -1675,7 +1701,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
         <div className="flex items-end gap-3">
           <div>
             <label className="text-xs font-medium text-slate-600 block mb-1">{isAr ? 'كما في تاريخ' : 'As of Date'}</label>
-            <input type="date" value={asOf} max={today} onChange={e => setAsOf(e.target.value)}
+            <input type="date" lang={isAr ? 'ar' : 'en'} dir="ltr" value={asOf} max={today} onChange={e => setAsOf(e.target.value)}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <button onClick={load} disabled={loading}
@@ -1727,8 +1753,8 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
             {!reconciliation.historicalSnapshotAvailable && (
               <p className="text-xs mt-1 font-semibold">
                 {isAr
-                  ? `أعمار الذمم التفصيلية متاحة بتاريخ ${reconciliation.balanceSnapshotDate}. يعرض هذا التاريخ رصيد دفتر الأستاذ فقط.`
-                  : `Supplier aging detail is available as of ${reconciliation.balanceSnapshotDate}. The selected date shows the general ledger balance only.`}
+                  ? `أعمار الذمم التفصيلية متاحة بتاريخ ${formatDate(reconciliation.balanceSnapshotDate, fmtLocale)}. يعرض هذا التاريخ رصيد دفتر الأستاذ فقط.`
+                  : `Supplier aging detail is available as of ${formatDate(reconciliation.balanceSnapshotDate, fmtLocale)}. The selected date shows the general ledger balance only.`}
               </p>
             )}
           </div>
@@ -1790,7 +1816,7 @@ function SupplierAgingTab({ isAr, fmtLocale }: { isAr: boolean; fmtLocale: strin
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-type TabId = 'overview' | 'trial' | 'pl' | 'ar' | 'ap' | 'vat' | 'bs' | 'profit' | 'booking-profit' | 'supplier-profit' | 'cashflow' | 'equity';
+type TabId = ReportId;
 
 export default function ReportsPage() {
   const isAr = useLocale() === 'ar';
@@ -1821,15 +1847,29 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
   const { accounts } = useChartOfAccounts(canUseAccounting);
 
   const [activeTab, setActiveTab]   = useState<TabId>('overview');
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = reportTitle(activeTab, isAr);
+    return () => { document.title = previousTitle; };
+  }, [activeTab, isAr]);
   const [vatRange, setVatRange]     = useState<VatDateRange>(() => ({ from: `${VAT_REPORT_YEAR}-01-01`, to: todayIsoDate() }));
   const [showExport, setShowExport] = useState(false);
+  const [outputState, setOutputState] = useState<{ tab: TabId; ready: boolean } | null>(null);
+  const readyHandlers = useMemo(() => {
+    const track = (tab: TabId) => (ready: boolean) => setOutputState(previous => previous?.tab === tab && previous.ready === ready ? previous : { tab, ready });
+    return { trial: track('trial'), pl: track('pl'), cashflow: track('cashflow'), equity: track('equity'), vat: track('vat') };
+  }, []);
+  const outputReady = ['trial', 'pl', 'cashflow', 'equity', 'vat'].includes(activeTab)
+    ? outputState?.tab === activeTab && outputState.ready : !loadingReports && !reportsError;
+
 
   const scope = activeTab === 'trial' ? 'trial'
     : activeTab === 'booking-profit' || activeTab === 'supplier-profit' ? 'manager' : 'standard';
   const { run, printReport } = useReportOutput(scope, isAr,
-    JSON.stringify([activeTab, year, vatRange.from, vatRange.to]));
+    JSON.stringify([activeTab, year, vatRange.from, vatRange.to, outputReady]), outputReady);
 
   function handleExportCSV() {
+    if (!outputReady) return;
     setShowExport(false);
     const stamp = todayIsoDate();
     if (['trial', 'pl', 'ar', 'bs', 'cashflow', 'equity'].includes(activeTab)) {
@@ -1841,10 +1881,13 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
     void run(async signal => {
       if (activeTab === 'overview') {
         if (!reportsPeriod || reportsError) throw new Error('Report unavailable');
-        return () => saveCSV(dashboardCsvRows(monthly, reportsPeriod, isAr), `النظرة-العامة-${year}.csv`);
+        return () => saveCSV(dashboardCsvRows(monthly, reportsPeriod, isAr), reportFileName('overview', isAr, String(year)));
       } else if (activeTab === 'vat') {
         const d = await apiFetch<VatReturnData>(`/api/reports/vat-return?from=${vatRange.from}&to=${vatRange.to}`, { signal, cache: 'no-store' });
         return () => saveCSV([
+          [reportTitle(activeTab, isAr)],
+          [isAr ? 'مسودة مراجعة من دفتر الأستاذ؛ لا تُرسل إلى الهيئة وتحتاج اعتماد المحاسب.' : 'Ledger-based review draft; not submitted to the authority and requires accountant approval.'],
+          [isAr ? 'من تاريخ' : 'From', d.period.from, isAr ? 'إلى تاريخ' : 'To', d.period.to],
           isAr ? ['البند', 'الوعاء الضريبي (ر.س)', 'الضريبة (ر.س)'] : ['Item', 'Tax base (SAR)', 'VAT (SAR)'],
           [isAr ? 'إمدادات بالنسبة الأساسية' : 'Standard-rated supplies', d.summary.standardRatedSales / 100, d.summary.outputVat / 100],
           [isAr ? 'إمدادات صفرية' : 'Zero-rated supplies', d.summary.zeroRatedSales / 100, 0],
@@ -1856,74 +1899,79 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
           [isAr ? 'فرق ضريبة المدخلات عن قيود الصرف' : 'Input VAT difference from vouchers', '', d.purchases.inputVatDifference / 100],
           [isAr ? 'صافي الضريبة المستحقة' : 'Net VAT due', 0, d.summary.netVatPayable / 100],
           [isAr ? 'فرق المطابقة مع الفواتير' : 'Invoice reconciliation difference', 0, d.reconciliation.difference / 100],
-        ], `${isAr ? 'الاقرار-الضريبي' : 'vat-return'}-${vatRange.from}-${vatRange.to}.csv`);
+        ], reportFileName('vat', isAr, `${vatRange.from}-${vatRange.to}`));
       } else if (activeTab === 'profit') {
         if (!reportsPeriod || reportsError) throw new Error('Report unavailable');
         return () => saveCSV([
+          [reportTitle(activeTab, isAr)],
           ...dashboardCsvRows(monthly, reportsPeriod, isAr),
           [],
           [isAr ? 'الخدمة' : 'Service', isAr ? 'عدد الحجوزات' : 'Bookings', isAr ? 'النسبة %' : 'Percent %'],
           ...typeMix.map(t => [isAr ? t.nameAr : t.nameEn, t.count, t.pct]),
-        ], `تحليل-الربحية-${year}.csv`);
+        ], reportFileName('profit', isAr, String(year)));
       } else if (activeTab === 'booking-profit') {
         const d = await apiFetch<{ from: string; to: string; priceBasis: BookingPriceBasis; rows: ProfitRow[] }>(`/api/reports/booking-profitability?groupBy=serviceType`, { signal, cache: 'no-store' });
         return () => saveCSV([
+          [reportTitle(activeTab, isAr)],
           ['من تاريخ', d.from, 'إلى تاريخ', d.to],
           ['الضريبة المستبعدة من الربحية (ر.س)', d.priceBasis.operationalVatHalalas / 100],
           ['البند', 'عدد الحجوزات', 'القيمة دون الضريبة (ر.س)', 'التكلفة (ر.س)', 'الربح (ر.س)', 'الهامش %'],
           ...(d.rows ?? []).map(r => [bookingServiceName({ serviceType: r.groupKey }, isAr), r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
-        ], `ربحية-الحجوزات-${stamp}.csv`);
+        ], reportFileName('booking-profit', isAr, stamp));
       } else if (activeTab === 'supplier-profit') {
         const d = await apiFetch<{ rows: { supplierName: string; paymentCount: number; bookingCount: number; totalRevenue: number; totalCost: number; totalProfit: number; marginPct: number }[] }>(`/api/reports/supplier-profitability`, { signal, cache: 'no-store' });
         return () => saveCSV([
+          [reportTitle(activeTab, isAr)],
           ['المورد', 'عدد المدفوعات', 'عدد الحجوزات', 'الإيراد (ر.س)', 'التكلفة (ر.س)', 'الربح (ر.س)', 'الهامش %'],
           ...(d.rows ?? []).map(r => [r.supplierName, r.paymentCount, r.bookingCount, r.totalRevenue / 100, r.totalCost / 100, r.totalProfit / 100, r.marginPct]),
-        ], `ربحية-الموردين-${stamp}.csv`);
+        ], reportFileName('supplier-profit', isAr, stamp));
       } else if (activeTab === 'ap') {
         const d = await apiFetch<{ rows: { supplierName: string; current: number; days31_60: number; days61_90: number; days91plus: number; unallocated: number; total: number }[] }>(`/api/reports/supplier-aging?asOf=${stamp}`, { signal, cache: 'no-store' });
         return () => saveCSV([
+          [reportTitle(activeTab, isAr)],
           ['المورد', 'جاري (ر.س)', '31-60 يوم', '61-90 يوم', '+91 يوم', 'غير موزع', 'الإجمالي (ر.س)'],
           ...(d.rows ?? []).map(r => [r.supplierName, r.current / 100, r.days31_60 / 100, r.days61_90 / 100, r.days91plus / 100, r.unallocated / 100, r.total / 100]),
-        ], `اعمار-ذمم-الموردين-${stamp}.csv`);
+        ], reportFileName('ap', isAr, stamp));
       }
       throw new Error('Report unavailable');
     });
   }
 
-  const tabs: { id: TabId; labelAr: string; labelEn: string; icon: ReactNode; badge?: string }[] = [
-    { id: 'overview', labelAr: 'نظرة عامة',           labelEn: 'Overview',           icon: <BarChart3  size={16} /> },
-    { id: 'trial',    labelAr: 'ميزان المراجعة',       labelEn: 'Trial Balance',      icon: <Scale      size={16} /> },
-    { id: 'pl',       labelAr: 'قائمة الدخل',          labelEn: 'Income Statement',   icon: <ListTree   size={16} /> },
-    { id: 'ar',       labelAr: 'الذمم المدينة',         labelEn: 'AR Aging',           icon: <Receipt    size={16} /> },
-    { id: 'equity', labelAr: 'حركة حقوق الملكية', labelEn: 'Equity Movement', icon: <Building2 size={16} /> },
-    { id: 'bs',       labelAr: 'قائمة المركز المالي',   labelEn: 'Financial Position',      icon: <Building2  size={16} /> },
-    { id: 'profit',          labelAr: 'تحليل الربحية',       labelEn: 'Profitability',         icon: <PieChart   size={16} /> },
-    { id: 'booking-profit',  labelAr: 'ربحية الحجوزات',      labelEn: 'Booking Profitability', icon: <TrendingUp size={16} /> },
-    { id: 'supplier-profit', labelAr: 'ربحية الموردين',      labelEn: 'Supplier Profitability',icon: <Building2  size={16} /> },
-    { id: 'ap',              labelAr: 'ذمم الموردين (عمر)',   labelEn: 'AP Aging',              icon: <Receipt    size={16} /> },
-    { id: 'cashflow',        labelAr: 'التدفق النقدي',        labelEn: 'Cash Flow',             icon: <Wallet     size={16} /> },
-    { id: 'vat',             labelAr: 'الإقرار الضريبي',     labelEn: 'VAT Return',            icon: <Stamp      size={16} />, badge: 'ZATCA' },
+  const tabs: { id: TabId; icon: ReactNode; }[] = [
+    { id: 'overview', icon: <BarChart3  size={16} /> },
+    { id: 'trial',    icon: <Scale      size={16} /> },
+    { id: 'pl',       icon: <ListTree   size={16} /> },
+    { id: 'ar',       icon: <Receipt    size={16} /> },
+    { id: 'equity', icon: <Building2 size={16} /> },
+    { id: 'bs',       icon: <Building2  size={16} /> },
+    { id: 'profit',          icon: <PieChart   size={16} /> },
+    { id: 'booking-profit',  icon: <TrendingUp size={16} /> },
+    { id: 'supplier-profit', icon: <Building2  size={16} /> },
+    { id: 'ap',              icon: <Receipt    size={16} /> },
+    { id: 'cashflow',        icon: <Wallet     size={16} /> },
+    { id: 'vat',             icon: <Stamp      size={16} /> },
   ];
+  const visibleTabs = tabs.filter(tab => tab.id === 'trial' ? canUseAccounting : tab.id === 'booking-profit' || tab.id === 'supplier-profit' ? canManage : true);
 
   return (
     <div data-report-output className="space-y-6">
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4 print:hidden">
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'التقارير المالية' : 'Financial Reports'}</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'التقارير' : 'Reports'}</h1>
           <p className="text-slate-500 text-sm mt-0.5">
             {isAr
-              ? 'ميزان المراجعة، قائمة الدخل، الميزانية العمومية، تحليل الربحية، وإقرار ضريبة القيمة المضافة'
-              : 'Trial Balance, P&L, Balance Sheet, Profitability Analysis, and ZATCA VAT Return'}
+              ? 'قوائم مالية وتقارير مساندة ومسودة إقرار ضريبة القيمة المضافة'
+              : 'Financial statements, supporting reports and a draft VAT return'}
           </p>
         </div>
         {activeTab !== 'pl' && <div className="flex items-center gap-2 relative">
-          <button onClick={printReport}
+          <button onClick={printReport} disabled={!outputReady}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
             <Printer size={14} />{isAr ? 'طباعة' : 'Print'}
           </button>
           <div className="relative">
-            <button onClick={() => setShowExport(v => !v)}
+            <button disabled={!outputReady} onClick={() => setShowExport(v => !v)}
               className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
               <Download size={14} />
               {isAr ? 'تصدير' : 'Export'}
@@ -1938,16 +1986,16 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
                       {isAr ? 'تصدير التقرير الحالي' : 'Export Current Report'}
                     </p>
                     <p className="text-xs text-brand-600 font-semibold mt-0.5">
-                      {isAr ? tabs.find(t => t.id === activeTab)?.labelAr : tabs.find(t => t.id === activeTab)?.labelEn}
+                      {reportTitle(activeTab, isAr)}
                     </p>
                   </div>
                   <button onClick={handleExportCSV}
-                    disabled={activeTab === 'vat' && (!vatRange.from || !vatRange.to || vatRange.from > vatRange.to)}
+                    disabled={!outputReady}
                     className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
                     <Download size={14} className="text-emerald-600" />
                     {isAr ? 'تصدير Excel / CSV' : 'Export Excel / CSV'}
                   </button>
-                  <button onClick={() => { printReport(); setShowExport(false); }}
+                  <button disabled={!outputReady} onClick={() => { printReport(); setShowExport(false); }}
                     className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-slate-700 hover:bg-slate-50 transition-colors">
                     <FileText size={14} className="text-red-500" />
                     {isAr ? 'تصدير PDF (طباعة)' : 'Export PDF (Print)'}
@@ -1959,48 +2007,24 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
         </div>}
       </div>
 
-      {/* Tabs */}
-      <div>
-        <div className="flex items-center gap-1 border-b border-surface-border mb-6 overflow-x-auto pb-px print:hidden">
-          {tabs.filter(tab => {
-            if (tab.id === 'trial') return canUseAccounting;
-            if (tab.id === 'booking-profit' || tab.id === 'supplier-profit') return canManage;
-            return true;
-          }).map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                'inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap flex-shrink-0',
-                'border-b-2 -mb-px',
-                activeTab === tab.id
-                  ? 'border-brand-600 text-brand-700 bg-surface-elevated'
-                  : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50',
-              )}
-            >
-              {tab.icon}
-              {isAr ? tab.labelAr : tab.labelEn}
-              {tab.badge && (
-                <span className="bg-brand-100 text-brand-700 text-[10px] font-bold px-1.5 py-0.5 rounded-full">{tab.badge}</span>
-              )}
-            </button>
-          ))}
-        </div>
-
+      <ReportTabs items={visibleTabs} active={activeTab} onChange={setActiveTab} isAr={isAr} />
+      <section id="report-panel" role="tabpanel" aria-label={reportTitle(activeTab, isAr)}>
+        <p className="mb-3 text-sm text-content-secondary print:hidden">{REPORT_CATEGORY[REPORT_CATALOG[activeTab].category][isAr ? 'ar' : 'en']}</p>
+        {!['pl', 'bs', 'vat', 'trial'].includes(activeTab) && <h2 className="mb-4 text-lg font-bold text-content-primary">{reportTitle(activeTab, isAr)}</h2>}
         {activeTab === 'overview' && (
           <OverviewTab monthly={monthly} typeMix={typeMix} loading={loadingReports}
             error={reportsError} period={reportsPeriod} year={year} setYear={setYear} isAr={isAr} fmtLocale={fmtLocale} />
         )}
         {activeTab === 'trial' && (
-          <TrialBalanceTab key={agencyId} locale={locale} />
+          <TrialBalanceTab key={agencyId} locale={locale} onOutputReady={readyHandlers.trial} />
         )}
         {activeTab === 'pl' && (
-          <IncomeStatementTab accounts={accounts} isAr={isAr} fmtLocale={fmtLocale} />
+          <IncomeStatementTab accounts={accounts} isAr={isAr} fmtLocale={fmtLocale} onOutputReady={readyHandlers.pl} />
         )}
         {activeTab === 'ar' && (
           <ArAgingTab />
         )}
-        {activeTab === 'equity' && <EquityMovementTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} />}
+        {activeTab === 'equity' && <EquityMovementTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} onOutputReady={readyHandlers.equity} />}
         {activeTab === 'bs' && (
           <BalanceSheetTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} />
         )}
@@ -2017,12 +2041,12 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
           <SupplierAgingTab isAr={isAr} fmtLocale={fmtLocale} />
         )}
         {activeTab === 'cashflow' && (
-          <CashFlowTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} />
+          <CashFlowTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} onOutputReady={readyHandlers.cashflow} />
         )}
         {activeTab === 'vat' && (
-          <VATReturnTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} vatRange={vatRange} onVatRangeChange={setVatRange} />
+          <VATReturnTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} vatRange={vatRange} onVatRangeChange={setVatRange} onOutputReady={readyHandlers.vat} />
         )}
-      </div>
+      </section>
     </div>
   );
 }

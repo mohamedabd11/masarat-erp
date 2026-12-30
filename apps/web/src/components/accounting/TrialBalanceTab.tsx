@@ -5,9 +5,13 @@ import { todayIsoDate } from '@/lib/report-dates';
 import { Fragment, useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import { Card } from '@/components/ui/Card';
-import { formatCurrency } from '@/lib/utils';
+import { formatCurrency, formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { totalTrialBalanceRows } from '@/lib/trial-balance-totals';
+import { reportRangeIssue } from '@/lib/report-dates';
+import { ReportRangeFeedback } from '@/components/reports/ReportRangeFeedback';
+import { useReportReadiness, type ReportReadyChange } from '@/hooks/useReportReadiness';
+import { reportTitle, reportFileName } from '@/lib/report-catalog';
 import { useReportOutput } from '@/hooks/useReportOutput';
 import { CheckCircle2, AlertCircle, ChevronDown, ChevronRight, Download, Loader2 } from 'lucide-react';
 import {
@@ -62,19 +66,22 @@ const CATEGORIES: TbRow['type'][] = ['asset', 'liability', 'equity', 'revenue', 
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function TrialBalanceTab({ locale, standalone = false }: { locale: string; standalone?: boolean }) {
+export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: { locale: string; standalone?: boolean; onOutputReady?: ReportReadyChange }) {
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
 
   const today = todayIsoDate();
   const [asOf,    setAsOf]    = useState(today);
   const [from,    setFrom]    = useState('');
-  const { downloadCSV } = useReportOutput(standalone ? 'ledger' : 'trial', isAr, asOf + '/' + from);
   const [result, setData] = useState<TbResponse | null>(null);
   const [refresh, setRefresh] = useState(0);
   const data = result?.asOf === asOf && (result.from ?? '') === from ? result : null;
   const [loading, setLoading] = useState(false);
   const [err,     setErr]     = useState('');
+  const issue = reportRangeIssue(from, asOf, true);
+  const ready = !issue && !!data && !loading && !err;
+  useReportReadiness(ready, onOutputReady);
+  const { downloadCSV } = useReportOutput(standalone ? 'ledger' : 'trial', isAr, asOf + '/' + from, ready);
   const [reportDepth, setReportDepth] = useState<CoaReportDepth>(3);
   const [expanded, setExpanded] = useState<Set<TbRow['type']>>(
     new Set<TbRow['type']>(CATEGORIES)
@@ -89,8 +96,9 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
   useEffect(() => {
     let cancelled = false;
     setData(null);
-    setLoading(true);
     setErr('');
+    if (reportRangeIssue(from, asOf, true)) { setLoading(false); return; }
+    setLoading(true);
     const params = new URLSearchParams({ asOf });
     if (from) params.set('from', from);
     apiFetch<TbResponse>(`/api/accounting/trial-balance?${params}`)
@@ -145,13 +153,13 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
   const netCreditLabel = isAr ? 'صافي الرصيد الدائن' : 'Net Closing Credit';
 
   function handleExport(activity: boolean) {
-    if (!data || loading || err) return;
+    if (!ready || !data) return;
     const accountColumns = isAr ? ['الكود', 'الحساب', 'المستوى', 'نوع السطر'] : ['Code', 'Account', 'Level', 'Row Type'];
     const amountColumns = activity
       ? [periodDebitLabel, periodCreditLabel, netDebitLabel, netCreditLabel]
       : isAr ? ['إجمالي مدين', 'إجمالي دائن', 'رصيد مدين', 'رصيد دائن'] : ['Total Debit', 'Total Credit', 'Debit Balance', 'Credit Balance'];
-    const fileName = isAr ? 'ميزان-المراجعة' : 'trial-balance';
     downloadCSV([
+      [reportTitle('trial', isAr)],
       [...accountColumns, ...amountColumns],
       ...rows.map(row => [
         row.code,
@@ -163,11 +171,12 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
         Math.max(0, row.totalDebit - row.totalCredit) / 100,
         Math.max(0, row.totalCredit - row.totalDebit) / 100,
       ]),
-    ], `${fileName}${activity ? (isAr ? '-حركة-الفترة' : '-period-activity') : ''}-${data.from ? data.from + '-' : ''}${data.asOf}.csv`);
+    ], reportFileName('trial', isAr, `${activity ? (isAr ? 'حركة-الفترة-' : 'period-activity-') : ''}${data.from ? data.from + '-' : ''}${data.asOf}`));
   }
 
   return (
     <div className="space-y-5">
+      <h2 className="text-lg font-bold text-content-primary">{reportTitle('trial', isAr)}</h2>
       {/* ── Date controls ─────────────────────────────────────────────────── */}
       <Card padding="sm">
         <div className="flex flex-wrap items-end gap-3">
@@ -177,7 +186,8 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
             </label>
             <input
               type="date" value={asOf}
-              onChange={e => setAsOf(e.target.value)}
+              aria-label={isAr ? 'كما في تاريخ' : 'As of date'} lang={locale} dir="ltr" aria-invalid={!!issue}
+              onChange={e => { onOutputReady?.(false); setAsOf(e.target.value); }}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
@@ -187,12 +197,13 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
             </label>
             <input
               type="date" value={from}
-              onChange={e => setFrom(e.target.value)}
+              aria-label={isAr ? 'من تاريخ (اختياري)' : 'From date (optional)'} lang={locale} dir="ltr" aria-invalid={!!issue}
+              onChange={e => { onOutputReady?.(false); setFrom(e.target.value); }}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
           </div>
           <button
-            onClick={() => setRefresh(n => n + 1)} disabled={loading}
+            onClick={() => { onOutputReady?.(false); setData(null); setRefresh(n => n + 1); }} disabled={loading || !!issue}
             className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 transition-colors disabled:opacity-50 flex items-center gap-2"
           >
             {loading ? <Loader2 size={14} className="animate-spin" /> : null}
@@ -214,7 +225,7 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
           </div>
           <button
             onClick={() => handleExport(false)}
-            disabled={!data || loading || !!err}
+            disabled={!ready}
             className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 inline-flex items-center gap-2"
           >
             <Download size={14} />
@@ -222,7 +233,7 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
           </button>
           <button
             onClick={() => handleExport(true)}
-            disabled={!data || loading || !!err}
+            disabled={!ready}
             className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 inline-flex items-center gap-2"
           >
             <Download size={14} />
@@ -230,13 +241,14 @@ export function TrialBalanceTab({ locale, standalone = false }: { locale: string
           </button>
           {data?.asOf && (
             <p className="text-xs text-slate-400 self-end pb-2">
-              {isAr ? `كما في: ${data.asOf}` : `As of: ${data.asOf}`}
-              {data.from ? (isAr ? ` — من: ${data.from}` : ` — from: ${data.from}`) : ''}
+              {isAr ? `كما في: ${formatDate(data.asOf, fmtLocale)}` : `As of: ${formatDate(data.asOf, fmtLocale)}`}
+              {data.from ? (isAr ? ` — من: ${formatDate(data.from, fmtLocale)}` : ` — from: ${formatDate(data.from, fmtLocale)}`) : ''}
             </p>
           )}
         </div>
       </Card>
 
+      <ReportRangeFeedback from={from} to={asOf} optionalFrom isAr={isAr} />
       {err && (
         <div className="flex items-center gap-3 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
           <AlertCircle size={16} /> {err}

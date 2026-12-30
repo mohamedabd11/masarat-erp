@@ -1,0 +1,135 @@
+// @vitest-environment happy-dom
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import Reports from '@/app/[locale]/(dashboard)/reports/page';
+import { SubscriptionProvider } from '@/providers/SubscriptionProvider';
+import { useReportOutput } from '@/hooks/useReportOutput';
+import { reportRangeIssue, validateReportRange } from '@/lib/report-dates';
+import { REPORT_CATALOG, reportFileName, reportTitle } from '@/lib/report-catalog';
+
+const fixture = vi.hoisted(() => ({ locale: 'en', user: { uid: 'synthetic-owner', agencyId: 'fixture', claims: { role: 'owner' } },
+  auth: { currentUser: { uid: 'synthetic-owner', getIdToken: async () => 'synthetic-local' } } }));
+vi.mock('@masarat/firebase', () => ({ useAuth: () => ({ user: fixture.user, loading: false }), getApp: () => ({}) }));
+vi.mock('firebase/auth', () => ({ getAuth: () => fixture.auth }));
+vi.mock('next-intl', () => ({ useLocale: () => fixture.locale }));
+vi.mock('next/link', () => ({ default: ({ children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props}>{children}</a> }));
+vi.mock('recharts', () => {
+  const Box = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+  return Object.fromEntries(['ResponsiveContainer', 'BarChart', 'Bar', 'CartesianGrid', 'XAxis', 'YAxis', 'Tooltip', 'Legend', 'PieChart', 'Pie', 'Cell', 'LineChart', 'Line', 'AreaChart', 'Area'].map(key => [key, Box]));
+});
+let host: HTMLDivElement, root: Root, accessStatus: number;
+let send: ReturnType<typeof vi.fn<[path: string, options?: RequestInit], Promise<Response>>>;
+const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
+async function mount(node: React.ReactNode = <Reports />) {
+  await act(async () => root.render(<SubscriptionProvider>{node}</SubscriptionProvider>)); await settle(); await settle();
+}
+function button(name: string) { return [...host.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent?.trim() === name)!; }
+async function click(name: string) { await act(async () => { const b = button(name); if (b.type === 'submit' && b.closest('form')) b.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else b.click(); }); await settle(); }
+async function selectTab(id: string) { await act(async () => host.querySelector<HTMLButtonElement>(`#report-tab-${id}`)!.click()); await settle(); }
+async function date(index: number, value: string) {
+  await act(async () => {
+    const input = host.querySelectorAll<HTMLInputElement>('#report-panel input[type=date]')[index]!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }); await settle();
+}
+function dates() { return [...host.querySelectorAll<HTMLInputElement>('#report-panel input[type=date]')].map(input => input.value); }
+beforeEach(() => {
+  vi.stubGlobal('React', React); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('alert', vi.fn()); vi.spyOn(window, 'print').mockImplementation(() => {});
+  fixture.locale = 'en'; accessStatus = 200;
+  host = document.body.appendChild(document.createElement('div')); root = createRoot(host);
+  send = vi.fn(async (path: string, options?: RequestInit) => {
+    if (options?.method && options.method !== 'GET') throw Error('No financial writes');
+    const u = new URL(path, 'http://fixture'), p = u.pathname, period = { from: u.searchParams.get('from'), to: u.searchParams.get('to') };
+    if (p === '/api/settings') return Response.json({ agency: { plan: 'active', subscriptionStatus: 'active', subscriptionEndDate: '2099-01-01', isVatRegistered: true, vatRate: 15 }, user: { role: 'owner', permissions: null }, overrides: [] });
+    if (p.endsWith('/access')) return Response.json(accessStatus === 200 ? { uid: fixture.user.uid, agencyId: fixture.user.agencyId, role: 'owner' } : { error: 'denied' }, { status: accessStatus });
+    if (p === '/api/accounting/coa') return Response.json({ accounts: [] });
+    if (p === '/api/reports/dashboard') return Response.json({ monthly: [], typeMix: [], period: { from: '2026-01-01', to: '2026-12-29' } });
+    if (p === '/api/reports/equity-movement') return Response.json({ period, comparisonPeriod: { from: '2025-01-01', to: '2025-12-29' }, currency: 'SAR', current: { rows: [{ code: '3100', nameEn: 'Capital', nameAr: 'رأس المال', opening: 0, movement: 3150, closing: 3150 }], totals: { opening: 0, movement: 3150, closing: 3150 }, reconciled: true, difference: 0 }, comparison: { rows: [], totals: { opening: 0, movement: 0, closing: 0 }, reconciled: true, difference: 0 } });
+    if (p === '/api/reports/pl') return Response.json({ period, revenue: [{ code: '4100', nameEn: 'Revenue', nameAr: 'إيراد', balance: 141050 }], expenses: [{ code: '5000', nameEn: 'Expense', nameAr: 'مصروف', balance: 287900 }], totalRevenue: 141050, totalExpenses: 287900, netIncome: -146850 });
+    if (p === '/api/reports/cash-flow') return Response.json({ period, operating: { netIncome: -146850, adjustments: [], total: 3150 }, investing: { lines: [], total: 0 }, financing: { lines: [], total: 0 }, netCashChange: 3150, exchangeRateEffect: 0, cashAndBankChange: 3150, difference: 0, isReconciled: true, unclassified: [] });
+    if (p === '/api/accounting/trial-balance') return Response.json({ asOf: u.searchParams.get('asOf'), from: period.from, rows: [], accounts: [], grandTotalDebit: 951846, grandTotalCredit: 951846, grandPeriodDebit: 951846, grandPeriodCredit: 951846, isBalanced: true });
+    if (p === '/api/reports/vat-return') return Response.json({ period, sales: { count: 1, netAmount: 10000, vatAmount: 1500, grossAmount: 11500 }, creditNotes: { count: 0, netAmount: 0, vatAmount: 0 }, purchases: { count: 0, netAmount: 0, vatAmount: 0, linkedInputVat: 0, inputVatDifference: 0, unmatchedCount: 0 }, summary: { standardRatedSales: 10000, zeroRatedSales: 0, exemptSales: 0, outOfScopeSales: 0, unclassifiedSales: 0, unclassifiedCount: 0, outputVat: 1500, inputVat: 0, netVatPayable: 1500 }, reconciliation: { outputVatFromInvoices: 1500, outputVatFromGl: 1500, difference: 0, reconciled: true } });
+    throw Error('Unexpected request: ' + p);
+  }); vi.stubGlobal('fetch', send);
+});
+afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it.each([
+  ['', '2026-12-29', false, 'required'], ['2026-12-30', '2026-12-29', false, 'order'],
+  ['2026-02-29', '2026-03-01', false, 'date'], ['2028-02-29', '2028-02-29', false, null],
+  ['2026-12-31', '2027-01-01', false, null], ['2027-01-01', '2026-12-31', false, 'order'],
+  ['', '2026-12-29', true, null], ['', '', true, 'required'],
+] as const)('classifies %s–%s (optional=%s) without changing API validation', (from, to, optional, expected) => {
+  expect(reportRangeIssue(from, to, optional)).toBe(expected);
+  if (!optional) expect(validateReportRange(from, to).valid).toBe(expected === null);
+});
+
+for (const lang of ['ar', 'en']) for (const tab of ['equity', 'pl', 'cashflow', 'trial', 'vat']) {
+  it(`${lang}/${tab}: invalid range hides old results and all output; correction accepts same-day and year boundary`, async () => {
+    fixture.locale = lang; const ar = lang === 'ar'; await mount(); await selectTab(tab);
+    const endpoint = tab === 'trial' ? '/api/accounting/trial-balance' : '/api/reports/' + ({ equity: 'equity-movement', pl: 'pl', cashflow: 'cash-flow', vat: 'vat-return' } as Record<string, string>)[tab];
+    expect(send.mock.calls.some(([p]) => p.startsWith(endpoint + '?'))).toBe(true);
+    const fromIndex = tab === 'trial' ? 1 : 0, toIndex = tab === 'trial' ? 0 : 1;
+    const resultSelector = tab === 'pl' ? '#report-panel p.tabular-nums' : ['cashflow', 'vat'].includes(tab) ? '#report-panel .tabular-nums' : '#report-panel table';
+    await date(toIndex, '2026-12-29'); await date(fromIndex, '2026-12-30');
+    const reads = send.mock.calls.length;
+    expect(host.querySelector('[role=alert]')?.textContent).toContain(ar ? 'تاريخ البداية قبل تاريخ النهاية أو مساويًا له' : 'start date must be on or before the end date');
+    expect(host.querySelector(resultSelector)).toBeNull();
+    expect(host.textContent).not.toContain(ar ? 'حدّث لعرض الفترة المختارة' : 'Refresh to view the selected period');
+    for (const b of host.querySelectorAll<HTMLButtonElement>('button')) if (/^(Print|طباعة|Export|تصدير)/.test(b.textContent?.trim() ?? '')) expect(b.disabled).toBe(true);
+    await settle(); expect(send.mock.calls.length).toBe(reads);
+    await date(fromIndex, '2026-12-29');
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    if (['equity', 'cashflow', 'pl'].includes(tab)) await click(tab === 'pl' ? (ar ? 'تطبيق الفترة' : 'Apply dates') : (ar ? 'تحديث' : 'Refresh'));
+    await settle(); expect(host.querySelector(resultSelector)).not.toBeNull();
+    expect([...host.querySelectorAll<HTMLButtonElement>('button')].filter(b => /^(Print|طباعة|Export|تصدير)/.test(b.textContent?.trim() ?? '')).every(b => !b.disabled)).toBe(true);
+    expect(dates()[fromIndex]).toBe('2026-12-29');
+    await date(toIndex, '2027-01-01'); await date(fromIndex, '2026-12-31');
+    if (['equity', 'cashflow', 'pl'].includes(tab)) {
+      expect(host.querySelector(resultSelector)).toBeNull();
+      await click(tab === 'pl' ? (ar ? 'تطبيق الفترة' : 'Apply dates') : (ar ? 'تحديث' : 'Refresh'));
+    }
+    await settle(); expect(host.querySelector(resultSelector)).not.toBeNull();
+    expect(send.mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true);
+  });
+}
+
+it.each(['ar', 'en'])('uses canonical %s report names, supporting equity and draft VAT without the authority badge', async lang => {
+  fixture.locale = lang; await mount();
+  for (const id of Object.keys(REPORT_CATALOG) as (keyof typeof REPORT_CATALOG)[]) {
+    expect(host.querySelector(`#report-tab-${id}`)?.textContent).toBe(reportTitle(id, lang === 'ar'));
+    expect(reportFileName(id, lang === 'ar', '2026-12-29')).toContain('2026-12-29.csv');
+  }
+  await selectTab('equity'); expect(host.querySelector('#report-panel')?.textContent).toContain(lang === 'ar' ? 'تقرير مساند' : 'Supporting report');
+  expect(host.textContent).not.toContain('Statement of Changes');
+  await selectTab('vat'); expect(host.querySelector('h2')?.textContent).toBe(reportTitle('vat', lang === 'ar'));
+  expect(host.textContent).toContain(lang === 'ar' ? 'مسودة مراجعة' : 'ledger-based review draft');
+  expect(host.querySelector('[role=tablist]')?.textContent).not.toContain('ZATCA');
+});
+
+it('cancels prepared output when dates change, blocks disabled output and still verifies fresh authorization', async () => {
+  let finish!: () => void; const commit = vi.fn(); let run!: ReturnType<typeof useReportOutput>['run'];
+  function Probe({ view, enabled }: { view: string; enabled: boolean }) { run = useReportOutput('standard', false, view, enabled).run; return null; }
+  await mount(<Probe view="old" enabled />);
+  const pending = run(async () => { await new Promise<void>(resolve => { finish = resolve; }); return commit; });
+  await mount(<Probe view="invalid" enabled={false} />); finish(); await pending; expect(commit).not.toHaveBeenCalled();
+  await run(async () => commit); expect(commit).not.toHaveBeenCalled();
+  await mount(<Probe view="new" enabled />); await run(async () => commit); expect(commit).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls.filter(([p]) => p.startsWith('/api/reports/access')).length).toBe(1);
+  accessStatus = 403; await act(async () => { await run(async () => commit); }); expect(commit).toHaveBeenCalledTimes(1);
+});
+
+it.each(['range-change', 'unmount'])('ignores a late authorization response after %s', async reason => {
+  let run!: ReturnType<typeof useReportOutput>['run']; const commit = vi.fn();
+  function Probe({ view }: { view: string }) { run = useReportOutput('standard', false, view).run; return null; }
+  await mount(<Probe view="old" />);
+  let finish!: (response: Response) => void;
+  send.mockImplementationOnce(async () => new Promise<Response>(resolve => { finish = resolve; }));
+  const pending = run(async () => commit); await settle();
+  if (reason === 'unmount') await mount(null); else await mount(<Probe view="new" />);
+  finish(Response.json({ uid: fixture.user.uid, agencyId: fixture.user.agencyId, role: 'owner' }));
+  await pending; expect(commit).not.toHaveBeenCalled(); expect(alert).not.toHaveBeenCalled();
+});

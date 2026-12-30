@@ -30,13 +30,13 @@ export default function LandingPage() {
     {
       icon: Calculator,
       title: L('محاسبة كاملة', 'Full accounting'),
-      desc:  L('قيد مزدوج، دليل حسابات، و8 تقارير مالية: قائمة الدخل، الميزانية، التدفقات النقدية، ميزان المراجعة، وأعمار الذمم.',
-               'Double-entry, chart of accounts, and 8 financial reports: P&L, balance sheet, cash flow, trial balance, and aging.'),
+      desc:  L('قيد مزدوج ودليل حسابات وقوائم مالية وتقارير مساندة لأعمال الوكالة.',
+               'Double-entry accounting, a chart of accounts, financial statements and supporting reports.'),
     },
     {
       icon: ReceiptText,
       title: L('الضريبة والفوترة الإلكترونية', 'VAT & e-invoicing'),
-      desc:  L('احتساب ضريبة القيمة المضافة (15%)، وإعداد الإقرار الضريبي، وإصدار فاتورة ضريبية تتضمن رمز QR.',
+      desc:  L('احتساب ضريبة القيمة المضافة (15%)، وإعداد إقرار ضريبة القيمة المضافة، وإصدار فاتورة ضريبية تتضمن رمز QR.',
                'Calculate 15% VAT, prepare the VAT return, and issue tax invoices with a QR code.'),
     },
     {

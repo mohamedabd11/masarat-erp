@@ -1,5 +1,6 @@
 'use client';
 
+import { reportTitle, reportFileName } from '@/lib/report-catalog';
 import { todayIsoDate } from '@/lib/report-dates';
 
 import { useMemo, useState } from 'react';
@@ -8,7 +9,7 @@ import { AlertTriangle, CheckCircle2, Download, RefreshCw, Search } from 'lucide
 import { useArAging } from '@/hooks/useArAging';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
-import { formatCurrency } from '@/lib/utils';
+import { formatDate, formatCurrency } from '@/lib/utils';
 import { useReportOutput } from '@/hooks/useReportOutput';
 
 export function ArAgingTab() {
@@ -41,6 +42,8 @@ export function ArAgingTab() {
 
   function exportCsv() {
     downloadCSV([
+      [reportTitle('ar', isAr)],
+      [isAr ? 'كما في تاريخ' : 'As of date', asOf],
       [isAr ? 'العميل' : 'Customer', isAr ? 'عدد الفواتير' : 'Invoices', isAr ? 'حالي وحتى 30' : 'Current to 30', '31-60', '61-90', '91+', isAr ? 'الإجمالي' : 'Total'],
       ...filtered.map((row) => [
         isAr ? row.customerNameAr : (row.customerNameEn || row.customerNameAr),
@@ -64,7 +67,7 @@ export function ArAgingTab() {
         ['GL 2300', deposits.glBalance / 100],
         [isAr ? 'فرق الودائع' : 'Deposit difference', deposits.difference / 100],
       ] : []),
-    ], `ذمم-العملاء-${asOf}.csv`);
+    ], reportFileName('ar', isAr, asOf));
   }
 
   return (
@@ -73,7 +76,7 @@ export function ArAgingTab() {
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="text-xs font-medium text-slate-600 block mb-1">{isAr ? 'كما في تاريخ' : 'As of date'}</label>
-            <input type="date" value={selectedDate} max={today} onChange={(event) => setSelectedDate(event.target.value)}
+            <input type="date" lang={locale} dir="ltr" value={selectedDate} max={today} onChange={(event) => setSelectedDate(event.target.value)}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <button type="button" onClick={() => selectedDate === asOf ? reload() : setAsOf(selectedDate)} disabled={loading || !selectedDate}
@@ -128,8 +131,8 @@ export function ArAgingTab() {
           <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" />
           <p>
             {isAr
-              ? `تفاصيل العملاء تعتمد حالة السداد المحفوظة بتاريخ ${detailSnapshotDate}. التوزيع تقريبي والمطابقة التاريخية غير متاحة.`
-              : `Customer detail uses payment state saved at ${detailSnapshotDate}. Allocation is approximate and historical reconciliation is unavailable.`}
+              ? `تفاصيل العملاء تعتمد حالة السداد المحفوظة بتاريخ ${formatDate(detailSnapshotDate, fmtLocale)}. التوزيع تقريبي والمطابقة التاريخية غير متاحة.`
+              : `Customer detail uses payment state saved at ${formatDate(detailSnapshotDate, fmtLocale)}. Allocation is approximate and historical reconciliation is unavailable.`}
             {reconciliation && <span className="block">GL 1120 · {formatCurrency(reconciliation.glReceivableBalance, fmtLocale)}</span>}
           </p>
         </div>
