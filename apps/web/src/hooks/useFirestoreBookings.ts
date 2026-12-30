@@ -5,11 +5,14 @@ import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
 import type { Booking } from '@/lib/schema';
 
+export type BookingScopeKey = 'linkedActive' | 'linkedInactive' | 'unlinked' | 'cancelled';
+export type BookingScope = Record<BookingScopeKey, {count:number; valueHalalas:number}>;
 export type BookingListItem = Booking & {
+  customerLinkState?: Exclude<BookingScopeKey,'cancelled'>;
   invoiceId?: string | null; invoiceNumber?: string | null; invoiceStatus?: string | null;
   invoiceTotalHalalas?: number | null; invoicePaidHalalas?: number | null; invoiceCreditedHalalas?: number | null; hasInvoice?: boolean;
 };
-export interface BookingSummary { total:number; revenueHalalas:number; paidHalalas?:number; statusCounts:Record<string,number> }
+export interface BookingSummary { scope?:BookingScope; total:number; revenueHalalas:number; paidHalalas?:number; statusCounts:Record<string,number> }
 interface UseFirestoreBookingsOptions { enabled?:boolean; status?:string; type?:string; customTypeId?:string; pageSize?:number; q?:string; from?:string; to?:string }
 interface Pagination { page:number; total:number; totalPages:number; pageSize:number }
 interface Page { bookings:BookingListItem[]; pagination?:Pagination; summary?:BookingSummary }

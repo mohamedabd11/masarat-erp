@@ -239,12 +239,14 @@ html[data-theme='dark'] .hover\:text-slate-600:hover,
 html[data-theme='dark'] .hover\:text-slate-500:hover { color: var(--content-secondary) !important; }
 
 /* ── Neutral borders / dividers ─────────────────────────────────────────── */
+html[data-theme='dark'] .border-slate-50,
 html[data-theme='dark'] .border-slate-200,
 html[data-theme='dark'] .border-slate-100,
 html[data-theme='dark'] .border-slate-300,
 html[data-theme='dark'] .border-gray-200,
 html[data-theme='dark'] .border-gray-100,
 html[data-theme='dark'] .border-gray-300 { border-color: var(--surface-border) !important; }
+html[data-theme='dark'] .divide-slate-50 > :not([hidden]) ~ :not([hidden]),
 html[data-theme='dark'] .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
 html[data-theme='dark'] .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--surface-border) !important; }
 html[data-theme='dark'] .hover\:border-slate-300:hover,

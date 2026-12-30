@@ -1,6 +1,6 @@
 'use client';
 
-import { MetricInfo } from '@/components/ui/ReportDisclosure';
+import { BookingScopeDetails } from './BookingScopeDetails';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@masarat/firebase';
@@ -107,6 +107,7 @@ export function BookingsClient(props: BookingsClientProps) {
 function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' }: BookingsClientProps) {
   const { canAccess, isLoading } = useSubscription();
   const canViewPayments = !isLoading && canAccess('invoices');
+  const canViewCustomers = !isLoading && canAccess('customers');
   const {user}=useAuth();
   const canCreate=['owner','admin','manager','accountant','staff','agent'].includes(user?.claims?.role??'');
   const [search,setSearch]=useState(initialQuery),[query,setQuery]=useState(initialQuery);
@@ -133,7 +134,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         {[
           { icon: TrendingUp,   bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'قيمة الحجوزات' : 'Booking Value',   value: formatCurrency(revenue, fmtLocale) },
-          ...(canViewPayments ? [{ icon: Wallet,       bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'المحصّل' : 'Collected',                value: formatCurrency(paid, fmtLocale) }] : []),
+          ...(canViewPayments ? [{ icon: Wallet,       bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'المحصّل على الحجوزات' : 'Collected on bookings',                value: formatCurrency(paid, fmtLocale) }] : []),
           { icon: Clock,        bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'مسودة' : 'Draft',                      value: formatCount(pending, fmtLocale) },
           { icon: CheckCircle2, bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'نشط' : 'Active',                       value: formatCount(active, fmtLocale) },
           { icon: BookOpen,     bg: 'bg-slate-50',   color: 'text-slate-600',   accent: 'border-slate-400',   label: isAr ? 'مكتملة' : 'Completed',                 value: formatCount(completed, fmtLocale) },
@@ -181,7 +182,7 @@ function BookingsContent({ locale, bookingType, customTypeId, initialQuery = '' 
       </div>
 
       <div className="flex flex-wrap gap-3 text-sm"><label>{isAr?'من تاريخ':'From'} <input className="rounded border p-2" type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>{isAr?'إلى تاريخ':'To'} <input className="rounded border p-2" type="date" value={to} onChange={e=>setTo(e.target.value)}/></label></div>
-      <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">{isAr?'الإجماليات تشمل كل صفحات البحث والفترة؛ تستبعد قيمة الحجوزات الملغاة ماليًا.':'Totals cover every page of this search and date range; cancelled bookings are excluded from financial totals.'}</p></MetricInfo>
+      <BookingScopeDetails isAr={isAr} summary={summary} bookings={bookings} canViewPayments={canViewPayments} canViewCustomers={canViewCustomers} />
       {/* ── Status filter tabs ────────────────────────────────────────────── */}
       <div className="flex flex-wrap gap-2" aria-label={isAr ? 'تصفية حالة الحجز' : 'Booking status filters'}>
         {STATUS_TABS.map(tab => {

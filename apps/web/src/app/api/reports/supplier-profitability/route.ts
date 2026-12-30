@@ -1,3 +1,4 @@
+import { supplierDifferencePercent } from '@/lib/supplier-cash-report';
 import { NextResponse } from 'next/server';
 import { eq, and, sql, ne } from 'drizzle-orm';
 import { readForAgency } from '@/lib/db-context';
@@ -94,7 +95,7 @@ export async function GET(request: Request) {
         totalRevenue:  revenue,
         totalCost:     cost,
         totalProfit:   profit,
-        marginPct:     revenue > 0 ? Math.round(profit / revenue * 10000) / 100 : 0,
+        marginPct:     supplierDifferencePercent(revenue, profit),
       };
     });
 
@@ -104,7 +105,7 @@ export async function GET(request: Request) {
       totalProfit:  acc.totalProfit  + r.totalProfit,
     }), { totalRevenue: 0, totalCost: 0, totalProfit: 0 });
 
-    return NextResponse.json({ from, to, rows, totals, basis:'net_supplier_payments' });
+    return NextResponse.json({ from, to, rows, totals: { ...totals, marginPct: supplierDifferencePercent(totals.totalRevenue, totals.totalProfit) }, basis:'net_supplier_payments' });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(JSON.stringify({ event: 'supplier_profitability_failed', error: (err as Error).message }));

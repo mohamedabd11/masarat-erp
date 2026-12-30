@@ -432,10 +432,10 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
         </form>
       </Card>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6">
+      <div className="space-y-6">
 
-        {/* Left: Profile + KPIs */}
-        <div className="space-y-4">
+        {/* Profile and metrics share the available width above the statement. */}
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
           <Card>
             <div className="flex flex-col items-center text-center pb-4 border-b border-surface-border mb-4">
               <div className="w-16 h-16 rounded-full bg-gradient-to-br from-brand-400 to-brand-700 flex items-center justify-center text-2xl font-bold text-white mb-3 shadow-sm">
@@ -481,11 +481,11 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           </Card>
 
           {/* KPIs */}
-          <div className="space-y-3">
+          <div className="space-y-3 lg:col-span-2">
             {canReadStatement && <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">{isAr
               ? 'صافي الفواتير يشمل تخفيض الإشعارات الدائنة ويستبعد المسودات والملغاة؛ يختلف عن قيمة الحجوزات غير الملغاة في القائمة وعن المحصّل النقدي.'
               : 'Net invoices deduct credit notes and exclude drafts and cancelled invoices; this differs from non-cancelled booking value in the directory and from cash collected.'}</p></MetricInfo>}
-            {[
+            <div className={cn('grid grid-cols-1 gap-3', canReadStatement && 'sm:grid-cols-3')}>{[
               {
                 icon: <BookOpen size={16} />,
                 bg: 'bg-brand-50', color: 'text-brand-600',
@@ -519,7 +519,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                   <p className="text-sm font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]">{k.value}</p>
                 </div>
               </div>
-            ))}
+            ))}</div>
           </div>
         </div>
 

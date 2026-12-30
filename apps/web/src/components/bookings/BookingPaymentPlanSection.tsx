@@ -403,8 +403,8 @@ export function BookingPaymentPlanSection({
 
   return (
     <>
-      <Card>
-        <CardHeader>
+      <Card padding={!pending && !error && !plan ? 'sm' : 'md'}>
+        <CardHeader className={!plan ? 'mb-2' : undefined}>
           <CardTitle>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -443,7 +443,7 @@ export function BookingPaymentPlanSection({
         ) : error ? (
           <p className="text-sm text-red-600 py-2">{error}</p>
         ) : !plan ? (
-          <div className="py-6 text-center text-slate-400 text-sm">
+          <div className="py-1 text-start text-content-secondary text-sm">
             {outstandingHalalas === 0 && hasInvoice && !isCancelled ? (isAr ? 'تمت تسوية الفاتورة؛ لا توجد خطة أقساط نشطة' : 'Invoice settled; no active payment plan') : isCancelled
               ? (invoiceId
                 ? invoiceStatus === 'cancelled'

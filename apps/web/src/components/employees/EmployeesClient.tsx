@@ -1080,7 +1080,7 @@ function SalariesTab({ isAr, agencyId, locale }: { isAr: boolean; agencyId: stri
         </p>
       )}
 
-      <MetricInfo isAr={isAr}><p className="text-xs text-slate-600">{isAr
+      <MetricInfo isAr={isAr} label={isAr ? 'الترحيل المحاسبي' : 'Accounting posting'}><p className="text-xs text-slate-600">{isAr
         ? 'عند اعتماد القسيمة: يُرحّل الخصم اليدوي إلى حساب 2390 «استقطاعات رواتب مستحقة»، وقسط السلفة إلى 1140، والتأمينات إلى 2400. المسودة غير المعتمدة لا تُرحّل قيدًا.'
         : 'On payslip approval, manual deductions post to 2390 Payroll Deductions Payable, advances to 1140 and GOSI to 2400. Unapproved drafts do not post a journal.'}</p></MetricInfo>
 

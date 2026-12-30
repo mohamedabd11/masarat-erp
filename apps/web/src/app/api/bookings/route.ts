@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq, and, desc, count, sql, ilike, or } from 'drizzle-orm';
 import { readForAgency } from '@/lib/db-context';
 import { isIsoDate } from '@/lib/hr-validation';
-import { bookings, invoices } from '@/lib/schema';
+import { bookings, invoices, customers } from '@/lib/schema';
 import { verifyAuth, authCanAccessFeature, ApiAuthError, BusinessError } from '@/lib/api-auth';
 import { bookingVisibility, presentBookingData } from '@/lib/booking-visibility';
 
@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     const auth = await verifyAuth(request);
     const { agencyId, role, permissions } = auth;
     const canViewInvoices = authCanAccessFeature(auth, 'invoices');
+    const canViewCustomers = authCanAccessFeature(auth, 'customers');
     const url        = new URL(request.url);
     const status     = url.searchParams.get('status')     ?? undefined;
     const type       = url.searchParams.get('type')       ?? undefined;
@@ -53,11 +54,18 @@ export async function GET(request: Request) {
         filtered:sql<number>`count(*) FILTER (WHERE ${status ? eq(bookings.status,status) : sql`true`})::int`,
         revenue:sql<string>`coalesce(sum(${bookings.totalPriceHalalas}) FILTER (WHERE ${bookings.status} <> 'cancelled'),0)::text`,
         paid:sql<string>`coalesce(sum(${bookings.paidHalalas}) FILTER (WHERE ${bookings.status} <> 'cancelled'),0)::text`,
+        linkedActiveCount:sql<number>`count(*) FILTER (WHERE ${bookings.status} <> 'cancelled' and ${customers.isActive} = true)::int`,
+        linkedActiveValue:sql<string>`coalesce(sum(${bookings.totalPriceHalalas}) FILTER (WHERE ${bookings.status} <> 'cancelled' and ${customers.isActive} = true),0)::text`,
+        linkedInactiveCount:sql<number>`count(*) FILTER (WHERE ${bookings.status} <> 'cancelled' and ${customers.isActive} = false)::int`,
+        linkedInactiveValue:sql<string>`coalesce(sum(${bookings.totalPriceHalalas}) FILTER (WHERE ${bookings.status} <> 'cancelled' and ${customers.isActive} = false),0)::text`,
+        unlinkedCount:sql<number>`count(*) FILTER (WHERE ${bookings.status} <> 'cancelled' and ${customers.id} is null)::int`,
+        unlinkedValue:sql<string>`coalesce(sum(${bookings.totalPriceHalalas}) FILTER (WHERE ${bookings.status} <> 'cancelled' and ${customers.id} is null),0)::text`,
+        cancelledValue:sql<string>`coalesce(sum(${bookings.totalPriceHalalas}) FILTER (WHERE ${bookings.status} = 'cancelled'),0)::text`,
         draft:sql<number>`count(*) FILTER (WHERE ${bookings.status} = 'draft')::int`,
         confirmed:sql<number>`count(*) FILTER (WHERE ${bookings.status} = 'confirmed')::int`,
         completed:sql<number>`count(*) FILTER (WHERE ${bookings.status} = 'completed')::int`,
         cancelled:sql<number>`count(*) FILTER (WHERE ${bookings.status} = 'cancelled')::int`,
-      }).from(bookings).where(and(...conditions));
+      }).from(bookings).leftJoin(customers,and(eq(customers.id,bookings.customerId),eq(customers.agencyId,agencyId))).where(and(...conditions));
     const rows = await tx
       .select({
         // all booking columns
@@ -68,6 +76,7 @@ export async function GET(request: Request) {
         customTypeId:      bookings.customTypeId,
         customTypeName:    bookings.customTypeName,
         customerId:        bookings.customerId,
+        linkedCustomerActive: customers.isActive,
         customerNameAr:    bookings.customerNameAr,
         customerNameEn:    bookings.customerNameEn,
         customerPhone:     bookings.customerPhone,
@@ -97,6 +106,7 @@ export async function GET(request: Request) {
         eq(invoices.agencyId, agencyId),
         sql`${invoices.type} IN ('380','388')`,
       ))
+      .leftJoin(customers,and(eq(customers.id,bookings.customerId),eq(customers.agencyId,agencyId)))
       .where(and(...listConditions))
       .orderBy(desc(bookings.createdAt), desc(bookings.id))
       .limit(pageSize)
@@ -107,8 +117,9 @@ export async function GET(request: Request) {
     const total = Number(totals.filtered);
 
     // Map to add hasInvoice flag
-    const enriched = rows.map(r => ({
+    const enriched = rows.map(({ linkedCustomerActive, ...r }) => ({
       ...r,
+      ...(canViewCustomers ? {customerLinkState: linkedCustomerActive === true ? 'linkedActive' : linkedCustomerActive === false ? 'linkedInactive' : 'unlinked'} : {}),
       hasInvoice: r.invoiceId !== null,
       ...(!canViewInvoices && {
         invoiceId: undefined, invoiceNumber: undefined, invoiceStatus: undefined,
@@ -119,7 +130,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       bookings: presentBookingData(enriched, bookingVisibility(role, permissions)),
-      summary: { total:Number(totals.total), revenueHalalas:Number(totals.revenue), ...(canViewInvoices ? {paidHalalas:Number(totals.paid)} : {}), statusCounts:{draft:Number(totals.draft),confirmed:Number(totals.confirmed),completed:Number(totals.completed),cancelled:Number(totals.cancelled)} },
+      summary: { total:Number(totals.total), revenueHalalas:Number(totals.revenue), ...(canViewInvoices ? {paidHalalas:Number(totals.paid)} : {}), ...(canViewCustomers ? {scope:{linkedActive:{count:Number(totals.linkedActiveCount),valueHalalas:Number(totals.linkedActiveValue)},linkedInactive:{count:Number(totals.linkedInactiveCount),valueHalalas:Number(totals.linkedInactiveValue)},unlinked:{count:Number(totals.unlinkedCount),valueHalalas:Number(totals.unlinkedValue)},cancelled:{count:Number(totals.cancelled),valueHalalas:Number(totals.cancelledValue)}}} : {}), statusCounts:{draft:Number(totals.draft),confirmed:Number(totals.confirmed),completed:Number(totals.completed),cancelled:Number(totals.cancelled)} },
       pagination: { page, pageSize, total: Number(total), totalPages: Math.ceil(Number(total) / pageSize) },
     });
   } catch (err) {

@@ -1,4 +1,7 @@
 'use client';
+import { supplierDifferencePercent } from '@/lib/supplier-cash-report';
+import { MobileList, MobileListItem } from '@/components/ui/MobileList';
+import { ReportTableRegion } from '@/components/ui/ReportTableRegion';
 import { MetricInfo, ReconciliationDetails } from '@/components/ui/ReportDisclosure';
 import { bookingServiceName } from '@/lib/booking-voucher';
 
@@ -117,7 +120,7 @@ function accountToTrial(a: ChartAccount): TrialAccount {
 
 const CATEGORY_META: Record<TrialAccount['category'], { labelAr: string; labelEn: string; borderColor: string; textColor: string; bgColor: string }> = {
   asset:     { labelAr: 'الأصول',           labelEn: 'Assets',          borderColor: 'border-brand-300',   textColor: 'text-brand-700',   bgColor: 'bg-brand-50' },
-  liability: { labelAr: 'الخصوم',           labelEn: 'Liabilities',     borderColor: 'border-red-300',     textColor: 'text-red-700',     bgColor: 'bg-red-50' },
+  liability: { labelAr: 'الالتزامات',           labelEn: 'Liabilities',     borderColor: 'border-red-300',     textColor: 'text-red-700',     bgColor: 'bg-red-50' },
   equity:    { labelAr: 'حقوق الملكية',     labelEn: 'Equity',          borderColor: 'border-purple-300',  textColor: 'text-purple-700',  bgColor: 'bg-purple-50' },
   revenue:   { labelAr: 'الإيرادات',        labelEn: 'Revenue',         borderColor: 'border-emerald-300', textColor: 'text-emerald-700', bgColor: 'bg-emerald-50' },
   expense:   { labelAr: 'المصروفات',        labelEn: 'Expenses',        borderColor: 'border-amber-300',   textColor: 'text-amber-700',   bgColor: 'bg-amber-50' },
@@ -1042,7 +1045,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
           <div className="space-y-4">
             <Card padding="none">
               <div className="px-5 py-3 border-b bg-red-50 border-red-200 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-red-700">{isAr ? 'الخصوم' : 'Liabilities'}</h3>
+                <h3 className="text-sm font-bold text-red-700">{isAr ? 'الالتزامات' : 'Liabilities'}</h3>
                 <span className="text-sm font-extrabold tabular-nums text-red-700">{formatCurrency(totalLiabilities, fmtLocale)}</span>
               </div>
               {liabilityAccounts.length === 0 ? (
@@ -1335,24 +1338,26 @@ function BookingProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: boo
 // ─── Supplier Profitability Tab ───────────────────────────────────────────────
 
 interface SupplierProfitRow {
-  supplierId:   string;
+  supplierId:   string | null;
   supplierName: string;
   paymentCount: number;
   bookingCount: number;
   totalRevenue: number;
   totalCost:    number;
   totalProfit:  number;
-  marginPct:    number;
+  marginPct:    number | null;
 }
+
+type SupplierCashTotals = Omit<ProfitTotals, 'marginPct'> & {marginPct?: number | null};
 
 function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLocale: string; onOutputReady?: ReportReadyChange }) {
   const [rows,    setRows]    = useState<SupplierProfitRow[]>([]);
-  const [totals,  setTotals]  = useState<ProfitTotals | null>(null);
+  const [totals,  setTotals]  = useState<SupplierCashTotals | null>(null);
   const [loading, setLoading] = useState(true);
   const [err,     setErr]     = useState('');
 
   useEffect(() => {
-    apiFetch<{ rows: SupplierProfitRow[]; totals: ProfitTotals }>('/api/reports/supplier-profitability')
+    apiFetch<{ rows: SupplierProfitRow[]; totals: SupplierCashTotals }>('/api/reports/supplier-profitability')
       .then((d) => {
         setRows(d.rows ?? []);
         setTotals(d.totals ?? null);
@@ -1361,12 +1366,21 @@ function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
       .finally(() => setLoading(false));
   }, [isAr]);
 
+  const percentage = (value: number, difference: number) => supplierDifferencePercent(value, difference);
+  const percentBadge = (value: number, difference: number) => {
+    const result = percentage(value, difference);
+    return <span title={result === null ? (isAr ? 'غير قابل للاحتساب: قيمة الحجوزات صفر' : 'Not calculable: booking value is zero') : undefined}
+      className={cn('rounded-full px-2 py-0.5 text-xs font-bold', result === null ? 'bg-surface-elevated text-content-secondary' : result >= 20 ? 'bg-emerald-50 text-emerald-700' : result >= 0 ? 'bg-amber-50 text-amber-700' : 'bg-red-50 text-red-600')}>
+      {result === null ? '—' : result + '%'}
+    </span>;
+  };
   const ready = !loading && !err && !!totals;
   useReportReadiness(ready, onOutputReady);
   const { downloadCSV } = useReportOutput('manager', isAr, 'supplier-profit', ready);
   function exportCsv() { if (!ready) return; downloadCSV([
-    [reportTitle('supplier-profit', isAr)], isAr ? ['المورد','المدفوعات','الحجوزات','قيمة الحجوزات','صافي مدفوعات المورد','فرق المبيعات والصرف','نسبة الفرق %'] : ['Supplier','Payments','Bookings','Booking value','Net supplier payments','Sales less net payments','Difference %'],
-    ...rows.map(row => [row.supplierName, row.paymentCount, row.bookingCount, row.totalRevenue / 100, row.totalCost / 100, row.totalProfit / 100, row.marginPct]),
+    [reportTitle('supplier-profit', isAr)], [isAr ? 'نسبة الفرق = الفرق ÷ قيمة الحجوزات؛ الحقل الفارغ يعني أن المقام صفر.' : 'Difference % = difference / booking value; an empty percentage means a zero denominator.'], isAr ? ['المورد','المدفوعات','الحجوزات','قيمة الحجوزات','صافي مدفوعات المورد','فرق المبيعات والصرف','نسبة الفرق %'] : ['Supplier','Payments','Bookings','Booking value','Net supplier payments','Sales less net payments','Difference %'],
+    ...rows.map(row => [row.supplierName, row.paymentCount, row.bookingCount, row.totalRevenue / 100, row.totalCost / 100, row.totalProfit / 100, percentage(row.totalRevenue, row.totalProfit) ?? '']),
+    ...(totals ? [[isAr ? 'الإجمالي' : 'Total', '', '', totals.totalRevenue / 100, totals.totalCost / 100, totals.totalProfit / 100, percentage(totals.totalRevenue, totals.totalProfit) ?? '']] : []),
   ], reportFileName('supplier-profit', isAr, todayIsoDate())); }
   return (
     <div className="space-y-5">
@@ -1383,8 +1397,8 @@ function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
         </Card>
       ) : (
         <Card>
-          <MetricInfo isAr={isAr}><p className="mb-3 text-xs text-slate-500">{isAr?'هذا العرض يقارن قيمة الحجوزات المرتبطة بصافي حركات الصرف بما فيها المقدم والعكس؛ لا يمثل ربح دفتر الأستاذ أو تكلفة الاستحقاق.':'This view compares linked booking values with net supplier cash movements, including advances and reversals; it is not accrual profit.'}</p></MetricInfo><div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <MetricInfo isAr={isAr}><p className="mb-3 text-xs text-slate-500">{isAr?'هذا العرض يقارن قيمة الحجوزات المرتبطة بصافي حركات الصرف بما فيها المقدم والعكس؛ لا يمثل ربح دفتر الأستاذ أو تكلفة الاستحقاق.':'This view compares linked booking values with net supplier cash movements, including advances and reversals; it is not accrual profit.'}</p><p>{isAr ? 'نسبة الفرق = الفرق ÷ قيمة الحجوزات. عند قيمة صفر تظهر شرطة، لا نسبة صفرية.' : 'Difference % = difference / booking value. A zero value displays a dash, not zero percent.'}</p></MetricInfo><ReportTableRegion isAr={isAr} label={isAr ? 'الحجوزات وصافي مدفوعات الموردين' : 'Bookings and net supplier payments'}>
+            <table className="w-full min-w-[640px] text-sm print:min-w-0">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-400">
                   <th className="py-3 pe-4 text-start">{isAr ? 'المورد' : 'Supplier'}</th>
@@ -1398,7 +1412,7 @@ function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {rows.map(r => (
-                  <tr key={r.supplierId} className="hover:bg-surface-elevated transition-colors">
+                  <tr key={(r.supplierId ?? 'unlinked') + ':' + r.supplierName} className="hover:bg-surface-elevated transition-colors">
                     <td className="py-3 pe-4 font-medium text-slate-800">{r.supplierName}</td>
                     <td className="py-3 px-3 text-end text-slate-500 tabular-nums">{r.paymentCount}</td>
                     <td className="py-3 px-3 text-end text-slate-500 tabular-nums">{r.bookingCount}</td>
@@ -1408,14 +1422,7 @@ function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
                       {r.totalProfit < 0 ? '(' : ''}{formatCurrency(Math.abs(r.totalProfit), fmtLocale)}{r.totalProfit < 0 ? ')' : ''}
                     </td>
                     <td className="py-3 ps-3 text-end">
-                      <span className={cn(
-                        'text-xs font-bold px-2 py-0.5 rounded-full',
-                        r.marginPct >= 20 ? 'bg-emerald-50 text-emerald-700' :
-                        r.marginPct >= 0  ? 'bg-amber-50 text-amber-700' :
-                                            'bg-red-50 text-red-600',
-                      )}>
-                        {r.marginPct}%
-                      </span>
+                      {percentBadge(r.totalRevenue, r.totalProfit)}
                     </td>
                   </tr>
                 ))}
@@ -1430,20 +1437,14 @@ function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
                       {totals.totalProfit < 0 ? '(' : ''}{formatCurrency(Math.abs(totals.totalProfit), fmtLocale)}{totals.totalProfit < 0 ? ')' : ''}
                     </td>
                     <td className="py-3 ps-3 text-end">
-                      <span className={cn(
-                        'text-xs font-bold px-2 py-0.5 rounded-full',
-                        totals.marginPct >= 20 ? 'bg-emerald-100 text-emerald-700' :
-                        totals.marginPct >= 0  ? 'bg-amber-100 text-amber-700' :
-                                                  'bg-red-100 text-red-600',
-                      )}>
-                        {totals.marginPct}%
-                      </span>
+                      {percentBadge(totals.totalRevenue, totals.totalProfit)}
                     </td>
                   </tr>
                 </tfoot>
               )}
             </table>
-          </div>
+          </ReportTableRegion>
+          {(rows.some(row => row.totalRevenue === 0) || totals?.totalRevenue === 0) && <p className="mt-3 text-xs text-content-secondary">{isAr ? '— نسبة غير قابلة للاحتساب لأن قيمة الحجوزات صفر.' : '— Percentage not calculable because booking value is zero.'}</p>}
         </Card>
       )}
     </div>
@@ -1699,17 +1700,17 @@ function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; f
   return (
     <div className="space-y-5">
       <Card padding="sm" className="print:hidden">
-        <div className="flex items-end gap-3">
-          <div>
+        <div data-ap-controls className="grid min-w-0 grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+          <div className="col-span-2 min-w-0 sm:w-44">
             <label className="text-xs font-medium text-slate-600 block mb-1">{isAr ? 'كما في تاريخ' : 'As of Date'}</label>
             <input type="date" lang={isAr ? 'ar' : 'en'} dir="ltr" value={asOf} max={today} onChange={e => { writeReportQuery({ apAsOf: e.target.value || null }); setAsOf(e.target.value); }}
-              className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              className="w-full min-w-0 rounded-lg border border-surface-border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
           <button onClick={load} disabled={loading || !asOf}
             className="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 transition-colors disabled:opacity-50">
             {isAr ? 'تحديث' : 'Refresh'}
           </button>
-          <button disabled={!ready} onClick={exportCsv} className="rounded-lg border p-2">{isAr ? 'تصدير CSV' : 'Export CSV'}</button>
+          <button disabled={!ready} onClick={exportCsv} className="min-w-0 rounded-lg border p-2">{isAr ? 'تصدير CSV' : 'Export CSV'}</button>
         </div>
       </Card>
 
@@ -1763,10 +1764,21 @@ function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; f
         <Card><p className="text-sm text-slate-400 text-center py-10">{isAr ? 'لا توجد ذمم دائنة مستحقة' : 'No outstanding AP balances'}</p></Card>
       )}
 
+      {ready && reconciliation?.historicalSnapshotAvailable && totals && <dl data-ap-mobile-totals className="grid grid-cols-2 gap-3 text-sm sm:hidden print:hidden">
+        <div className="min-w-0 rounded-xl border border-surface-border bg-surface-card p-3"><dt>{isAr ? 'إجمالي الذمم الدائنة' : 'Gross payable'}</dt><dd className="font-bold tabular-nums"><bdi>{formatCurrency(totals.total, fmtLocale)}</bdi></dd></div>
+        <div className="min-w-0 rounded-xl border border-surface-border bg-surface-card p-3"><dt>{isAr ? 'غير موزع' : 'Unallocated'}</dt><dd className="font-bold tabular-nums"><bdi>{formatCurrency(totals.unallocated, fmtLocale)}</bdi></dd></div>
+      </dl>}
+      {ready && rows.length > 0 && <div className="print:hidden"><MobileList>{rows.map(row => <MobileListItem key={row.supplierId}>
+        <p className="min-w-0 break-words font-semibold text-content-primary">{row.supplierName}</p>
+        <p>{isAr ? 'إجمالي الذمم: ' : 'Gross payable: '}<bdi className="font-bold">{formatCurrency(row.total, fmtLocale)}</bdi></p>
+        <details><summary className="cursor-pointer rounded py-2 focus-visible:ring-2">{isAr ? 'تفاصيل أعمار الذمم' : 'Aging details'}</summary>
+          <dl className="grid grid-cols-2 gap-2 text-sm">{[[isAr ? 'حالي وحتى 30 يومًا' : 'Current to 30 days', row.current], ['31–60',row.days31_60], ['61–90',row.days61_90], ['90+',row.days91plus], [isAr ? 'غير موزع' : 'Unallocated',row.unallocated]].map(([label,amount]) => <div key={String(label)}><dt>{label}</dt><dd><bdi>{formatCurrency(Number(amount),fmtLocale)}</bdi></dd></div>)}</dl>
+        </details>
+      </MobileListItem>)}</MobileList></div>}
       {ready && rows.length > 0 && (
-        <Card>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+        <Card className="hidden sm:block print:block">
+          <ReportTableRegion isAr={isAr} label={isAr ? 'تفاصيل أعمار الذمم الدائنة' : 'Accounts payable aging detail'}>
+            <table className="w-full min-w-[640px] text-sm print:min-w-0">
               <thead>
                 <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-400">
                   <th className="py-3 pe-4 text-start">{isAr ? 'المورد' : 'Supplier'}</th>
@@ -1781,7 +1793,7 @@ function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; f
               <tbody className="divide-y divide-slate-50">
                 {rows.map(r => (
                   <tr key={r.supplierId} className="hover:bg-surface-elevated transition-colors">
-                    <td className="py-3 pe-4 font-medium text-slate-800">{r.supplierName}</td>
+                    <td className="min-w-36 max-w-64 break-words py-3 pe-4 font-medium text-content-primary">{r.supplierName}</td>
                     <td className="py-3 px-3 text-end text-slate-700 tabular-nums">{r.current > 0 ? formatCurrency(r.current, fmtLocale) : '—'}</td>
                     <td className="py-3 px-3 text-end tabular-nums">{r.days31_60  > 0 ? <span className="text-amber-600 font-medium">{formatCurrency(r.days31_60,  fmtLocale)}</span> : '—'}</td>
                     <td className="py-3 px-3 text-end tabular-nums">{r.days61_90  > 0 ? <span className="text-orange-600 font-medium">{formatCurrency(r.days61_90,  fmtLocale)}</span> : '—'}</td>
@@ -1805,7 +1817,7 @@ function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; f
                 </tfoot>
               )}
             </table>
-          </div>
+          </ReportTableRegion>
         </Card>
       )}
     </div>
@@ -1946,6 +1958,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
           </button>
           {['ar', 'ap', 'cashflow'].includes(activeTab) && <button type="button" onClick={() => printReport({ includeAppendix: true })} disabled={!outputReady} className="rounded-lg border border-surface-border px-3 py-2 text-sm text-content-primary">{isAr ? 'طباعة ملحق المطابقة' : 'Print reconciliation appendix'}</button>}
           {activeTab === 'trial' && <button type="button" disabled={!outputReady} onClick={() => printReport({ landscape: true })} className="rounded-lg border px-3 py-2 text-sm">{isAr ? 'طباعة أفقية' : 'Landscape print'}</button>}
+          {activeTab === 'trial' && <MetricInfo isAr={isAr} label={isAr ? 'مساعدة حفظ PDF والطابعة' : 'PDF and printer help'}><p>{isAr ? 'لحفظ ملف أفقي، اختر Save as PDF في Chrome. عند استخدام Microsoft Print to PDF راجع اتجاه Landscape وحجم A4 أو Letter في إعدادات الوجهة، ثم تحقق من اتجاه الملف المحفوظ. إعداد الطابعة قد يختلف عن معاينة المتصفح.' : 'For a landscape file, choose Chrome Save as PDF. With Microsoft Print to PDF, check Landscape and A4 or Letter in the destination settings, then verify the saved file orientation. Printer settings can differ from the browser preview.'}</p></MetricInfo>}
           {['overview', 'profit', 'vat'].includes(activeTab) && <div className="relative">
             <button disabled={!outputReady} onClick={() => setShowExport(v => !v)}
               className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">

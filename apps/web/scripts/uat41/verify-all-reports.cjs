@@ -57,6 +57,7 @@ async function main(){
     if(data.operating)data.operating.adjustments=Array.from({length:60},(_,i)=>({labelAr:'تسوية / ROW-'+i,labelEn:'Adjustment / ROW-'+i,amount:100}));
    }
 
+   if(process.env.UAT44==='1'&&p==='/api/reports/supplier-aging')for(const row of data.rows)row.supplierName=(length==='long'?row.supplierName+' / ':'')+'اسم مورد طويل / LONG-SUPPLIER-NAME '.repeat(8);
    await route.fulfill({json:data});
   });
   try{
@@ -64,6 +65,15 @@ async function main(){
    await page.goto(`http://127.0.0.1:${port}/?lang=${lang}&theme=${theme}&report=${kind}`);await page.locator('[data-ready]').waitFor();
    const panel=page.getByRole('tabpanel');await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>['Print','طباعة'].includes(x.textContent.trim()));return b&&!b.disabled;});
    assert.equal(await page.getByLabel(ar?'اختر التقرير':'Choose a report',{exact:true}).inputValue(),kind);
+   if(layoutOnly&&process.env.UAT44==='1'){
+    if(kind==='ap'){
+      const controls=page.locator('[data-ap-controls]');const overflow=await controls.evaluate(node=>{const box=node.getBoundingClientRect();return [...node.querySelectorAll('input,button')].some(child=>{const r=child.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1;});});assert.equal(overflow,false,'Controls stay inside their card');
+      if(width<640){const totals=page.locator('[data-ap-mobile-totals]');assert.ok(await totals.isVisible());assert.ok((await totals.innerText()).includes('80.00'));const detail=page.getByText(ar?'تفاصيل أعمار الذمم':'Aging details',{exact:true}).first();await detail.click();assert.ok((await detail.locator('..').innerText()).includes(ar?'غير موزع':'Unallocated'));}
+    }
+    if(theme==='dark'){
+      const border=await page.evaluate(()=>{const row=document.querySelector('tbody tr.border-slate-50')||document.querySelector('tbody tr');if(!row)return null;return{color:getComputedStyle(row).borderBottomColor,token:getComputedStyle(document.documentElement).getPropertyValue('--surface-border').trim()};});if(kind==='trial')assert.ok(border&&border.color!=='rgb(248, 250, 252)','Dark row dividers use surface border');
+    }
+   }
    if(layoutOnly){
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'No page-level horizontal overflow');
     const picker=page.getByLabel(ar?'اختر التقرير':'Choose a report',{exact:true});assert.equal(await picker.locator('option').count(),12);

@@ -161,7 +161,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
         </p>
         {current?.failed && <button type="button" className="mt-2 text-sm text-brand-700 underline" onClick={() => setReload(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</button>}
       </Card>}
-      {summary && <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+      {summary && <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2', showBookingList ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
         {[
           { icon: Wallet,     bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'صافي المحصّل' : 'Net Collected',   value: formatCurrency(totalPaid,  fmtLocale) },
           { icon: AlertCircle,bg: 'bg-red-50',     color: 'text-red-600',     accent: 'border-red-500',     label: isAr ? 'إجمالي المستحق' : 'Total Outstanding', value: formatCurrency(totalDue,   fmtLocale) },
@@ -183,7 +183,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
       </div>}
 
       <MetricInfo isAr={isAr}><p className="text-xs text-slate-600">{isAr ? 'نسبة التحصيل = صافي تحصيل الفواتير ÷ (صافي التحصيل + مستحق الفواتير). أعداد الحالات تخص الحجوزات؛ الإجماليات تشمل الفواتير المستقلة.' : 'Collection rate = net invoice collections ÷ (net collections + invoice outstanding). Status counts refer to bookings; totals also include standalone invoices.'}</p></MetricInfo>
-      {summary && Number.isFinite(summary.invoiceCollected) && Number.isFinite(summary.unallocatedCollected) && <ReconciliationDetails isAr={isAr} summary={<>{isAr ? 'صافي المحصّل: ' : 'Net collected: '}<bdi>{formatCurrency(totalPaid, fmtLocale)}</bdi></>}>
+      {summary && Number.isFinite(summary.invoiceCollected) && Number.isFinite(summary.unallocatedCollected) && <ReconciliationDetails isAr={isAr} summary={isAr ? 'مطابقة التحصيل' : 'Collection reconciliation'}>
         <h2 className="text-sm font-bold">{isAr ? 'مطابقة المحصّل' : 'Collection reconciliation'}</h2>
         <p className="mt-2 text-sm text-slate-600">
           {isAr ? 'صافي تحصيل الفواتير بعد الاستردادات' : 'Net invoice collections after refunds'}: {formatCurrency(summary.invoiceCollected!, fmtLocale)}
@@ -214,9 +214,10 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
 
       {summary && <Card>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-slate-900">{isAr ? 'تقرير تقادم الديون' : 'Aging Report — Outstanding by Age'}</h2>
+          <h2 className="text-sm font-bold text-slate-900">{isAr ? 'أعمار الذمم المدينة — الفواتير المفتوحة' : 'Receivables aging — open invoices'}</h2>
           <span className="text-xs text-slate-500">{isAr ? 'الفواتير المستحقة فقط · كما في ' : 'Outstanding invoices only · as of '}{summary.asOf}</span>
         </div>
+        <MetricInfo isAr={isAr} label={isAr ? 'نطاق الأعمار' : 'Aging scope'}><p>{isAr ? 'توزيع مستحق الفواتير المفتوحة حسب عمر الاستحقاق؛ يفصل الحالي عن 1–30 يومًا. تقرير أعمار الذمم يجمعهما، ويعرض مطابقة الافتتاحيات والودائع مع الأستاذ بشكل مستقل.' : 'Outstanding open invoices by due age; current and 1–30 days are separate here. The receivables report combines them and separately reconciles opening balances and deposits to the ledger.'}</p></MetricInfo>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           {[
             { label: isAr ? 'حالي' : 'Current',      amount: aging[0], color: 'bg-emerald-500', textColor: 'text-emerald-700', bg: 'bg-emerald-50' },
