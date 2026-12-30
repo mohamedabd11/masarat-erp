@@ -1,0 +1,165 @@
+{
+  "report": {
+    "name": "MASARAT_UAT39_REGRESSION_AR.md.txt",
+    "sha256": "2526305a29d4c7bf7493232877ecab136e99a93bd55a8e7b4f89054d7dc82e9d",
+    "observedBuild": "uat39-erp-f9e47770",
+    "cases": 15,
+    "PASS": 14,
+    "PARTIAL": 1,
+    "confirmedFAIL": 0,
+    "N02OutsideCount": true
+  },
+  "fixes": {
+    "N01": "Invalid/unapplied ranges; block stale results/output; same-day and year-boundary accepted; late output canceled",
+    "N02": "Canonical AR/EN names, category labels, CSV/file/PDF titles, accessible navigation and Gregorian display",
+    "VatTermClarification": "Output VAT is net of credit notes before input VAT; net VAT payable is output less input; wording only"
+  },
+  "developerVerification": {
+    "notUserUat": true,
+    "targetedInitial": {
+      "passed": 138,
+      "files": 10
+    },
+    "reportPresentationFinal": {
+      "passed": 25,
+      "files": 1,
+      "overlapsInitial": 21
+    },
+    "uniquePassingCases": 143,
+    "database": "isolated local PostgreSQL only",
+    "liveFinancialWrites": 0,
+    "typeScript": true,
+    "scopedEslint": true,
+    "localBrowserMatrix": {
+      "cases": 56,
+      "PASS": 56,
+      "locales": [
+        "ar",
+        "en"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "widths": [
+        360,
+        390,
+        430,
+        1363
+      ],
+      "mobileReports": [
+        "equity",
+        "pl",
+        "vat"
+      ],
+      "desktopReports": [
+        "equity",
+        "pl",
+        "cashflow",
+        "trial",
+        "vat"
+      ],
+      "sourceCommit": "b01c29ca9fc3ed0590e09c8a9ed4f854c07e7bcd"
+    },
+    "finalVatPrintMatrix": {
+      "cases": 4,
+      "PASS": 4,
+      "locales": [
+        "ar",
+        "en"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "width": 1363,
+      "sourceCommit": "4f625d2d058d35c46456eda5632d7224fbaeaec6"
+    },
+    "csvFiles": 76,
+    "pdfFiles": 16,
+    "pdfPages": 20,
+    "pdfOutsidePageWords": 0,
+    "lateAuthorizationTests": 2,
+    "financialApiWrites": 0,
+    "invoicePdfRerun": false,
+    "dashboardModelFinal": {
+      "passed": 5,
+      "files": 1,
+      "overlapsInitial": 4
+    },
+    "vatTermMatrix": {
+      "cases": 16,
+      "PASS": 16,
+      "locales": [
+        "ar",
+        "en"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "widths": [
+        360,
+        1363
+      ],
+      "reports": [
+        "overview",
+        "profit"
+      ],
+      "sourceCommit": "4f625d2d058d35c46456eda5632d7224fbaeaec6"
+    }
+  },
+  "R01": {
+    "status": "OPEN/UNVERIFIED",
+    "latestUserImage": {
+      "page": "Observability / Functions",
+      "environment": "Preview",
+      "window": "Last 12 hours",
+      "invocations": 338,
+      "activeCpuP75": "208ms",
+      "errorRate": "0%",
+      "timeoutRate": "0%",
+      "cpuThrottleP75": "12.9%",
+      "coldStart": "6.8%",
+      "monthlyQuotaVisible": false,
+      "comparableBeforeAfter": false
+    },
+    "providerLoadTestPerformed": false,
+    "upgradeOrPaidResources": false
+  },
+  "R02": {
+    "status": "OPEN/PARTIAL",
+    "framework": "IFRS for SMEs",
+    "completedPackageClaimed": false,
+    "gapMap": "uat-39-sme-gap-map.md"
+  },
+  "remainingAcceptance": [
+    "Actual offline F01 retest",
+    "Physical mobile acceptance",
+    "Negative A ownership checks not re-executed by user in UAT-39",
+    "Independent N01/N02 retest on new Preview",
+    "R01 provider CPU comparison/current monthly quota",
+    "Full SME package and independent accounting review",
+    "Clean production readiness gates"
+  ],
+  "productionChanged": false,
+  "releaseDecision": "NO-GO",
+  "financialFormulasChanged": false,
+  "apiRoutesOrAclChanged": false,
+  "invoicePrintTemplateOrGlobalCssChanged": false,
+  "sourceCommit": "4f625d2d058d35c46456eda5632d7224fbaeaec6",
+  "buildId": "uat40-erp-4f625d2d",
+  "deploymentRef": "uat-40-deployment-verification.json",
+  "preview": {
+    "buildId": "uat40-erp-4f625d2d",
+    "sourceCommit": "4f625d2d058d35c46456eda5632d7224fbaeaec6",
+    "deploymentId": "dpl_2uNSLah7xYdVapssVjMM2f5HwELY",
+    "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+    "stableAlias": "masarat-erp-preview-1339.vercel.app",
+    "aliasVerified": true,
+    "publicBuildIdVerifiedInServedAssets": true,
+    "financialWrites": false,
+    "liveABFinancialReadPerformed": false
+  },
+  "vercelBuildPassed": true
+}

@@ -1,0 +1,896 @@
+{
+  "artifact": "uat-40-local-evidence.zip",
+  "sha256": "cd6a401c9690b6a8448c5b53a2ea9a247dc5d70e858609fe30c535243b92f6e0",
+  "bytes": 9585194,
+  "syntheticOnly": true,
+  "screenValidationSource": "b01c29ca9fc3ed0590e09c8a9ed4f854c07e7bcd",
+  "finalVatPrintAndTermsSource": "4f625d2d058d35c46456eda5632d7224fbaeaec6",
+  "finalSourceDifference": "VAT print-only classes and clarified tax labels/CSV wording; screen financial logic unchanged",
+  "files": [
+    {
+      "name": "ui-final/cashflow-ar-dark-1363.csv",
+      "sha256": "4a322051c25bec6f4bb710ca75482737da9c996c45e0cd5f78fc265ab7abe574",
+      "bytes": 632
+    },
+    {
+      "name": "ui-final/cashflow-ar-dark-1363.png",
+      "sha256": "c51631eb44b957b62518a3a8247e8531d5c0c72d48a5d8839900ee3c5e383d05",
+      "bytes": 86129
+    },
+    {
+      "name": "ui-final/cashflow-ar-light-1363.csv",
+      "sha256": "4a322051c25bec6f4bb710ca75482737da9c996c45e0cd5f78fc265ab7abe574",
+      "bytes": 632
+    },
+    {
+      "name": "ui-final/cashflow-ar-light-1363.png",
+      "sha256": "02190f1ec3d035874803986a5b18b5d2825c507499007aeb26ab0c09ce6b11c2",
+      "bytes": 86065
+    },
+    {
+      "name": "ui-final/cashflow-ar.pdf",
+      "sha256": "53047c5aa3f938e155bd12d91a315acbb5617699ba16be3703ed706a4d02acb3",
+      "bytes": 154150
+    },
+    {
+      "name": "ui-final/cashflow-en-dark-1363.csv",
+      "sha256": "7ff19d9734b839e4d39fb1e6c9cd807ca31ba9e3a1db2771440dbb9a4b207b3e",
+      "bytes": 375
+    },
+    {
+      "name": "ui-final/cashflow-en-dark-1363.png",
+      "sha256": "832a9703159899681079b0d9434f75b74be9723ddadeee7022843f64c98e9d18",
+      "bytes": 85484
+    },
+    {
+      "name": "ui-final/cashflow-en-light-1363.csv",
+      "sha256": "7ff19d9734b839e4d39fb1e6c9cd807ca31ba9e3a1db2771440dbb9a4b207b3e",
+      "bytes": 375
+    },
+    {
+      "name": "ui-final/cashflow-en-light-1363.png",
+      "sha256": "4206e1238acea299f88bcc20e577e206e8bfce33b6a69450bb9a6cd0ec7566a6",
+      "bytes": 84740
+    },
+    {
+      "name": "ui-final/cashflow-en.pdf",
+      "sha256": "ef3b3a8b78961768d2c6d00b841b754d4e336cb2d4659556ec50a20e1a37a41f",
+      "bytes": 42967
+    },
+    {
+      "name": "ui-final/equity-ar-dark-1363.csv",
+      "sha256": "842ae2baff5ab962322cc28e11137783c7fb2e425c264e45987a61fbd5928a67",
+      "bytes": 766
+    },
+    {
+      "name": "ui-final/equity-ar-dark-1363.png",
+      "sha256": "b5a34001fe295062b11be8240cabbdfb52b59d1d84a6d08b7e042ee510419eaf",
+      "bytes": 120887
+    },
+    {
+      "name": "ui-final/equity-ar-dark-360.csv",
+      "sha256": "842ae2baff5ab962322cc28e11137783c7fb2e425c264e45987a61fbd5928a67",
+      "bytes": 766
+    },
+    {
+      "name": "ui-final/equity-ar-dark-360.png",
+      "sha256": "ef0ffea82a9b167332f67877fb22f6cad8f596701d8baeb996e3f8c2031e0c99",
+      "bytes": 109879
+    },
+    {
+      "name": "ui-final/equity-ar-dark-390.csv",
+      "sha256": "842ae2baff5ab962322cc28e11137783c7fb2e425c264e45987a61fbd5928a67",
+      "bytes": 766
+    },
+    {
+      "name": "ui-final/equity-ar-dark-390.png",
+      "sha256": "60009ac496ebcb0bbba8ea3a4d936b41fdbd5455d92266b5ef5289bf7f00e5a7",
+      "bytes": 109860
+    },
+    {
+      "name": "ui-final/equity-ar-dark-430.csv",
+      "sha256": "842ae2baff5ab962322cc28e11137783c7fb2e425c264e45987a61fbd5928a67",
+      "bytes": 766
+    },
+    {
+      "name": "ui-final/equity-ar-dark-430.png",
+      "sha256": "63b5b16a305c1350e681282d4becc7f48f257a5bb3543100292d1523ce22adfc",
+      "bytes": 107099
+    },
+    {
+      "name": "ui-final/equity-ar-light-1363.csv",
+      "sha256": "842ae2baff5ab962322cc28e11137783c7fb2e425c264e45987a61fbd5928a67",
+      "bytes": 766
+    },
+    {
+      "name": "ui-final/equity-ar-light-1363.png",
+      "sha256": "c1f30b0c0a160da614008ff0de09ed57e61b7fe6b4adff4e533b2ac67e03dc75",
+      "bytes": 119914
+    },
+    {
+      "name": "ui-final/equity-ar-light-360.csv",
+      "sha256": "842ae2baff5ab962322cc28e11137783c7fb2e425c264e45987a61fbd5928a67",
+      "bytes": 766
+    },
+    {
+      "name": "ui-final/equity-ar-light-360.png",
+      "sha256": "08cc25384c587652791b0c6c26185455c44d90386b0f6a8b00f3071b5b695e9a",
+      "bytes": 107915
+    },
+    {
+      "name": "ui-final/equity-ar-light-390.csv",
+      "sha256": "842ae2baff5ab962322cc28e11137783c7fb2e425c264e45987a61fbd5928a67",
+      "bytes": 766
+    },
+    {
+      "name": "ui-final/equity-ar-light-390.png",
+      "sha256": "887bbf81f0aaeb5f3d2a8efbb550009e22d15830d85996027e3df17b2b7d166e",
+      "bytes": 108208
+    },
+    {
+      "name": "ui-final/equity-ar-light-430.csv",
+      "sha256": "842ae2baff5ab962322cc28e11137783c7fb2e425c264e45987a61fbd5928a67",
+      "bytes": 766
+    },
+    {
+      "name": "ui-final/equity-ar-light-430.png",
+      "sha256": "7999014c421b8adedff66bd26a42fb0f5644d86a1f200131e137bc555ed9e311",
+      "bytes": 105727
+    },
+    {
+      "name": "ui-final/equity-ar.pdf",
+      "sha256": "3d0277f46e1c71c7b8bfd8ec0f194f50012cd9f3793b0aad8d531e29759b98d2",
+      "bytes": 145070
+    },
+    {
+      "name": "ui-final/equity-en-dark-1363.csv",
+      "sha256": "e1c3f5579711a80db881b4aadbeb3f76a41cca34c2863491fc420e1dee048e75",
+      "bytes": 520
+    },
+    {
+      "name": "ui-final/equity-en-dark-1363.png",
+      "sha256": "0903d692e3e7a50c6655dca1cff734773450978aa1ec875696aaeb3185819e26",
+      "bytes": 110892
+    },
+    {
+      "name": "ui-final/equity-en-dark-360.csv",
+      "sha256": "e1c3f5579711a80db881b4aadbeb3f76a41cca34c2863491fc420e1dee048e75",
+      "bytes": 520
+    },
+    {
+      "name": "ui-final/equity-en-dark-360.png",
+      "sha256": "acfca693d28b7534a15fcba0471679de2aae454e681f1d80bc825e9e99c2a40f",
+      "bytes": 100813
+    },
+    {
+      "name": "ui-final/equity-en-dark-390.csv",
+      "sha256": "e1c3f5579711a80db881b4aadbeb3f76a41cca34c2863491fc420e1dee048e75",
+      "bytes": 520
+    },
+    {
+      "name": "ui-final/equity-en-dark-390.png",
+      "sha256": "df036351a53ca92cc04ad5b8c7d9c4dafc950bd73ae542945cd107863d12aa06",
+      "bytes": 102055
+    },
+    {
+      "name": "ui-final/equity-en-dark-430.csv",
+      "sha256": "e1c3f5579711a80db881b4aadbeb3f76a41cca34c2863491fc420e1dee048e75",
+      "bytes": 520
+    },
+    {
+      "name": "ui-final/equity-en-dark-430.png",
+      "sha256": "7ea188e9afacffa803b353ff5829a3f49ea40c2c34f852b5581e85e3cc77bab8",
+      "bytes": 102436
+    },
+    {
+      "name": "ui-final/equity-en-light-1363.csv",
+      "sha256": "e1c3f5579711a80db881b4aadbeb3f76a41cca34c2863491fc420e1dee048e75",
+      "bytes": 520
+    },
+    {
+      "name": "ui-final/equity-en-light-1363.png",
+      "sha256": "b391bb050d00e92a02616a92e3a226ca4c12a59b094ed0b85c1f16831597ffec",
+      "bytes": 109109
+    },
+    {
+      "name": "ui-final/equity-en-light-360.csv",
+      "sha256": "e1c3f5579711a80db881b4aadbeb3f76a41cca34c2863491fc420e1dee048e75",
+      "bytes": 520
+    },
+    {
+      "name": "ui-final/equity-en-light-360.png",
+      "sha256": "b639cc29209308bf124c70fef7d9de06ce222ff5db7dff671e082a61bc35055e",
+      "bytes": 98800
+    },
+    {
+      "name": "ui-final/equity-en-light-390.csv",
+      "sha256": "e1c3f5579711a80db881b4aadbeb3f76a41cca34c2863491fc420e1dee048e75",
+      "bytes": 520
+    },
+    {
+      "name": "ui-final/equity-en-light-390.png",
+      "sha256": "4efe14c19d2dc34bb93b3aca539f1421c8517a8a2573d041e20f541dec868391",
+      "bytes": 100105
+    },
+    {
+      "name": "ui-final/equity-en-light-430.csv",
+      "sha256": "e1c3f5579711a80db881b4aadbeb3f76a41cca34c2863491fc420e1dee048e75",
+      "bytes": 520
+    },
+    {
+      "name": "ui-final/equity-en-light-430.png",
+      "sha256": "474702f37a83c9c66d222eb4714ea9ca4c55f442b48a7e4b7677e87e74ea8182",
+      "bytes": 99934
+    },
+    {
+      "name": "ui-final/equity-en.pdf",
+      "sha256": "fe52dbe2a216becbe8048d86140edbe70e8aa0e563852c88e38eccd44c8af0f9",
+      "bytes": 38739
+    },
+    {
+      "name": "ui-final/pl-ar-dark-1363.csv",
+      "sha256": "be07bb0ed4178c542c774a769ea16bf05dae0695374db9526d7a86699d46e87c",
+      "bytes": 489
+    },
+    {
+      "name": "ui-final/pl-ar-dark-1363.png",
+      "sha256": "2b614139fa75756f080f714855c68cf05dc067860cedfd8d7be99e8d3be6a8dc",
+      "bytes": 149218
+    },
+    {
+      "name": "ui-final/pl-ar-dark-360.csv",
+      "sha256": "be07bb0ed4178c542c774a769ea16bf05dae0695374db9526d7a86699d46e87c",
+      "bytes": 489
+    },
+    {
+      "name": "ui-final/pl-ar-dark-360.png",
+      "sha256": "71f2a4b2b7d54ce9104ce538ce68269f8608948d299ea2af8c87d8ae3de63a24",
+      "bytes": 107156
+    },
+    {
+      "name": "ui-final/pl-ar-dark-390.csv",
+      "sha256": "be07bb0ed4178c542c774a769ea16bf05dae0695374db9526d7a86699d46e87c",
+      "bytes": 489
+    },
+    {
+      "name": "ui-final/pl-ar-dark-390.png",
+      "sha256": "e707416e24cbfa28bff78d5df9377f2fd34d335d78c13525743dbb188926c75c",
+      "bytes": 107530
+    },
+    {
+      "name": "ui-final/pl-ar-dark-430.csv",
+      "sha256": "be07bb0ed4178c542c774a769ea16bf05dae0695374db9526d7a86699d46e87c",
+      "bytes": 489
+    },
+    {
+      "name": "ui-final/pl-ar-dark-430.png",
+      "sha256": "39edfa088f68116ee33208aed16de081f27299d807b3ee5e582d64efa843ffc4",
+      "bytes": 106153
+    },
+    {
+      "name": "ui-final/pl-ar-light-1363.csv",
+      "sha256": "be07bb0ed4178c542c774a769ea16bf05dae0695374db9526d7a86699d46e87c",
+      "bytes": 489
+    },
+    {
+      "name": "ui-final/pl-ar-light-1363.png",
+      "sha256": "807fcff54624fdeb813d578ec21b757d878c1086cce816d8a427b0fc76dfee4c",
+      "bytes": 120249
+    },
+    {
+      "name": "ui-final/pl-ar-light-360.csv",
+      "sha256": "be07bb0ed4178c542c774a769ea16bf05dae0695374db9526d7a86699d46e87c",
+      "bytes": 489
+    },
+    {
+      "name": "ui-final/pl-ar-light-360.png",
+      "sha256": "1645b8a8b8a3eb3769608457496f6c5abdb61fa120a9c30f4832ab3b54b98745",
+      "bytes": 100299
+    },
+    {
+      "name": "ui-final/pl-ar-light-390.csv",
+      "sha256": "be07bb0ed4178c542c774a769ea16bf05dae0695374db9526d7a86699d46e87c",
+      "bytes": 489
+    },
+    {
+      "name": "ui-final/pl-ar-light-390.png",
+      "sha256": "c830f097659fd9ee18681c8084eb1cc633b8cfaece4e2ad619af7527c09d6c95",
+      "bytes": 99924
+    },
+    {
+      "name": "ui-final/pl-ar-light-430.csv",
+      "sha256": "be07bb0ed4178c542c774a769ea16bf05dae0695374db9526d7a86699d46e87c",
+      "bytes": 489
+    },
+    {
+      "name": "ui-final/pl-ar-light-430.png",
+      "sha256": "d9e0c8e4839bc9b05db7b22f9513ca53b88af972ab75fa60cef0d0d080471b2a",
+      "bytes": 99626
+    },
+    {
+      "name": "ui-final/pl-ar.pdf",
+      "sha256": "b717e777e6d94fec14c1b57afb50fd44ec11d983d01981d78386a98c60de7dc8",
+      "bytes": 150576
+    },
+    {
+      "name": "ui-final/pl-en-dark-1363.csv",
+      "sha256": "eb0cb9fd1e3b59b36589462955cd1132cfd7707ec9c5bf9b44135696a77b3361",
+      "bytes": 344
+    },
+    {
+      "name": "ui-final/pl-en-dark-1363.png",
+      "sha256": "33554562456258b4e1d330c1f425e270af69ccf60952ea27991c79f4fabe6b40",
+      "bytes": 143267
+    },
+    {
+      "name": "ui-final/pl-en-dark-360.csv",
+      "sha256": "eb0cb9fd1e3b59b36589462955cd1132cfd7707ec9c5bf9b44135696a77b3361",
+      "bytes": 344
+    },
+    {
+      "name": "ui-final/pl-en-dark-360.png",
+      "sha256": "cb654ebad73b4553def60541d32ff14faf5bf93492a981b89aa19491b210977d",
+      "bytes": 105011
+    },
+    {
+      "name": "ui-final/pl-en-dark-390.csv",
+      "sha256": "eb0cb9fd1e3b59b36589462955cd1132cfd7707ec9c5bf9b44135696a77b3361",
+      "bytes": 344
+    },
+    {
+      "name": "ui-final/pl-en-dark-390.png",
+      "sha256": "8d8ca89a072c95e50520ae71aad938007de9407d9952235c3f8f0996de15914a",
+      "bytes": 105886
+    },
+    {
+      "name": "ui-final/pl-en-dark-430.csv",
+      "sha256": "eb0cb9fd1e3b59b36589462955cd1132cfd7707ec9c5bf9b44135696a77b3361",
+      "bytes": 344
+    },
+    {
+      "name": "ui-final/pl-en-dark-430.png",
+      "sha256": "e217356c75327e386aba88fb24b0252881a569cdf51c5ebaa1afbee98574b28f",
+      "bytes": 105067
+    },
+    {
+      "name": "ui-final/pl-en-light-1363.csv",
+      "sha256": "eb0cb9fd1e3b59b36589462955cd1132cfd7707ec9c5bf9b44135696a77b3361",
+      "bytes": 344
+    },
+    {
+      "name": "ui-final/pl-en-light-1363.png",
+      "sha256": "27189cc1b4bebe3da4f33f3b354c7ae038d5a35b610c5ee454d9c61934f2d1bd",
+      "bytes": 115247
+    },
+    {
+      "name": "ui-final/pl-en-light-360.csv",
+      "sha256": "eb0cb9fd1e3b59b36589462955cd1132cfd7707ec9c5bf9b44135696a77b3361",
+      "bytes": 344
+    },
+    {
+      "name": "ui-final/pl-en-light-360.png",
+      "sha256": "716cadca664f4c9bcbe0b274850a541f8f3a5400b8956737e420a28cdaeda36d",
+      "bytes": 98968
+    },
+    {
+      "name": "ui-final/pl-en-light-390.csv",
+      "sha256": "eb0cb9fd1e3b59b36589462955cd1132cfd7707ec9c5bf9b44135696a77b3361",
+      "bytes": 344
+    },
+    {
+      "name": "ui-final/pl-en-light-390.png",
+      "sha256": "275c5acdce5c2487af22493a0f74870de32513368b580b7ac4650fc8f10be74c",
+      "bytes": 98253
+    },
+    {
+      "name": "ui-final/pl-en-light-430.csv",
+      "sha256": "eb0cb9fd1e3b59b36589462955cd1132cfd7707ec9c5bf9b44135696a77b3361",
+      "bytes": 344
+    },
+    {
+      "name": "ui-final/pl-en-light-430.png",
+      "sha256": "a23067927f3e307c383bf16d6324a1d9e57f3ac7608b0a43cf7259c2d62dfae4",
+      "bytes": 98879
+    },
+    {
+      "name": "ui-final/pl-en.pdf",
+      "sha256": "ca8cc601442b1327e1eeba3cb96a00b43c1971ba80394ebdf242097982d668c9",
+      "bytes": 49616
+    },
+    {
+      "name": "ui-final/results.json",
+      "sha256": "a3eaee16453c3098e9c0158f4b3f4c0b769fd4b01c6061b5866a4d69618c6044",
+      "bytes": 19024
+    },
+    {
+      "name": "ui-final/trial-ar-dark-1363.csv",
+      "sha256": "4b8147463ace451e1c07efa156b5a875c672804c7492aa015cedb813740a1b48",
+      "bytes": 185
+    },
+    {
+      "name": "ui-final/trial-ar-dark-1363.png",
+      "sha256": "d4b7907bb4c45a517b1d500eafff93df75488d43402b48971abcd81b5742f3a8",
+      "bytes": 79001
+    },
+    {
+      "name": "ui-final/trial-ar-light-1363.csv",
+      "sha256": "4b8147463ace451e1c07efa156b5a875c672804c7492aa015cedb813740a1b48",
+      "bytes": 185
+    },
+    {
+      "name": "ui-final/trial-ar-light-1363.png",
+      "sha256": "79b9234b6d4c0f35f945c45e8b6e1ddefea8a9be35592b5ad48adfe112b0cd1f",
+      "bytes": 77899
+    },
+    {
+      "name": "ui-final/trial-ar.pdf",
+      "sha256": "99c983f3763da7596535c2fc7cd79c45f8abea78757957325162222ed15a25f7",
+      "bytes": 164288
+    },
+    {
+      "name": "ui-final/trial-en-dark-1363.csv",
+      "sha256": "95370f52c6733ea9448da49f40d0b7412a5a6bb4bdbb7f8f2b96e9a8449b8ce4",
+      "bytes": 116
+    },
+    {
+      "name": "ui-final/trial-en-dark-1363.png",
+      "sha256": "ef2fa8ede5f2ee6f4cb424f5bc451cd206275766117b789cdb31d17e78bfe4c3",
+      "bytes": 77159
+    },
+    {
+      "name": "ui-final/trial-en-light-1363.csv",
+      "sha256": "95370f52c6733ea9448da49f40d0b7412a5a6bb4bdbb7f8f2b96e9a8449b8ce4",
+      "bytes": 116
+    },
+    {
+      "name": "ui-final/trial-en-light-1363.png",
+      "sha256": "c549445ce5b742b2f553588915970bd0f21ae7238e17414b8de9dc98c6b5def4",
+      "bytes": 76276
+    },
+    {
+      "name": "ui-final/trial-en.pdf",
+      "sha256": "e8a8599e0a8d5c4c4e91f73170a09274a31ef2a0de353dc9573312ed1f817c73",
+      "bytes": 51036
+    },
+    {
+      "name": "ui-final/vat-ar-dark-1363.csv",
+      "sha256": "6d32ae7081bbc2d702b213dea2d1c857e686d010c07d51b1ef73fbdec795145a",
+      "bytes": 818
+    },
+    {
+      "name": "ui-final/vat-ar-dark-1363.png",
+      "sha256": "0372ae585bb2520545e50487f6b781ff99f2bc71214609b48f7fc0192a832926",
+      "bytes": 165729
+    },
+    {
+      "name": "ui-final/vat-ar-dark-360.csv",
+      "sha256": "6d32ae7081bbc2d702b213dea2d1c857e686d010c07d51b1ef73fbdec795145a",
+      "bytes": 818
+    },
+    {
+      "name": "ui-final/vat-ar-dark-360.png",
+      "sha256": "46951558f0aa89c8052f360bd723775e438b06547fd63279639072782092fd38",
+      "bytes": 146849
+    },
+    {
+      "name": "ui-final/vat-ar-dark-390.csv",
+      "sha256": "6d32ae7081bbc2d702b213dea2d1c857e686d010c07d51b1ef73fbdec795145a",
+      "bytes": 818
+    },
+    {
+      "name": "ui-final/vat-ar-dark-390.png",
+      "sha256": "11c939065896ac145b8779648acb625cd4fd452a2c58a215baf1209b33c56326",
+      "bytes": 147198
+    },
+    {
+      "name": "ui-final/vat-ar-dark-430.csv",
+      "sha256": "6d32ae7081bbc2d702b213dea2d1c857e686d010c07d51b1ef73fbdec795145a",
+      "bytes": 818
+    },
+    {
+      "name": "ui-final/vat-ar-dark-430.png",
+      "sha256": "4d0ca3c24252d075a7b64b57ed71b02b9a59bbf5d967ec52cf59c06812298974",
+      "bytes": 144914
+    },
+    {
+      "name": "ui-final/vat-ar-light-1363.csv",
+      "sha256": "6d32ae7081bbc2d702b213dea2d1c857e686d010c07d51b1ef73fbdec795145a",
+      "bytes": 818
+    },
+    {
+      "name": "ui-final/vat-ar-light-1363.png",
+      "sha256": "4c76c9dcef172c8fd3dad724c557df713f7bef2dea2e25033452f69c9d20fd03",
+      "bytes": 163323
+    },
+    {
+      "name": "ui-final/vat-ar-light-360.csv",
+      "sha256": "6d32ae7081bbc2d702b213dea2d1c857e686d010c07d51b1ef73fbdec795145a",
+      "bytes": 818
+    },
+    {
+      "name": "ui-final/vat-ar-light-360.png",
+      "sha256": "c8feed210d94f66954734c790f231dc0fee8aae61f9c79c6f146c4344061dab4",
+      "bytes": 143704
+    },
+    {
+      "name": "ui-final/vat-ar-light-390.csv",
+      "sha256": "6d32ae7081bbc2d702b213dea2d1c857e686d010c07d51b1ef73fbdec795145a",
+      "bytes": 818
+    },
+    {
+      "name": "ui-final/vat-ar-light-390.png",
+      "sha256": "cc3c427be2da06f08244c65351aa9bcb0982c3c9c0731693b8553daad4f47a5a",
+      "bytes": 144085
+    },
+    {
+      "name": "ui-final/vat-ar-light-430.csv",
+      "sha256": "6d32ae7081bbc2d702b213dea2d1c857e686d010c07d51b1ef73fbdec795145a",
+      "bytes": 818
+    },
+    {
+      "name": "ui-final/vat-ar-light-430.png",
+      "sha256": "6ad70afe6c9bf06d45c12c2e366d9929e02efe6aa8fa07ea892255dd6224e102",
+      "bytes": 141975
+    },
+    {
+      "name": "ui-final/vat-en-dark-1363.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "ui-final/vat-en-dark-1363.png",
+      "sha256": "419dc169f1cc641344321ceed66cb88279ea2547c0662a03917459af83cf4100",
+      "bytes": 146257
+    },
+    {
+      "name": "ui-final/vat-en-dark-360.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "ui-final/vat-en-dark-360.png",
+      "sha256": "395b2cdfe09ad1a6439c233740f617c70935f9d3e017b522bdf9d87a6258fb39",
+      "bytes": 129922
+    },
+    {
+      "name": "ui-final/vat-en-dark-390.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "ui-final/vat-en-dark-390.png",
+      "sha256": "019ece0934cc8eebafaa65fb9e43c75cc9ac89a2b64bbe91902c551b59204813",
+      "bytes": 129396
+    },
+    {
+      "name": "ui-final/vat-en-dark-430.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "ui-final/vat-en-dark-430.png",
+      "sha256": "22350e9a4e3b3b8e9c771409bee8c92666d3284829b4319a5a7ff76db7b64d43",
+      "bytes": 127380
+    },
+    {
+      "name": "ui-final/vat-en-light-1363.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "ui-final/vat-en-light-1363.png",
+      "sha256": "79d8f0fe0cf11d1b95e6e539f737293fe347575f639abf33fb36375e0a6f72f0",
+      "bytes": 143808
+    },
+    {
+      "name": "ui-final/vat-en-light-360.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "ui-final/vat-en-light-360.png",
+      "sha256": "79e82975555efaf8a5dabe971514caa39e4ffeee9cca13665cf61ee132c7585e",
+      "bytes": 126857
+    },
+    {
+      "name": "ui-final/vat-en-light-390.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "ui-final/vat-en-light-390.png",
+      "sha256": "e0661909c51e0fb9ca3ab8bc4b495574d6593a2b9bf98a271779981f46fdc506",
+      "bytes": 126442
+    },
+    {
+      "name": "ui-final/vat-en-light-430.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "ui-final/vat-en-light-430.png",
+      "sha256": "ddcfbf568aeebf03ae233471036f03712539885da4dc33d2bf6c194fe70341e7",
+      "bytes": 124366
+    },
+    {
+      "name": "vat-print-final/results.json",
+      "sha256": "ebf0b76792bb3369290dc56c9cbb688ea2a08eaae089bca9538bd36717a68537",
+      "bytes": 1382
+    },
+    {
+      "name": "vat-print-final/vat-ar-dark-1363.csv",
+      "sha256": "960ae9132afa9821925f73a7fc626d42ba3f9216a41293de6d4c453165c47c3a",
+      "bytes": 842
+    },
+    {
+      "name": "vat-print-final/vat-ar-dark-1363.png",
+      "sha256": "8920d9823671b1b73559850cfb806326d7d84391cc62d8a638caf67493469c7f",
+      "bytes": 168419
+    },
+    {
+      "name": "vat-print-final/vat-ar-dark.pdf",
+      "sha256": "0337529c25da2ecc2988ec82e7582b1670f045fad1be5962aea9cb2ad78a5b33",
+      "bytes": 239136
+    },
+    {
+      "name": "vat-print-final/vat-ar-light-1363.csv",
+      "sha256": "960ae9132afa9821925f73a7fc626d42ba3f9216a41293de6d4c453165c47c3a",
+      "bytes": 842
+    },
+    {
+      "name": "vat-print-final/vat-ar-light-1363.png",
+      "sha256": "93d098d2e7ea6edb25205dd320bbb1cebb39ca91944aeb86d2cd8a58e8484b2c",
+      "bytes": 166668
+    },
+    {
+      "name": "vat-print-final/vat-ar-light.pdf",
+      "sha256": "b4dfea467e6a54bf6ec32bcc8c0ab6a8e40505873567dd8fc15532472d13c143",
+      "bytes": 238058
+    },
+    {
+      "name": "vat-print-final/vat-en-dark-1363.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "vat-print-final/vat-en-dark-1363.png",
+      "sha256": "38533c3d6d671d8a7dd918812f81df6082b27f877a450c96e48ec25a48cf54e2",
+      "bytes": 146086
+    },
+    {
+      "name": "vat-print-final/vat-en-dark.pdf",
+      "sha256": "19a84836b7bf652b362e472a8de2de648f216b242a78387c0bd726daa2915f65",
+      "bytes": 65947
+    },
+    {
+      "name": "vat-print-final/vat-en-light-1363.csv",
+      "sha256": "5d62ffde8dde9db33e51ce1fb0ddd1051a7db18c433b89ea88f0d1f74a94952c",
+      "bytes": 495
+    },
+    {
+      "name": "vat-print-final/vat-en-light-1363.png",
+      "sha256": "03af2ddc73115c07a45605b5ee2a69351f510e8451cf427b30cbac65d75314cb",
+      "bytes": 144012
+    },
+    {
+      "name": "vat-print-final/vat-en-light.pdf",
+      "sha256": "bb3af175c15273b5b4142ef6a4d2af6308dd5ed62af2e6d9bf20d1ab93d706dc",
+      "bytes": 64913
+    },
+    {
+      "name": "vat-terms/overview-ar-dark-1363.csv",
+      "sha256": "d3ac76cc6c4fb65a0c36d8f2abd983209104265167b1af96901fbd28a41165c4",
+      "bytes": 939
+    },
+    {
+      "name": "vat-terms/overview-ar-dark-1363.png",
+      "sha256": "a94d0b70c9f9969fc77975d54ff0a89c0723cdc4fbad5a982d4a65ec4a5aecff",
+      "bytes": 108124
+    },
+    {
+      "name": "vat-terms/overview-ar-dark-360.csv",
+      "sha256": "d3ac76cc6c4fb65a0c36d8f2abd983209104265167b1af96901fbd28a41165c4",
+      "bytes": 939
+    },
+    {
+      "name": "vat-terms/overview-ar-dark-360.png",
+      "sha256": "7e9c0fdf949b5ed5be01ef5f51e2f972c2574d85b15bea3eb453f8bc7ad72eec",
+      "bytes": 88091
+    },
+    {
+      "name": "vat-terms/overview-ar-light-1363.csv",
+      "sha256": "d3ac76cc6c4fb65a0c36d8f2abd983209104265167b1af96901fbd28a41165c4",
+      "bytes": 939
+    },
+    {
+      "name": "vat-terms/overview-ar-light-1363.png",
+      "sha256": "b3c5d366ac16f1e9fdc4fba6c7fba9330637296dc2b3a97f8a7da6062473014a",
+      "bytes": 106730
+    },
+    {
+      "name": "vat-terms/overview-ar-light-360.csv",
+      "sha256": "d3ac76cc6c4fb65a0c36d8f2abd983209104265167b1af96901fbd28a41165c4",
+      "bytes": 939
+    },
+    {
+      "name": "vat-terms/overview-ar-light-360.png",
+      "sha256": "f6bf03884189399b61794aed8a4d41ddeb3d9deae099d3ca8f59868d4265aa00",
+      "bytes": 86072
+    },
+    {
+      "name": "vat-terms/overview-ar-light.pdf",
+      "sha256": "8639c1564efe5614c1556d41341d420d8dcb77bc5ef446cc1ffc63edfc2d3102",
+      "bytes": 220011
+    },
+    {
+      "name": "vat-terms/overview-en-dark-1363.csv",
+      "sha256": "361ed8752da7cb5443c3913ea3daabc890ef2b3e1e5a839f10c5b962b7f7533c",
+      "bytes": 582
+    },
+    {
+      "name": "vat-terms/overview-en-dark-1363.png",
+      "sha256": "e6c3c15ba90d9e184df178704d6a01b8fdc7b80d73c33e19390841c47bb82a5b",
+      "bytes": 101316
+    },
+    {
+      "name": "vat-terms/overview-en-dark-360.csv",
+      "sha256": "361ed8752da7cb5443c3913ea3daabc890ef2b3e1e5a839f10c5b962b7f7533c",
+      "bytes": 582
+    },
+    {
+      "name": "vat-terms/overview-en-dark-360.png",
+      "sha256": "e3e055eda83c29eff0e2c2821bde7d099d1f6906783a6f8dd4046a76eef14114",
+      "bytes": 83765
+    },
+    {
+      "name": "vat-terms/overview-en-light-1363.csv",
+      "sha256": "361ed8752da7cb5443c3913ea3daabc890ef2b3e1e5a839f10c5b962b7f7533c",
+      "bytes": 582
+    },
+    {
+      "name": "vat-terms/overview-en-light-1363.png",
+      "sha256": "e053f6c9cc6bdd939c1f58ecd64bb3e1a18f006083bb982252af1c8b7a47a408",
+      "bytes": 99652
+    },
+    {
+      "name": "vat-terms/overview-en-light-360.csv",
+      "sha256": "361ed8752da7cb5443c3913ea3daabc890ef2b3e1e5a839f10c5b962b7f7533c",
+      "bytes": 582
+    },
+    {
+      "name": "vat-terms/overview-en-light-360.png",
+      "sha256": "58523acb136fb2fc6164fbedbe36e87cbda9609977ff99c902d6ad08e4c9c688",
+      "bytes": 82050
+    },
+    {
+      "name": "vat-terms/overview-en-light.pdf",
+      "sha256": "1b2a4502544c8cfa4048b9becd0e75c25be95261b3b90104ce79032d9ad7f1d3",
+      "bytes": 65745
+    },
+    {
+      "name": "vat-terms/profit-ar-dark-1363.csv",
+      "sha256": "eed059eb44f63de2871dcd7c18bf0333c50e1f8ae0375f9fb21ace5e534cfb13",
+      "bytes": 1026
+    },
+    {
+      "name": "vat-terms/profit-ar-dark-1363.png",
+      "sha256": "f9b90d4bed07f960d683ced8940ba3af6e95f4fb62dab9db4061130159647433",
+      "bytes": 77003
+    },
+    {
+      "name": "vat-terms/profit-ar-dark-360.csv",
+      "sha256": "eed059eb44f63de2871dcd7c18bf0333c50e1f8ae0375f9fb21ace5e534cfb13",
+      "bytes": 1026
+    },
+    {
+      "name": "vat-terms/profit-ar-dark-360.png",
+      "sha256": "91f7b5d4eeaf813a5991b20b2b2e1bfcace6d39a19256ee5623adeb564b761a6",
+      "bytes": 66514
+    },
+    {
+      "name": "vat-terms/profit-ar-light-1363.csv",
+      "sha256": "eed059eb44f63de2871dcd7c18bf0333c50e1f8ae0375f9fb21ace5e534cfb13",
+      "bytes": 1026
+    },
+    {
+      "name": "vat-terms/profit-ar-light-1363.png",
+      "sha256": "f8b1f153618a98e8908fbd92827877ec8cef3594e153d63edc585c41de9fd64d",
+      "bytes": 75126
+    },
+    {
+      "name": "vat-terms/profit-ar-light-360.csv",
+      "sha256": "eed059eb44f63de2871dcd7c18bf0333c50e1f8ae0375f9fb21ace5e534cfb13",
+      "bytes": 1026
+    },
+    {
+      "name": "vat-terms/profit-ar-light-360.png",
+      "sha256": "b050481271ccd6662f1c036a21717e99a4b66e64e4d04fcbdfa2837eb8f570b9",
+      "bytes": 64580
+    },
+    {
+      "name": "vat-terms/profit-ar-light.pdf",
+      "sha256": "f840d5fd6aa7750a4e754fca7df84e92741721c78553cea82e870f764357f53c",
+      "bytes": 177646
+    },
+    {
+      "name": "vat-terms/profit-en-dark-1363.csv",
+      "sha256": "e3ec2743e96611f6b2a6d9d04c78a7cf49aa60e129ccf6b65893d81898f98ce1",
+      "bytes": 641
+    },
+    {
+      "name": "vat-terms/profit-en-dark-1363.png",
+      "sha256": "1f5dd077ac0f6713c8b09db0819ec59c48bca2de8df8fada8360e28be433b722",
+      "bytes": 74609
+    },
+    {
+      "name": "vat-terms/profit-en-dark-360.csv",
+      "sha256": "e3ec2743e96611f6b2a6d9d04c78a7cf49aa60e129ccf6b65893d81898f98ce1",
+      "bytes": 641
+    },
+    {
+      "name": "vat-terms/profit-en-dark-360.png",
+      "sha256": "51c081c5c3e4b62ca309c71024b1b48473fd0f4ed5aa3ba13f37cd9fdf75031e",
+      "bytes": 67760
+    },
+    {
+      "name": "vat-terms/profit-en-light-1363.csv",
+      "sha256": "e3ec2743e96611f6b2a6d9d04c78a7cf49aa60e129ccf6b65893d81898f98ce1",
+      "bytes": 641
+    },
+    {
+      "name": "vat-terms/profit-en-light-1363.png",
+      "sha256": "4f6f4e7b177777e2f5fe9fa605b37e677c71c92bdcec437ded165b84754f71b8",
+      "bytes": 72980
+    },
+    {
+      "name": "vat-terms/profit-en-light-360.csv",
+      "sha256": "e3ec2743e96611f6b2a6d9d04c78a7cf49aa60e129ccf6b65893d81898f98ce1",
+      "bytes": 641
+    },
+    {
+      "name": "vat-terms/profit-en-light-360.png",
+      "sha256": "740358064ef0120a176b505d51046701891a04e167120e0d30a705e6dae3c9e4",
+      "bytes": 65699
+    },
+    {
+      "name": "vat-terms/profit-en-light.pdf",
+      "sha256": "8d8c9c8546599539283b89322cc5a83beb69c3afa5150b065ff5b7546a6ab8bb",
+      "bytes": 46493
+    },
+    {
+      "name": "vat-terms/results.json",
+      "sha256": "4318ca501ff133c84d045b8aa5e8409c20614a6cd759c2f3f942343dc9dd1600",
+      "bytes": 3842
+    },
+    {
+      "name": "pdf-check.json",
+      "sha256": "13cb16ad004b85e5e9177e8bacce14f237cdaba674cb3a90b6068dd859e2e978",
+      "bytes": 2750
+    },
+    {
+      "name": "checks/targeted.log",
+      "sha256": "f4581233d04e112f4f1aa400bdfc5a2ad71aceae47ebf2c71d9b6ce380e1768e",
+      "bytes": 8294
+    },
+    {
+      "name": "checks/presentation-final.log",
+      "sha256": "827c4a828c4e4181ef2b7a483bf875b5fc68879ffd0e3bbb0b85e7f199a124a9",
+      "bytes": 466
+    },
+    {
+      "name": "checks/presentation-vat-final.log",
+      "sha256": "46c5ebed6be56fbd55a8b949d4ec3dd3465ac56085c4ff1ee1aa438980c2d23d",
+      "bytes": 533
+    },
+    {
+      "name": "checks/tsc.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "name": "checks/lint.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    }
+  ]
+}

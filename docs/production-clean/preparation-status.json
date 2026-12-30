@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-29T19:01:41.181526+00:00",
+  "updatedAt": "2026-12-30T06:53:59.469971+00:00",
   "report": {
     "fileName": "MASARAT_UAT36_REGRESSION_AR.md",
     "sha256": "2bf6079bf741053987be2c620c3f6b4354a7e0cfdf9b38600fdb5e065cbdff98",
@@ -148,11 +148,11 @@
     }
   ],
   "remaining": [
-    "Independent acceptance of F01, F02-L1 and R02-F01 on UAT-39; latest user UAT-38 remains 11 PASS / 4 FAIL / 2 PARTIAL",
-    "R01: historical attribution and comparable before/after provider CPU and sufficient current quota remain unverified",
-    "Actual independent clean production resource inventory and accepted application source still missing",
-    "Broader production readiness, commercial hosting plan, periodic backup and independent identity recovery still pending",
-    "R02: complete SME package, policies/classification and independent accounting review still pending"
+    "Independent retest of N01/N02 on UAT-40; latest user UAT-39 remains 14 PASS / 1 PARTIAL",
+    "Actual offline F01, physical mobile and negative A ownership checks not re-executed in UAT-39",
+    "R01: comparable before/after provider CPU and current monthly quota remain unverified; latest Functions screenshot is operational only",
+    "Complete SME package and independent accounting review remain pending",
+    "Actual clean production inventory and accepted source, capacity, identity recovery and periodic backups remain pending"
   ],
   "optionalP3Deferred": [
     "space utilization without detaching totals",
@@ -162,7 +162,7 @@
   ],
   "previewReadOnlyVerification": {
     "alias": "masarat-erp-preview-1339.vercel.app",
-    "deploymentId": "dpl_4n3g4tNxXBjuaeeLMLhD3rhe1z2X",
+    "deploymentId": "dpl_2uNSLah7xYdVapssVjMM2f5HwELY",
     "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
     "health": {
       "ok": true,
@@ -173,13 +173,14 @@
     "explicitDeploymentPerformed": true,
     "financialWrites": false
   },
-  "supersededForCurrentUatBy": "../uat-39-consolidated-followup.md",
+  "supersededForCurrentUatBy": "../uat-40-consolidated-followup.md",
   "currentUserUat": {
-    "report": "UAT-38",
-    "cases": 17,
-    "PASS": 11,
-    "FAIL": 4,
-    "PARTIAL": 2,
+    "report": "UAT-39",
+    "cases": 15,
+    "PASS": 14,
+    "confirmedFAIL": 0,
+    "PARTIAL": 1,
+    "N02OutsideCount": true,
     "R01": "OPEN/UNVERIFIED",
     "R02": "OPEN/PARTIAL"
   },
@@ -197,8 +198,8 @@
       "pages": 44
     }
   },
-  "previewBuild": "uat39-erp-f9e47770",
-  "runtimeVerificationRef": "../uat-39-verification.json",
+  "previewBuild": "uat40-erp-4f625d2d",
+  "runtimeVerificationRef": "../uat-40-verification.json",
   "existingProjectSettingsModified": false,
   "existingPreviewAliasUpdated": true
 }
