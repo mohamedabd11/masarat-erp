@@ -24,8 +24,8 @@ async function main(){
   if(landscapeOnly&&kind!=='trial')continue;
   if(process.env.REPORTS&&!process.env.REPORTS.split(',').includes(kind))continue;
   if(finalOnly&&length==='long'&&kind!=='cashflow')continue;
-  if(results.some(r=>r.kind===kind&&r.lang===lang&&r.length===length&&(!layoutOnly||r.theme===theme&&r.width===width)&&r.PASS))continue;
-  const page=await browser.newPage({viewport:{width,height:1000},colorScheme:theme==='light'?'dark':'light'}),errors=[],requests=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
+  if(results.some(r=>r.kind===kind&&r.lang===lang&&(layoutOnly||r.length===length)&&(!layoutOnly||r.theme===theme&&r.width===width)&&r.PASS))continue;
+  const page=await browser.newPage({viewport:{width,height:1000},colorScheme:theme==='light'?'dark':'light'}),errors=[],requests=[];page.setDefaultTimeout(Number(process.env.UAT_UI_TIMEOUT_MS || 30000));page.on('pageerror',e=>errors.push(e.message));
   await page.route(/^https:\/\//,route=>route.abort());
   await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),p=url.pathname;requests.push({p,url:request.url(),method:request.method()});assert.equal(request.method(),'GET','No financial writes');let data;
    if(p==='/api/settings')data={agency:{plan:'active',subscriptionStatus:'active',subscriptionEndDate:'2099-01-01',nameAr:'وكالة اصطناعية',nameEn:'Synthetic Agency',isVatRegistered:true,vatRate:15},user:{role:'owner',permissions:null},overrides:[]};

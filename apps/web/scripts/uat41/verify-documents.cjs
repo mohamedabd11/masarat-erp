@@ -25,7 +25,7 @@ async function main(){
  if(results.some(r=>r.kind===kind&&r.lang===lang&&r.theme===theme&&r.width===width&&r.PASS))continue;
  let releaseRates;
  const ratesReady=new Promise(resolve=>{releaseRates=resolve;});
- const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(12000);await page.route(/^https:\/\//,r=>r.abort());
+ const page=await browser.newPage({viewport:{width,height:1000}}),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(Number(process.env.UAT_UI_TIMEOUT_MS || 30000));await page.route(/^https:\/\//,r=>r.abort());
  await page.addInitScript(()=>{const getter=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow').get;Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{get(){const win=getter.call(this);if(win)win.print=()=>{window.printHTML=win.document.documentElement.outerHTML;window.printText=win.document.body.textContent;win.dispatchEvent(new Event('afterprint'));};return win;}});});
  await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),p=url.pathname;requests.push({p,method:request.method()});assert.equal(request.method(),'GET','No financial writes');let data;
  if(p==='/api/settings')data={agency,user:{role:'owner',permissions:null},overrides:[]};

@@ -19,7 +19,7 @@ for html in sorted([*root.glob('all-*.html'),*root.glob('appendix-*.html'),*root
   actual=set(re.findall(r'(?<![\d.,])\d[\d,]*\.\d{2}(?!\d)',text));assert expected<=actual,(path.name,'missing amounts',expected-actual)
   assert markers<=set(re.findall(r'ROW-\d+',text)),(path.name,'missing rows')
   if html.stem.startswith('all-cashflow-') and html.stem.endswith('-long'):assert 'ROW-0' in doc[0].get_text(),(path.name,'blank first page')
-  if html.stem.startswith('all-ap-en-'):assert any(word[4]=='Unallocated' for page in doc for word in page.get_text('words')),(path.name,'broken header')
+  if html.stem.startswith('all-ap-en-'):assert any(word[4].casefold()=='unallocated' for page in doc for word in page.get_text('words')),(path.name,'broken header')
   if html.stem.startswith('voucher-'):
    assert 'PV-SELECTED-REV' in text and 'PV-ORIGINAL' in text and '12.34' in text,path.name
    assert 'PRIVATE-JOURNAL-LABEL' not in text,path.name

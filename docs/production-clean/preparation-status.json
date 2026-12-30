@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-30T06:53:59.469971+00:00",
+  "updatedAt": "2026-12-30T17:39:26.136670+00:00",
   "report": {
     "fileName": "MASARAT_UAT36_REGRESSION_AR.md",
     "sha256": "2bf6079bf741053987be2c620c3f6b4354a7e0cfdf9b38600fdb5e065cbdff98",
@@ -148,11 +148,10 @@
     }
   ],
   "remaining": [
-    "Independent retest of N01/N02 on UAT-40; latest user UAT-39 remains 14 PASS / 1 PARTIAL",
-    "Actual offline F01, physical mobile and negative A ownership checks not re-executed in UAT-39",
-    "R01: comparable before/after provider CPU and current monthly quota remain unverified; latest Functions screenshot is operational only",
-    "Complete SME package and independent accounting review remain pending",
-    "Actual clean production inventory and accepted source, capacity, identity recovery and periodic backups remain pending"
+    "Independent reacceptance of updated UAT-42 UI findings on uat43-erp-7c07c3b8; prior independent result remains 25 PASS / 3 PARTIAL / 0 FAIL out of 28",
+    "R01: comparable provider CPU and current quota unverified",
+    "R02: qualified accounting review and complete applicable IFRS for SMEs package pending",
+    "Clean production resources, verified separation, approved genuine opening data and release approval pending"
   ],
   "optionalP3Deferred": [
     "space utilization without detaching totals",
@@ -161,28 +160,29 @@
     "agency-supplied logo quality"
   ],
   "previewReadOnlyVerification": {
-    "alias": "masarat-erp-preview-1339.vercel.app",
-    "deploymentId": "dpl_2uNSLah7xYdVapssVjMM2f5HwELY",
+    "deploymentId": "dpl_GhEUxLrh7qCCeJoSYpxaPp42iWCM",
     "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
-    "health": {
+    "stableAlias": "masarat-erp-preview-1339.vercel.app",
+    "publicDatabaseHealth": {
       "ok": true,
       "db": "connected",
       "missing": [],
       "fix": null
     },
-    "explicitDeploymentPerformed": true,
-    "financialWrites": false
+    "liveABFinancialBaselineUnchanged": true,
+    "totalProtectedFinancialReads": 12
   },
-  "supersededForCurrentUatBy": "../uat-40-consolidated-followup.md",
+  "supersededForCurrentUatBy": "../uat-43-consolidated-followup.md",
   "currentUserUat": {
-    "report": "UAT-39",
-    "cases": 15,
-    "PASS": 14,
+    "report": "UAT-42",
+    "testedBuild": "uat42-erp-40105f16",
+    "cases": 28,
+    "PASS": 25,
     "confirmedFAIL": 0,
-    "PARTIAL": 1,
-    "N02OutsideCount": true,
+    "PARTIAL": 3,
+    "additionalDesignItemsNotCases": 26,
     "R01": "OPEN/UNVERIFIED",
-    "R02": "OPEN/PARTIAL"
+    "R02": "OPEN"
   },
   "productionSourceApproved": false,
   "historicalReportAtPreparation": {
@@ -198,8 +198,15 @@
       "pages": 44
     }
   },
-  "previewBuild": "uat40-erp-4f625d2d",
-  "runtimeVerificationRef": "../uat-40-verification.json",
+  "previewBuild": "uat43-erp-7c07c3b8",
+  "runtimeVerificationRef": "../uat-43-verification.json",
   "existingProjectSettingsModified": false,
-  "existingPreviewAliasUpdated": true
+  "existingPreviewAliasUpdated": true,
+  "historicalRemainingBeforeUat43": [
+    "Independent retest of N01/N02 on UAT-40; latest user UAT-39 remains 14 PASS / 1 PARTIAL",
+    "Actual offline F01, physical mobile and negative A ownership checks not re-executed in UAT-39",
+    "R01: comparable before/after provider CPU and current monthly quota remain unverified; latest Functions screenshot is operational only",
+    "Complete SME package and independent accounting review remain pending",
+    "Actual clean production inventory and accepted source, capacity, identity recovery and periodic backups remain pending"
+  ]
 }

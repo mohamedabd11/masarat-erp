@@ -1,0 +1,200 @@
+{
+  "recordedAt": "2026-12-30T17:38:10.909391+00:00",
+  "runtimeSourceCommit": "7c07c3b8f63fb60b7bdd2a62c24175562d6c2412",
+  "buildId": "uat43-erp-7c07c3b8",
+  "latestIndependentUserUat": {
+    "id": "UAT-42",
+    "report": "MASARAT_UAT42_REGRESSION_AR_UPDATED.md",
+    "sha256": "359612a3cf1ea9ecc7e31eb55106d127394553528d068b97909329b75ea26cc0",
+    "testedBuild": "uat42-erp-40105f16",
+    "cases": 28,
+    "PASS": 25,
+    "PARTIAL": 3,
+    "FAIL": 0,
+    "additionalDesignReviewItems": 26,
+    "designItemsNotAdditionalUatCases": true
+  },
+  "developerTesting": {
+    "uniquePassedCases": 184,
+    "files": 11,
+    "fullSuiteRerun": false,
+    "prior1618NotRecounted": true,
+    "targetedIntegrationAndUtilityCases": 134,
+    "presentationCurrencyAndPrintCases": 50,
+    "postControlsRetry": {
+      "passed": 1,
+      "notAdditionalCase": true,
+      "reason": "Local 5-second timeout; passed with the existing targeted-suite 30-second deadline"
+    },
+    "typeScriptNoEmit": true,
+    "scopedEslint": {
+      "errors": 0,
+      "existingWarnings": 1
+    },
+    "financialApiAndPackagesTreesUnchangedFrom353e0e3": true
+  },
+  "browser": {
+    "groups": {
+      "reports": {
+        "passed": 48,
+        "data": "synthetic GET fixtures",
+        "writes": 0
+      },
+      "currencyAndVoucher": {
+        "passed": 32,
+        "data": "synthetic GET fixtures",
+        "writes": 0
+      },
+      "documents": {
+        "passed": 56,
+        "data": "synthetic GET fixtures",
+        "writes": 0
+      },
+      "responsiveReports": {
+        "passed": 48,
+        "data": "synthetic GET fixtures",
+        "writes": 0
+      },
+      "responsiveCurrencies": {
+        "passed": 24,
+        "data": "synthetic GET fixtures",
+        "writes": 0
+      },
+      "landscape": {
+        "passed": 4,
+        "data": "synthetic GET fixtures",
+        "writes": 0
+      },
+      "equityFinalRecheck": {
+        "passed": 4,
+        "data": "synthetic GET fixtures",
+        "writes": 0
+      }
+    },
+    "uniqueCases": 212,
+    "finalEquityRechecks": 4,
+    "executionsCounted": 216,
+    "userUatPerformed": false,
+    "applicationPolicyHeadersApplied": true,
+    "localLoadTimeoutRecovery": "Some local navigations timed out at 10/12 seconds. The same application source was resumed at 30 seconds; assertions retained. Duplicate checkpoint rows excluded. No latency or provider CPU result claimed.",
+    "longRowsPurpose": "Synthetic long rows test pagination and value retention; accounting arithmetic is checked separately by isolated integration/CSV cases and bounded live comparisons."
+  },
+  "pdf": {
+    "files": 148,
+    "pages": 351,
+    "mainFiles": 140,
+    "landscapeFiles": 8,
+    "allMainPagesCheckedForValuesMarkersCountersBounds": true,
+    "landscapePagesCheckedForAmountsCountersBounds": true,
+    "completeUnallocatedWordChecked": true,
+    "shortCashflowOnePage": true,
+    "localChromiumOnly": true,
+    "nativeUserPrintReplaced": false
+  },
+  "inventory": {
+    "baseline": "353e0e3",
+    "routes": [
+      "src/app/[locale]/(auth)/action/page.tsx",
+      "src/app/[locale]/(auth)/auth/action/page.tsx",
+      "src/app/[locale]/(auth)/login/page.tsx",
+      "src/app/[locale]/(auth)/register/page.tsx",
+      "src/app/[locale]/(dashboard)/accounting/page.tsx",
+      "src/app/[locale]/(dashboard)/audit-log/page.tsx",
+      "src/app/[locale]/(dashboard)/banking/page.tsx",
+      "src/app/[locale]/(dashboard)/bookings/[id]/page.tsx",
+      "src/app/[locale]/(dashboard)/bookings/[id]/print/page.tsx",
+      "src/app/[locale]/(dashboard)/bookings/new/page.tsx",
+      "src/app/[locale]/(dashboard)/bookings/page.tsx",
+      "src/app/[locale]/(dashboard)/cheques/page.tsx",
+      "src/app/[locale]/(dashboard)/customers/[id]/page.tsx",
+      "src/app/[locale]/(dashboard)/customers/new/page.tsx",
+      "src/app/[locale]/(dashboard)/customers/page.tsx",
+      "src/app/[locale]/(dashboard)/dashboard/page.tsx",
+      "src/app/[locale]/(dashboard)/employees/page.tsx",
+      "src/app/[locale]/(dashboard)/flights/page.tsx",
+      "src/app/[locale]/(dashboard)/group-trips/[id]/page.tsx",
+      "src/app/[locale]/(dashboard)/group-trips/page.tsx",
+      "src/app/[locale]/(dashboard)/help/page.tsx",
+      "src/app/[locale]/(dashboard)/hotels/page.tsx",
+      "src/app/[locale]/(dashboard)/insurance/page.tsx",
+      "src/app/[locale]/(dashboard)/invoices/[id]/page.tsx",
+      "src/app/[locale]/(dashboard)/invoices/[id]/print/page.tsx",
+      "src/app/[locale]/(dashboard)/invoices/page.tsx",
+      "src/app/[locale]/(dashboard)/packages/page.tsx",
+      "src/app/[locale]/(dashboard)/payments/[paymentId]/page.tsx",
+      "src/app/[locale]/(dashboard)/payments/page.tsx",
+      "src/app/[locale]/(dashboard)/pnr/page.tsx",
+      "src/app/[locale]/(dashboard)/quotes/page.tsx",
+      "src/app/[locale]/(dashboard)/receipt-vouchers/page.tsx",
+      "src/app/[locale]/(dashboard)/reports/page.tsx",
+      "src/app/[locale]/(dashboard)/services/[type]/page.tsx",
+      "src/app/[locale]/(dashboard)/settings/page.tsx",
+      "src/app/[locale]/(dashboard)/settings/zatca-developer/[id]/page.tsx",
+      "src/app/[locale]/(dashboard)/supplier-payments/[id]/page.tsx",
+      "src/app/[locale]/(dashboard)/supplier-payments/page.tsx",
+      "src/app/[locale]/(dashboard)/suppliers/[id]/page.tsx",
+      "src/app/[locale]/(dashboard)/suppliers/page.tsx",
+      "src/app/[locale]/(dashboard)/tickets/page.tsx",
+      "src/app/[locale]/(dashboard)/umrah/page.tsx",
+      "src/app/[locale]/(dashboard)/visas/page.tsx",
+      "src/app/[locale]/admin/page.tsx",
+      "src/app/[locale]/page.tsx"
+    ],
+    "routeCount": 45,
+    "uiFiles": 137,
+    "textEntries": 8074,
+    "localeKeys": {
+      "ar": 216,
+      "en": 216,
+      "missingAr": [],
+      "missingEn": []
+    },
+    "limitations": "Source inventory identifies paths and text, not live appearance, translation quality, or acceptance. No financial calculations or permissions inferred."
+  },
+  "liveReadOnly": {
+    "phase": "readonly-final",
+    "deploymentId": "dpl_GhEUxLrh7qCCeJoSYpxaPp42iWCM",
+    "checks": [
+      {
+        "identity": "A",
+        "path": "/api/invoices",
+        "status": 200
+      },
+      {
+        "identity": "A",
+        "path": "/api/accounting/journal",
+        "status": 200
+      },
+      {
+        "identity": "A",
+        "path": "/api/accounting/trial-balance",
+        "status": 200
+      },
+      {
+        "identity": "B",
+        "path": "/api/invoices",
+        "status": 200
+      },
+      {
+        "identity": "B",
+        "path": "/api/accounting/journal",
+        "status": 200
+      },
+      {
+        "identity": "B",
+        "path": "/api/accounting/trial-balance",
+        "status": 200
+      }
+    ],
+    "financialWrites": false,
+    "balancesAndJournalsUnchanged": true,
+    "protectedReads": 6,
+    "totalProtectedFinancialReadsBeforeAndAfter": 12,
+    "userUatPerformed": false
+  },
+  "releaseDecision": "NO-GO",
+  "R01": "OPEN; no comparable provider CPU measurement",
+  "R02": "OPEN; qualified accountant review and complete applicable SME package",
+  "cleanProduction": "OPEN; no production resources or launch",
+  "productionChanged": false
+}

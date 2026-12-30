@@ -1,0 +1,1092 @@
+{
+  "sourceCommit": "7c07c3b8f63fb60b7bdd2a62c24175562d6c2412",
+  "onlySyntheticEvidence": true,
+  "privateFilesIncluded": false,
+  "entries": [
+    {
+      "file": "reports/all-ap-ar-long-A4.pdf",
+      "bytes": 131002,
+      "sha256": "2a52d136ff64256e50e9920f353648dd18706600b204ab1bcb2cda1ec8a4409a"
+    },
+    {
+      "file": "reports/all-ap-ar-long-Letter.pdf",
+      "bytes": 130901,
+      "sha256": "77056b5258186237d22a23727cdc46a366ffa9254af0415a74b11d5f0fb2a8c2"
+    },
+    {
+      "file": "reports/all-ap-ar-short-A4.pdf",
+      "bytes": 118909,
+      "sha256": "63280c448d6ed77a26cc17526b41df9520a9de8c76a33bd4fccd755f24829be9"
+    },
+    {
+      "file": "reports/all-ap-ar-short-Letter.pdf",
+      "bytes": 118888,
+      "sha256": "ac045ab09628640a7fde4381590fceca98a5d6fa248be11b125e9503f527bf1d"
+    },
+    {
+      "file": "reports/all-ap-en-long-A4.pdf",
+      "bytes": 54857,
+      "sha256": "20d425bee3580ee2c1a54b6c5b0c3527a25c6fa8932105d752fe29c9daf3aedc"
+    },
+    {
+      "file": "reports/all-ap-en-long-Letter.pdf",
+      "bytes": 56669,
+      "sha256": "c17c29044d882428138230128203a7c75a6c293e86f3463a329f813778068f08"
+    },
+    {
+      "file": "reports/all-ap-en-short-A4.pdf",
+      "bytes": 43483,
+      "sha256": "3c57b81c3b2b69f4706135a98f159730fd7df1bee9b09931269fdb8ba4a8b5e8"
+    },
+    {
+      "file": "reports/all-ap-en-short-Letter.pdf",
+      "bytes": 43457,
+      "sha256": "f0950bbd90a4963d21dc58b71d91e185fb6afac037166dc81700ae3597d9f9c9"
+    },
+    {
+      "file": "reports/all-ar-ar-long-A4.pdf",
+      "bytes": 169952,
+      "sha256": "4fa1a831b212a116b0e27dd4af7e8efdfd2b3a6fc7e599d1cac3986af56c118d"
+    },
+    {
+      "file": "reports/all-ar-ar-long-Letter.pdf",
+      "bytes": 172367,
+      "sha256": "75939aa4475cea898ecba1fa210498af5dbb3cacd3db87aef8e2cc7897b0695d"
+    },
+    {
+      "file": "reports/all-ar-ar-short-A4.pdf",
+      "bytes": 161226,
+      "sha256": "725439998474caa7f740c45e8b654fa2348020b64284d4ac2b706152327dd35c"
+    },
+    {
+      "file": "reports/all-ar-ar-short-Letter.pdf",
+      "bytes": 161210,
+      "sha256": "5b5e1877e740760a87abfa090e9f33502170fc92b0dbff41e748192a72ba5f81"
+    },
+    {
+      "file": "reports/all-ar-en-long-A4.pdf",
+      "bytes": 71898,
+      "sha256": "d152ea9d899643facc3e46702da1aa64bbb89ec2305f32d6da70662f86beccf8"
+    },
+    {
+      "file": "reports/all-ar-en-long-Letter.pdf",
+      "bytes": 73522,
+      "sha256": "6dc68104df84a15297850877283c3198e352f8bb9830bbbb2566e83aa6bc166e"
+    },
+    {
+      "file": "reports/all-ar-en-short-A4.pdf",
+      "bytes": 61576,
+      "sha256": "1add139378a29a215e0cbbeeaf66a41fb1b938310b5f46b899c44fddd4e71dca"
+    },
+    {
+      "file": "reports/all-ar-en-short-Letter.pdf",
+      "bytes": 61551,
+      "sha256": "3417f6591e0bad80908a54e5cb4e197c624f67b97cc9cc87212440eec9c9e2df"
+    },
+    {
+      "file": "reports/all-booking-profit-ar-long-A4.pdf",
+      "bytes": 166592,
+      "sha256": "d6d6783e94517db438e8630a6e7e87be70fc1ff9d635cf561636ae6658214adc"
+    },
+    {
+      "file": "reports/all-booking-profit-ar-long-Letter.pdf",
+      "bytes": 169061,
+      "sha256": "0bea0d1c7434a69451a84a586016ed6c268e36828c0535004a5f537a1dc1c982"
+    },
+    {
+      "file": "reports/all-booking-profit-ar-short-A4.pdf",
+      "bytes": 154468,
+      "sha256": "0936c0553b0633181980755087c8f7084666fab9b033b01b83806ef8fd142657"
+    },
+    {
+      "file": "reports/all-booking-profit-ar-short-Letter.pdf",
+      "bytes": 154443,
+      "sha256": "c6fb496bcebadbd42a02cabf5b4c43c7ac3f642fb492015a4881a2a613516442"
+    },
+    {
+      "file": "reports/all-booking-profit-en-long-A4.pdf",
+      "bytes": 56717,
+      "sha256": "e40443b2e67f3154da88a1add020d8375fa7627ea987e8f5ef65a26189933215"
+    },
+    {
+      "file": "reports/all-booking-profit-en-long-Letter.pdf",
+      "bytes": 56685,
+      "sha256": "a6aa68e252d37fc0a09d109644dbb52dfe049ca2c4e359174f57a9afa4eac39f"
+    },
+    {
+      "file": "reports/all-booking-profit-en-short-A4.pdf",
+      "bytes": 47163,
+      "sha256": "cf396b70012e925361ca8259e612b272d386f6bc6989c76b7d0f378d742080d3"
+    },
+    {
+      "file": "reports/all-booking-profit-en-short-Letter.pdf",
+      "bytes": 47157,
+      "sha256": "079e4516ae3203143f3202a596e216d31ffe991bd5cdd6cb22406263898549f9"
+    },
+    {
+      "file": "reports/all-bs-ar-long-A4.pdf",
+      "bytes": 153850,
+      "sha256": "a92802304b015630d45a28b2a692986fa189997d6b3bf625b4bb5a6110787dab"
+    },
+    {
+      "file": "reports/all-bs-ar-long-Letter.pdf",
+      "bytes": 156024,
+      "sha256": "19eb1f07935dafe0483b659f55443380fb64c58ee1061d7940ff0016bb33798b"
+    },
+    {
+      "file": "reports/all-bs-ar-short-A4.pdf",
+      "bytes": 141046,
+      "sha256": "a05b6adbaaeeaee317b9a92291f250401fac788f76071c91ba162cfca50963f8"
+    },
+    {
+      "file": "reports/all-bs-ar-short-Letter.pdf",
+      "bytes": 141032,
+      "sha256": "04b709d0f53a64cc61c7558ebf26ec95021f8c230cb98eb9b1ba8410aca70503"
+    },
+    {
+      "file": "reports/all-bs-en-long-A4.pdf",
+      "bytes": 60634,
+      "sha256": "a84a602ad415ab0fa5ead077157751f9f55179d2d44536fb617a8fa3663bd27f"
+    },
+    {
+      "file": "reports/all-bs-en-long-Letter.pdf",
+      "bytes": 60645,
+      "sha256": "2c0e211f8d039cba98f427f39894c2ffe0c73117dc38781d528bb73d4ec52f11"
+    },
+    {
+      "file": "reports/all-bs-en-short-A4.pdf",
+      "bytes": 52104,
+      "sha256": "b53430ad24e1e487548c753bcf687ffded1d68ef17b46cf1154b91ef8a09c3d7"
+    },
+    {
+      "file": "reports/all-bs-en-short-Letter.pdf",
+      "bytes": 52095,
+      "sha256": "5e75083774ae9d2658d4ed2f623a28336649bbab177930ec3bca436c26080ae4"
+    },
+    {
+      "file": "reports/all-cashflow-ar-long-A4.pdf",
+      "bytes": 159601,
+      "sha256": "0fbd3bce4b8d7efff0e077ebb0d9bdc85f5b6bb1dc92eee6971664243a030fb4"
+    },
+    {
+      "file": "reports/all-cashflow-ar-long-Letter.pdf",
+      "bytes": 159576,
+      "sha256": "f82da7bf6a939c20efc664ebce5bd6a2670a70281063b36e51e0f47c253d0fc7"
+    },
+    {
+      "file": "reports/all-cashflow-ar-short-A4.pdf",
+      "bytes": 152843,
+      "sha256": "5952550a10fbe79f8123037211cb4039c20dc9e805265dbf93ad810b8e11fb7a"
+    },
+    {
+      "file": "reports/all-cashflow-ar-short-Letter.pdf",
+      "bytes": 152824,
+      "sha256": "eeb50c102325df5a12de753763e6c50e4a0609eb68636488e1f3a2d7719ea476"
+    },
+    {
+      "file": "reports/all-cashflow-en-long-A4.pdf",
+      "bytes": 54539,
+      "sha256": "92ac319e42f3a3f7fcf8fbe4c0810e6da29f3d32bed9d7dc7b42f22e7edc534e"
+    },
+    {
+      "file": "reports/all-cashflow-en-long-Letter.pdf",
+      "bytes": 54598,
+      "sha256": "ee7cd01d43c1abf7cc9540a17cad4fee360ae3d7083a21360374b3b214847588"
+    },
+    {
+      "file": "reports/all-cashflow-en-short-A4.pdf",
+      "bytes": 49785,
+      "sha256": "b520894568f6757f107ad37b3c70603b3e809ad094eaed47cf93a8a3c3675e20"
+    },
+    {
+      "file": "reports/all-cashflow-en-short-Letter.pdf",
+      "bytes": 49792,
+      "sha256": "191628c63df98132425db51da9490e822fe105b65154eca26e0156d636687d12"
+    },
+    {
+      "file": "reports/all-equity-ar-long-A4.pdf",
+      "bytes": 177060,
+      "sha256": "d062d53e5e6dcb12c3479249ed67afe69baf982767235dbebb0ce20c99431c5c"
+    },
+    {
+      "file": "reports/all-equity-ar-long-Letter.pdf",
+      "bytes": 179621,
+      "sha256": "974b8394e022a7fa40f0b9961af94471d0a97fef4a3478e443c082e354cad9b9"
+    },
+    {
+      "file": "reports/all-equity-ar-short-A4.pdf",
+      "bytes": 162093,
+      "sha256": "b3a88c3d00ce7b1544662a965565bc5fffb6f2c5efe7baed1aa18f79a7bd95ff"
+    },
+    {
+      "file": "reports/all-equity-ar-short-Letter.pdf",
+      "bytes": 162079,
+      "sha256": "c69458b8ef079f01369809b2893863616af144143cd224067190f9a084ae8c6c"
+    },
+    {
+      "file": "reports/all-equity-en-long-A4.pdf",
+      "bytes": 66105,
+      "sha256": "45c57fe65a1a986524989a46ad4d29e124a3789c2490d1c284bfb709253041e3"
+    },
+    {
+      "file": "reports/all-equity-en-long-Letter.pdf",
+      "bytes": 66056,
+      "sha256": "436aa55316ee67556f85074bdb0a7bc15f013b22fc99c23e2c3a516cd54a10d7"
+    },
+    {
+      "file": "reports/all-equity-en-short-A4.pdf",
+      "bytes": 56486,
+      "sha256": "ad73e713ed061350b8e0d93a901ac881985ed5701e21c1d1e8dfb21fe02b22d0"
+    },
+    {
+      "file": "reports/all-equity-en-short-Letter.pdf",
+      "bytes": 56474,
+      "sha256": "5e2468509415229d0e84c605df0ba64a8f1eaa0de244510568aa751e1bfeb95a"
+    },
+    {
+      "file": "reports/all-overview-ar-long-A4.pdf",
+      "bytes": 221477,
+      "sha256": "e404095718304824eabcf1410a5171777377f55c61e8a67be7a0ee5a49a328d1"
+    },
+    {
+      "file": "reports/all-overview-ar-long-Letter.pdf",
+      "bytes": 222524,
+      "sha256": "0e8bcc61929b95caa61d59a9c8bd09707f85867e1dfdada56d053eb5f5103942"
+    },
+    {
+      "file": "reports/all-overview-ar-short-A4.pdf",
+      "bytes": 221477,
+      "sha256": "25b4f5e095658b8077e23f98380868814af2236e59f849a41e01fc479f78956e"
+    },
+    {
+      "file": "reports/all-overview-ar-short-Letter.pdf",
+      "bytes": 222524,
+      "sha256": "a8425605ce8b1f9dbd615593059e0612b55eed6b5d280a480e3e133c34914aa5"
+    },
+    {
+      "file": "reports/all-overview-en-long-A4.pdf",
+      "bytes": 76281,
+      "sha256": "f4138ab261c1e2ca1232b459a94c88f4ded7e15969374f71ac9d94e07e5bd1b5"
+    },
+    {
+      "file": "reports/all-overview-en-long-Letter.pdf",
+      "bytes": 76283,
+      "sha256": "430c70c76835753e039e27d1bfcb067a6cc330b91b41e41c5c4dd65e24fff3f9"
+    },
+    {
+      "file": "reports/all-overview-en-short-A4.pdf",
+      "bytes": 76281,
+      "sha256": "68033c9546dbf0dd402b4d665d2d11898cf1af6408aa408a651ce8fc69844384"
+    },
+    {
+      "file": "reports/all-overview-en-short-Letter.pdf",
+      "bytes": 76283,
+      "sha256": "42feeaaa15109769538c8324255a14e051e7c106e0ce3a9a7ee2fa2b879db58b"
+    },
+    {
+      "file": "reports/all-pl-ar-long-A4.pdf",
+      "bytes": 165564,
+      "sha256": "ad110e37a9cb9b8aa52b14deb4a4880a02fae20f2c4b911820b185bedaf9104a"
+    },
+    {
+      "file": "reports/all-pl-ar-long-Letter.pdf",
+      "bytes": 167653,
+      "sha256": "1a0cf357f61ce5e852d32c402f8123d46f35e532b9396f8742a740be10f6e70a"
+    },
+    {
+      "file": "reports/all-pl-ar-short-A4.pdf",
+      "bytes": 152715,
+      "sha256": "9b867445ddf7ba5e44c7e1a287ce7002a0eaa2bdd34a3ff424b1baa97a01db14"
+    },
+    {
+      "file": "reports/all-pl-ar-short-Letter.pdf",
+      "bytes": 152693,
+      "sha256": "ddec4849643d684b5cc0dd46cab2c60922b1029beeb928b9f175562ca7ef1c05"
+    },
+    {
+      "file": "reports/all-pl-en-long-A4.pdf",
+      "bytes": 65473,
+      "sha256": "06dd2d6d14557426e558559c394c1a5e9d4769bc20ac5298b387e14e67d57166"
+    },
+    {
+      "file": "reports/all-pl-en-long-Letter.pdf",
+      "bytes": 65461,
+      "sha256": "63443c7e9aa9c61abb212cbb3c5d03645d37897cf23c9b05136653597d39c367"
+    },
+    {
+      "file": "reports/all-pl-en-short-A4.pdf",
+      "bytes": 57433,
+      "sha256": "9e5a21ff61798633e2f9ab9545719af86e15116c04c8569cc84484399258af27"
+    },
+    {
+      "file": "reports/all-pl-en-short-Letter.pdf",
+      "bytes": 57406,
+      "sha256": "9ababe02cd92a99f58af01c220c4de036cc18746e92f0f68447c619d99744abc"
+    },
+    {
+      "file": "reports/all-profit-ar-long-A4.pdf",
+      "bytes": 181926,
+      "sha256": "b46c70e21234470e0a8d64bf5d042f55fff2ef7abf9bbacdd75c07cdf37b133e"
+    },
+    {
+      "file": "reports/all-profit-ar-long-Letter.pdf",
+      "bytes": 184360,
+      "sha256": "e798037445f02e43c792f19b2813b8124b309b0a1cb21e1f6a5ff9aa853d2067"
+    },
+    {
+      "file": "reports/all-profit-ar-short-A4.pdf",
+      "bytes": 181926,
+      "sha256": "9bc189c3a85c8f34ed3139b0f522adf63ae6e4d692e9fec6e7909df70615c82a"
+    },
+    {
+      "file": "reports/all-profit-ar-short-Letter.pdf",
+      "bytes": 184360,
+      "sha256": "82e64827287208dcec87558d230f5bb4f933b943f416d298467868cc325f2aaf"
+    },
+    {
+      "file": "reports/all-profit-en-long-A4.pdf",
+      "bytes": 58479,
+      "sha256": "12d80406aad69c7a382d858eb87afb1f51f586256e68ed53bc374781a72ebd05"
+    },
+    {
+      "file": "reports/all-profit-en-long-Letter.pdf",
+      "bytes": 58475,
+      "sha256": "44f6e823141b66e72cf5387a4bca5e9b60735f47a8cd565c1791fe76a561d23c"
+    },
+    {
+      "file": "reports/all-profit-en-short-A4.pdf",
+      "bytes": 58479,
+      "sha256": "0416c830a36ec26ca54c11227cf3a2f4abcaf404557c1db17aad0cb16745768a"
+    },
+    {
+      "file": "reports/all-profit-en-short-Letter.pdf",
+      "bytes": 58475,
+      "sha256": "017ab07157bcac8f162365e37c4b8dcf38b72e14ec240b8af1e8bfdb502a08e3"
+    },
+    {
+      "file": "reports/all-supplier-profit-ar-long-A4.pdf",
+      "bytes": 158460,
+      "sha256": "22939b226aceda45d9233f82a00371afd0e928138bdb861f5191dd5aa7262751"
+    },
+    {
+      "file": "reports/all-supplier-profit-ar-long-Letter.pdf",
+      "bytes": 158357,
+      "sha256": "d7280127e3b733795c7a848e8a641ce8ad28481e63c21548bf0d19bf3de0ebe1"
+    },
+    {
+      "file": "reports/all-supplier-profit-ar-short-A4.pdf",
+      "bytes": 145953,
+      "sha256": "ac70c2b54f93ad87ebc8b0d0c163e1ee3b7e5150a235ca06ba5899d627c800df"
+    },
+    {
+      "file": "reports/all-supplier-profit-ar-short-Letter.pdf",
+      "bytes": 145967,
+      "sha256": "18d051c1aae906b4ad0f1f55e742b2131b28c31aaa985c8d0ecdd2269e1bf41c"
+    },
+    {
+      "file": "reports/all-supplier-profit-en-long-A4.pdf",
+      "bytes": 57367,
+      "sha256": "e83996bbdca41a3e81efe9da2d3bc88a56a0e8a4423c5e5bf1b1eb25ff11275a"
+    },
+    {
+      "file": "reports/all-supplier-profit-en-long-Letter.pdf",
+      "bytes": 57755,
+      "sha256": "0215a40da8e919c6d3f387da5109188a61e381b9f11ece46ed572ac8c329159d"
+    },
+    {
+      "file": "reports/all-supplier-profit-en-short-A4.pdf",
+      "bytes": 44665,
+      "sha256": "928a87d759a818768788dfdcb811139e4e356acc2663050399edf1a103f910a7"
+    },
+    {
+      "file": "reports/all-supplier-profit-en-short-Letter.pdf",
+      "bytes": 44646,
+      "sha256": "11a302efbf8f93478b57382b61f1ece475f26fdaa86ccc4531a89a1ba204dc4a"
+    },
+    {
+      "file": "reports/all-trial-ar-long-A4.pdf",
+      "bytes": 183543,
+      "sha256": "6a63de00b32d26f03338db7efd760584d3b0d618db61ed3bcd51a1ea5bcbc6b4"
+    },
+    {
+      "file": "reports/all-trial-ar-long-Letter.pdf",
+      "bytes": 186385,
+      "sha256": "28ea83841d5ddfeff658232ab6ec32e235162a9641bf815740aefc7e531fa5f2"
+    },
+    {
+      "file": "reports/all-trial-ar-short-A4.pdf",
+      "bytes": 163747,
+      "sha256": "1c5d1a47222e38324b73ae011a3885aaf30f3023c83daadcc6929c37901ed955"
+    },
+    {
+      "file": "reports/all-trial-ar-short-Letter.pdf",
+      "bytes": 163722,
+      "sha256": "7ea69523b610668c8105cb58702a0840388acc29a9d1f347f8f87a744f6df8d5"
+    },
+    {
+      "file": "reports/all-trial-en-long-A4.pdf",
+      "bytes": 76805,
+      "sha256": "c5872de4210cfb19b9748f6635bcaef759470a2fece2e3ce5e0e8de46bd564cb"
+    },
+    {
+      "file": "reports/all-trial-en-long-Letter.pdf",
+      "bytes": 76762,
+      "sha256": "3d432f4998f5380184901f971c7a5b823c3704e33c2c9dd21001a32ecf95b82c"
+    },
+    {
+      "file": "reports/all-trial-en-short-A4.pdf",
+      "bytes": 59497,
+      "sha256": "ab9c6de1408477f17bbfe5ec947cdab663aba42a9d306469ef531530d5d1e47d"
+    },
+    {
+      "file": "reports/all-trial-en-short-Letter.pdf",
+      "bytes": 59458,
+      "sha256": "e499d43a719c0e3f7cefc71198775386723d06803441cdb591e1ece23e12d6d5"
+    },
+    {
+      "file": "reports/all-vat-ar-long-A4.pdf",
+      "bytes": 239743,
+      "sha256": "b74e2ed13b453d5f6808d957ca2c4849ceb93e82dc8c43aa854a468ba9fe6f63"
+    },
+    {
+      "file": "reports/all-vat-ar-long-Letter.pdf",
+      "bytes": 242471,
+      "sha256": "b9640ed47a2541c34e4093c751e453f63a41cb5cd1ed9cd272c10683030b0952"
+    },
+    {
+      "file": "reports/all-vat-ar-short-A4.pdf",
+      "bytes": 239743,
+      "sha256": "7a2c7889b9db1e1529dc137d895e77a590891c29e6885a2c5567b4dd805cd9d0"
+    },
+    {
+      "file": "reports/all-vat-ar-short-Letter.pdf",
+      "bytes": 242471,
+      "sha256": "c2cfac09b3cd46e6c54632b0cc9c9c4aefd99ca59e24cc93a9e16c796f081e3a"
+    },
+    {
+      "file": "reports/all-vat-en-long-A4.pdf",
+      "bytes": 76732,
+      "sha256": "c9f85998b06fc59250b0ff65f83dfc61ade00f01321fbf2f8ed8a7990286e8fa"
+    },
+    {
+      "file": "reports/all-vat-en-long-Letter.pdf",
+      "bytes": 76730,
+      "sha256": "921127a61dded58bf5ccafe50fd4a86685c80277c1142bc2cba1bdd15c342d58"
+    },
+    {
+      "file": "reports/all-vat-en-short-A4.pdf",
+      "bytes": 76732,
+      "sha256": "3a2d27b5c9c0017b103e314c844fd4c05dda62443569ad9d5326fba0e1b59493"
+    },
+    {
+      "file": "reports/all-vat-en-short-Letter.pdf",
+      "bytes": 76730,
+      "sha256": "b49c450aa20aed708163975fa5f2592a861af7b9ed56fd7eb28dd8b3e38c71b9"
+    },
+    {
+      "file": "reports/appendix-ap-ar-long-A4.pdf",
+      "bytes": 175152,
+      "sha256": "4c5fc11debccba97d509cbd932af042b83018f0c3d5e2816713aaa400c1da21d"
+    },
+    {
+      "file": "reports/appendix-ap-ar-long-Letter.pdf",
+      "bytes": 177689,
+      "sha256": "f0e108eb8469eb09621215c8e8297290c51df812668bfdfbf4e496f22851fd65"
+    },
+    {
+      "file": "reports/appendix-ap-ar-short-A4.pdf",
+      "bytes": 163022,
+      "sha256": "ed32d5c9fb9541aa2d5efba0ef4c2b0eb2f2c66aa1a91bb5c2f38be372f2ea79"
+    },
+    {
+      "file": "reports/appendix-ap-ar-short-Letter.pdf",
+      "bytes": 163008,
+      "sha256": "49ff49d533d69e9bbfd801c8147c365265024885f6ec11343f967f6f479a2d31"
+    },
+    {
+      "file": "reports/appendix-ap-en-long-A4.pdf",
+      "bytes": 63322,
+      "sha256": "4eb86bf4062e6af0f366091a54d85ef0aa0266ec019e80af5daf6b79f6305710"
+    },
+    {
+      "file": "reports/appendix-ap-en-long-Letter.pdf",
+      "bytes": 63187,
+      "sha256": "6e8158135ee50e7ed1f524fb55661c85aabe94e63aa64407959b47f2c650cdbf"
+    },
+    {
+      "file": "reports/appendix-ap-en-short-A4.pdf",
+      "bytes": 49968,
+      "sha256": "cde3dff4278392089db72194c059a643f7e8afa0b1c87843e10000e43e877862"
+    },
+    {
+      "file": "reports/appendix-ap-en-short-Letter.pdf",
+      "bytes": 49959,
+      "sha256": "2f5770f67b34a40f429ef2c1f94b1b393b42633ea3bce801dc4cef60200191f2"
+    },
+    {
+      "file": "reports/appendix-ar-ar-long-A4.pdf",
+      "bytes": 189947,
+      "sha256": "406d40990e9a7909d17e38cb586919eec348887ce373f8714503633620d20058"
+    },
+    {
+      "file": "reports/appendix-ar-ar-long-Letter.pdf",
+      "bytes": 189886,
+      "sha256": "8fbba104ed82f6288fa371926a53d9bfa435724d7e712c4484d60d661063aebb"
+    },
+    {
+      "file": "reports/appendix-ar-ar-short-A4.pdf",
+      "bytes": 175968,
+      "sha256": "b7d3a712b68d82d20b7efdc4e0a6ea41709626994e1f60c3ebdd1602f38c57cb"
+    },
+    {
+      "file": "reports/appendix-ar-ar-short-Letter.pdf",
+      "bytes": 175944,
+      "sha256": "09f9fcd8d8c65adfd2035bdd601fc8b216317a4179badc8bbed2e98acae503c6"
+    },
+    {
+      "file": "reports/appendix-ar-en-long-A4.pdf",
+      "bytes": 74475,
+      "sha256": "de5d953acf8bb6b27f011c19ba87ca027e9fb2c4d3e6349c3fc0f6448c1305fd"
+    },
+    {
+      "file": "reports/appendix-ar-en-long-Letter.pdf",
+      "bytes": 76149,
+      "sha256": "7ec01c8597b93215e1603c8ea771f84f26dc82532804d59c9fc11b81b06d463b"
+    },
+    {
+      "file": "reports/appendix-ar-en-short-A4.pdf",
+      "bytes": 64207,
+      "sha256": "2490c5f04a21c71a586d6fa14f8f60f09ea314ec21eacc90f390437d44b145d0"
+    },
+    {
+      "file": "reports/appendix-ar-en-short-Letter.pdf",
+      "bytes": 64174,
+      "sha256": "fdcf7c8200175c73e10c1b5eb40ef60a7ae38e04b4122f83aa6091f6e21d34ae"
+    },
+    {
+      "file": "reports/appendix-cashflow-ar-long-A4.pdf",
+      "bytes": 160615,
+      "sha256": "d50c13d821ff48619db9a0e9fbf33b776815c681cd49840792902706c4a45b61"
+    },
+    {
+      "file": "reports/appendix-cashflow-ar-long-Letter.pdf",
+      "bytes": 160589,
+      "sha256": "74c84096fc79086a1b4cd7dd932a42b861042ff3d1fb8a1337b9f54451afd036"
+    },
+    {
+      "file": "reports/appendix-cashflow-ar-short-A4.pdf",
+      "bytes": 153796,
+      "sha256": "f4db08d28e3a275525378f5c8860bc2b4b7cf0cbd90caf24588eefaeb80e70cc"
+    },
+    {
+      "file": "reports/appendix-cashflow-ar-short-Letter.pdf",
+      "bytes": 153780,
+      "sha256": "193441a2eace24a881b41fb8def690a663cb4fe949b174a8de918d6c0e064706"
+    },
+    {
+      "file": "reports/appendix-cashflow-en-long-A4.pdf",
+      "bytes": 54919,
+      "sha256": "d0c77a65f9bf9d3a76e70c05873b8b483ab2741d5d71d9cb842a3297613f666a"
+    },
+    {
+      "file": "reports/appendix-cashflow-en-long-Letter.pdf",
+      "bytes": 54982,
+      "sha256": "b7b695148d54f69b35c76e2a2cb1c9a2586871744129936b3717d7fa554ba2ed"
+    },
+    {
+      "file": "reports/appendix-cashflow-en-short-A4.pdf",
+      "bytes": 50149,
+      "sha256": "21da5376edaf02a1a8cb7826e19493d8be9231da600acf1cb439e324b318483b"
+    },
+    {
+      "file": "reports/appendix-cashflow-en-short-Letter.pdf",
+      "bytes": 50152,
+      "sha256": "ed55668aa8a5842a0b4f576b6f501ede664323fa37aa26460ae7f3048c22930d"
+    },
+    {
+      "file": "reports/document-customer-ar-A4.pdf",
+      "bytes": 135105,
+      "sha256": "507a57adc53fb1f1cdff64b55f8822c8c04d6eaae06103c88ec738e8c0f5bb36"
+    },
+    {
+      "file": "reports/document-customer-ar-Letter.pdf",
+      "bytes": 135088,
+      "sha256": "61f237a93c9f95b5b914138f8b2daa4422d19e431ec9ef295dc400b76f3c83d7"
+    },
+    {
+      "file": "reports/document-customer-en-A4.pdf",
+      "bytes": 25501,
+      "sha256": "a61dd0317658f2236789b8bf44cd53ca9868e6930439c8f9718efe1490c49914"
+    },
+    {
+      "file": "reports/document-customer-en-Letter.pdf",
+      "bytes": 25491,
+      "sha256": "df6f2ae265ef92b9d3e8cdaad77c0b5bc31301930fb969da6e9f6deba032162a"
+    },
+    {
+      "file": "reports/document-quotes-ar-A4.pdf",
+      "bytes": 152206,
+      "sha256": "f5544fdf7bd770059b78ac1a4c916963bfff0dec8592243198f70927f65b00bf"
+    },
+    {
+      "file": "reports/document-quotes-ar-Letter.pdf",
+      "bytes": 152181,
+      "sha256": "32d8e7cbceab852700943bcb2c00fe7fdb8cb69b8278c828461e1fe62b5cbc71"
+    },
+    {
+      "file": "reports/document-quotes-en-A4.pdf",
+      "bytes": 32473,
+      "sha256": "3156eec370fc6f37c3a6e7a55031115c42f5df6560cd1fb8c8598f8f27c160a8"
+    },
+    {
+      "file": "reports/document-quotes-en-Letter.pdf",
+      "bytes": 32464,
+      "sha256": "b98c3bf0652e20412a51cdf4cabab451c313a903f7c00325ac65568cee64eeaa"
+    },
+    {
+      "file": "reports/document-voucher-ar-A4.pdf",
+      "bytes": 181521,
+      "sha256": "82638fbf72913d9802252b9c65a6bd21487e9fc523b9979a4121dcc5362d75a7"
+    },
+    {
+      "file": "reports/document-voucher-ar-Letter.pdf",
+      "bytes": 181601,
+      "sha256": "2a8553b729a16ee76f2a25db274c0ffaf20854881b76778f3ded87051fa1a5a2"
+    },
+    {
+      "file": "reports/document-voucher-en-A4.pdf",
+      "bytes": 67182,
+      "sha256": "90ac20e97a3ebebf471c6559130f70c63634ff25d3e2c5cc1abafe601366c2c5"
+    },
+    {
+      "file": "reports/document-voucher-en-Letter.pdf",
+      "bytes": 67308,
+      "sha256": "708fd4419bab30e173c15e958e1d6bc0e7c1c0f9d640e5a4f9b5bb1ff4a5624f"
+    },
+    {
+      "file": "reports/voucher-ar-long-A4.pdf",
+      "bytes": 184069,
+      "sha256": "c22ca60344268d78e4643e186f6e6c70abf99d45168ac411a06232b48ea2d39b"
+    },
+    {
+      "file": "reports/voucher-ar-long-Letter.pdf",
+      "bytes": 183983,
+      "sha256": "552977ea64314bd532b5142348114a654b329781146ec403d6a639dfa16a0a7c"
+    },
+    {
+      "file": "reports/voucher-ar-short-A4.pdf",
+      "bytes": 179162,
+      "sha256": "0a6af8069fdf9d1c03453ebd6682c5d2dcb6dff408b74455151e2ea7f4e87d0e"
+    },
+    {
+      "file": "reports/voucher-ar-short-Letter.pdf",
+      "bytes": 179201,
+      "sha256": "9fe5e4470d3318fc43d69e67b9f940b7d7c7d6949a64a20ee17bd37efcc6b3ee"
+    },
+    {
+      "file": "reports/voucher-en-long-A4.pdf",
+      "bytes": 73598,
+      "sha256": "2bb4b7200c03219900135a6b46f52b76c20b035838a42eb844f0f5255e5d4462"
+    },
+    {
+      "file": "reports/voucher-en-long-Letter.pdf",
+      "bytes": 73766,
+      "sha256": "a4a644c078a41ddae3cf72b27b4df82b6e906bbe54837f2fe71bf7694e46c9cd"
+    },
+    {
+      "file": "reports/voucher-en-short-A4.pdf",
+      "bytes": 68841,
+      "sha256": "65fb9f445dafb387562b8865330c0d8446b765b246fa762ab60950904f08cd59"
+    },
+    {
+      "file": "reports/voucher-en-short-Letter.pdf",
+      "bytes": 68972,
+      "sha256": "d77e08671923f5010d2154d9bd055ebe522da3a563a61275e5bc9186262dfb2b"
+    },
+    {
+      "file": "reports/all-ap-ar-long.csv",
+      "bytes": 3684,
+      "sha256": "7190ecff1de3dada3a32241e03ef4d3c9b9f242eb290790390ea17d7b9aa0424"
+    },
+    {
+      "file": "reports/all-ap-ar-short.csv",
+      "bytes": 1007,
+      "sha256": "4dfdf2a80cde54470bc6856c479d75e9438ce1332cf991474b625c96783df7fe"
+    },
+    {
+      "file": "reports/all-ap-en-long.csv",
+      "bytes": 3366,
+      "sha256": "9e5ade3a96d6dabf3e430ce663500476c7eaae724e9422c8862f42603a1b88ce"
+    },
+    {
+      "file": "reports/all-ap-en-short.csv",
+      "bytes": 689,
+      "sha256": "fcc6e618edd978e3b207b12f266d93d77c62d51a1a63084d3f1ea1fcda824d81"
+    },
+    {
+      "file": "reports/all-ar-ar-long.csv",
+      "bytes": 3725,
+      "sha256": "40054c0901686b312a1cb11ef533818a8899a8e8fe060664da613568f192f563"
+    },
+    {
+      "file": "reports/all-ar-ar-short.csv",
+      "bytes": 672,
+      "sha256": "284f332ec870b629cd9d00f4cd30fc1fce56619c1f5ec49064332f8ef6a91b08"
+    },
+    {
+      "file": "reports/all-ar-en-long.csv",
+      "bytes": 3493,
+      "sha256": "07d45edaf81c3174644401402f902a98f31c7006f157d2f2e81fce4e0ff86bec"
+    },
+    {
+      "file": "reports/all-ar-en-short.csv",
+      "bytes": 435,
+      "sha256": "52af7965449e6a89ad67e42e3473b0c3c08cf09400266ffa90c369bacbe9b73b"
+    },
+    {
+      "file": "reports/all-booking-profit-ar-long.csv",
+      "bytes": 2226,
+      "sha256": "e632a3d9ee16988f03870c68b435f29a60accce95e451321f1b0dbad780a4ab3"
+    },
+    {
+      "file": "reports/all-booking-profit-ar-short.csv",
+      "bytes": 288,
+      "sha256": "da7aa74499c769d467d3687f9b4a3999de21ab95f71dee2859de9bcd3500b50e"
+    },
+    {
+      "file": "reports/all-booking-profit-en-long.csv",
+      "bytes": 2138,
+      "sha256": "22c9440c547e7d56e1bfbeae8844f011b622784817e4642ed85252507fd49c8c"
+    },
+    {
+      "file": "reports/all-booking-profit-en-short.csv",
+      "bytes": 200,
+      "sha256": "b41624f5a1a000741097538717ec74ed13ee7504ef7235575f6f92035261a132"
+    },
+    {
+      "file": "reports/all-bs-ar-long.csv",
+      "bytes": 6170,
+      "sha256": "ae2970accc50f714115b00e1a27825d8296dabf268076c54c3cf311893e823cb"
+    },
+    {
+      "file": "reports/all-bs-ar-short.csv",
+      "bytes": 898,
+      "sha256": "f0e4504279a5f49a84bdadc385947c78c3138e3dc8b7bcc502774aef9b8638a7"
+    },
+    {
+      "file": "reports/all-bs-en-long.csv",
+      "bytes": 5213,
+      "sha256": "e3389988f9f8120f6150fc2fc9f504ed937424ccf83a13cb90ab2b9876e6b9b7"
+    },
+    {
+      "file": "reports/all-bs-en-short.csv",
+      "bytes": 592,
+      "sha256": "a914a73dfd3dc2b76a93e7a317d7c00bc82b3f332094272856cf9d3fb6157a89"
+    },
+    {
+      "file": "reports/all-cashflow-ar-long.csv",
+      "bytes": 2182,
+      "sha256": "a9f770f79ee1d2c8488c08fe52421d3f366c2b38310a12ea3d8e1f1d5b45525b"
+    },
+    {
+      "file": "reports/all-cashflow-ar-short.csv",
+      "bytes": 1196,
+      "sha256": "fd5d2b2ce778e542d88f1c808de99d6e07425b18c59a496859daeeb3a5ba1110"
+    },
+    {
+      "file": "reports/all-cashflow-en-long.csv",
+      "bytes": 1925,
+      "sha256": "5368cab41c958f3538ca421f645a2a2995b0f6aec0b6af8857c7793d5c0d6eac"
+    },
+    {
+      "file": "reports/all-cashflow-en-short.csv",
+      "bytes": 864,
+      "sha256": "bbe1e6b73b86d1042715cb31261abe0cf3151e233d979847681dc8a14c94be9e"
+    },
+    {
+      "file": "reports/all-equity-ar-long.csv",
+      "bytes": 4965,
+      "sha256": "14da6066eaab7953a16164652b0fd4625c96f5f6409c5da51aca7c14e5adc5f9"
+    },
+    {
+      "file": "reports/all-equity-ar-short.csv",
+      "bytes": 844,
+      "sha256": "0696edf8ad642ed12b59ad453469244b5c60dc61082d1fbc5e820e3d3a9d08e3"
+    },
+    {
+      "file": "reports/all-equity-en-long.csv",
+      "bytes": 4490,
+      "sha256": "b842427cc90ad096b8205ba920e0bd9f6c549d516b29c8cb9d4f04c02fffe08a"
+    },
+    {
+      "file": "reports/all-equity-en-short.csv",
+      "bytes": 572,
+      "sha256": "a47cc819bc9c96f2f59676ad678f060724b781f54ff7224935a1a551d7982aff"
+    },
+    {
+      "file": "reports/all-overview-ar-long.csv",
+      "bytes": 939,
+      "sha256": "d3ac76cc6c4fb65a0c36d8f2abd983209104265167b1af96901fbd28a41165c4"
+    },
+    {
+      "file": "reports/all-overview-ar-short.csv",
+      "bytes": 939,
+      "sha256": "d3ac76cc6c4fb65a0c36d8f2abd983209104265167b1af96901fbd28a41165c4"
+    },
+    {
+      "file": "reports/all-overview-en-long.csv",
+      "bytes": 582,
+      "sha256": "361ed8752da7cb5443c3913ea3daabc890ef2b3e1e5a839f10c5b962b7f7533c"
+    },
+    {
+      "file": "reports/all-overview-en-short.csv",
+      "bytes": 582,
+      "sha256": "361ed8752da7cb5443c3913ea3daabc890ef2b3e1e5a839f10c5b962b7f7533c"
+    },
+    {
+      "file": "reports/all-pl-ar-long.csv",
+      "bytes": 6054,
+      "sha256": "054f58ef7269b68b88514f58e9d85e1b97587af8d60a3966568e4d5578cb8508"
+    },
+    {
+      "file": "reports/all-pl-ar-short.csv",
+      "bytes": 489,
+      "sha256": "9ad5897f19aaaeb60fce260f02e3f69f7b2e8bf556dd7b026e19ebed35712e40"
+    },
+    {
+      "file": "reports/all-pl-en-long.csv",
+      "bytes": 4964,
+      "sha256": "79ca31b9cc519c83d1f3eb6d2c2bf97205c9a8581b0b17f780882ba27c732a1b"
+    },
+    {
+      "file": "reports/all-pl-en-short.csv",
+      "bytes": 344,
+      "sha256": "44f564b402b8fa9241d8199c7e6d5f22f990404596a601e77948efa3a128b4d0"
+    },
+    {
+      "file": "reports/all-profit-ar-long.csv",
+      "bytes": 1026,
+      "sha256": "eed059eb44f63de2871dcd7c18bf0333c50e1f8ae0375f9fb21ace5e534cfb13"
+    },
+    {
+      "file": "reports/all-profit-ar-short.csv",
+      "bytes": 1026,
+      "sha256": "eed059eb44f63de2871dcd7c18bf0333c50e1f8ae0375f9fb21ace5e534cfb13"
+    },
+    {
+      "file": "reports/all-profit-en-long.csv",
+      "bytes": 641,
+      "sha256": "e3ec2743e96611f6b2a6d9d04c78a7cf49aa60e129ccf6b65893d81898f98ce1"
+    },
+    {
+      "file": "reports/all-profit-en-short.csv",
+      "bytes": 641,
+      "sha256": "e3ec2743e96611f6b2a6d9d04c78a7cf49aa60e129ccf6b65893d81898f98ce1"
+    },
+    {
+      "file": "reports/all-supplier-profit-ar-long.csv",
+      "bytes": 3119,
+      "sha256": "9479d77625380ae89b19c63fdd619b283828f9d4c60005d0dd37fd64c9e875b8"
+    },
+    {
+      "file": "reports/all-supplier-profit-ar-short.csv",
+      "bytes": 324,
+      "sha256": "61de98caa002651583df43bb9868a7462c33c026ac05bd139959c13d4e8da167"
+    },
+    {
+      "file": "reports/all-supplier-profit-en-long.csv",
+      "bytes": 3023,
+      "sha256": "d9c37714e8d50b8b8a7ea8858f260288e23d1de949c098c0feb05cbd79c8dcfe"
+    },
+    {
+      "file": "reports/all-supplier-profit-en-short.csv",
+      "bytes": 228,
+      "sha256": "50d94aca3e0132297f0e149ea874ddd1a72d8d896d075884f990e348c1843fce"
+    },
+    {
+      "file": "reports/all-trial-ar-long.csv",
+      "bytes": 5866,
+      "sha256": "2e96ac10563f2ecccef2d6b4d32a49b8bd1678788e02fee867e14a83ea7c74b0"
+    },
+    {
+      "file": "reports/all-trial-ar-short.csv",
+      "bytes": 436,
+      "sha256": "38b14be2750b79a95f179eed88d964b4a52316ad618f2f033f8024d3b229dc72"
+    },
+    {
+      "file": "reports/all-trial-en-long.csv",
+      "bytes": 5212,
+      "sha256": "999a5964c8b337173ec22352eb36bd6cf79a3a20b820f214b010701d46cd4e38"
+    },
+    {
+      "file": "reports/all-trial-en-short.csv",
+      "bytes": 304,
+      "sha256": "559f55875c0db7654bc3866035301c73082b4bf7123271235538310e50abbe03"
+    },
+    {
+      "file": "reports/all-vat-ar-long.csv",
+      "bytes": 842,
+      "sha256": "dc794895401b267a1258f779d9cda24ed6bfaf77eb464097af62e7822e0a7cfb"
+    },
+    {
+      "file": "reports/all-vat-ar-short.csv",
+      "bytes": 842,
+      "sha256": "dc794895401b267a1258f779d9cda24ed6bfaf77eb464097af62e7822e0a7cfb"
+    },
+    {
+      "file": "reports/all-vat-en-long.csv",
+      "bytes": 524,
+      "sha256": "f8a3eed029a248d495471347294323933d1d01bb650ba5a2f456594b613c86bf"
+    },
+    {
+      "file": "reports/all-vat-en-short.csv",
+      "bytes": 524,
+      "sha256": "f8a3eed029a248d495471347294323933d1d01bb650ba5a2f456594b613c86bf"
+    },
+    {
+      "file": "landscape/all-trial-ar-long-A4.pdf",
+      "bytes": 186834,
+      "sha256": "e5dbe358877c1c7d45953269b613f922ac4bbc8968981345f6f5ffe47f2ae2c4"
+    },
+    {
+      "file": "landscape/all-trial-ar-long-Letter.pdf",
+      "bytes": 186785,
+      "sha256": "57b11348cda93270abff80d1e87446152ec8807662c67d43fb2edf93cb99039f"
+    },
+    {
+      "file": "landscape/all-trial-ar-short-A4.pdf",
+      "bytes": 163801,
+      "sha256": "798ce4deddf8e7d19f2742d664d1b1ad736d6818b669452c1220f3c0fbe81a6d"
+    },
+    {
+      "file": "landscape/all-trial-ar-short-Letter.pdf",
+      "bytes": 163781,
+      "sha256": "ef7e4b525942898fa2e5e0893fdfb2ae025a80c9a8cee0a5c531e4ff9bdaa0ca"
+    },
+    {
+      "file": "landscape/all-trial-en-long-A4.pdf",
+      "bytes": 72425,
+      "sha256": "829d115aac7682b1672826374ec36c72c0c252f70932f7faa5889171c5150aae"
+    },
+    {
+      "file": "landscape/all-trial-en-long-Letter.pdf",
+      "bytes": 78009,
+      "sha256": "fcd27081733d486ba398d2fc0b81f640580a0b891357752a28b0c6861bfd98b5"
+    },
+    {
+      "file": "landscape/all-trial-en-short-A4.pdf",
+      "bytes": 59453,
+      "sha256": "df58b30a6990fe0d96d26d4cc800e5ea7c7240009254185f116d16035b15ab34"
+    },
+    {
+      "file": "landscape/all-trial-en-short-Letter.pdf",
+      "bytes": 59425,
+      "sha256": "ac8410f8bd7880c952e4c2bbf1ad0d12e87ee121cdae03151deb312ebdb1d6fa"
+    },
+    {
+      "file": "results/ui-ui-results.json",
+      "bytes": 5968,
+      "sha256": "f9d49d64bb535505bf74f4b887f523da27ea4978e26ae67251cdad28beee57a1"
+    },
+    {
+      "file": "results/ui-all-results.json",
+      "bytes": 10254,
+      "sha256": "5b2dbdb02a504e8fd6a603e204820d637bdb516f5dcc224c183b0919b68cf93e"
+    },
+    {
+      "file": "results/ui-document-results.json",
+      "bytes": 7194,
+      "sha256": "76785484c70eeaaa155c9c9c4eb0c5092ba3e1541c36d47401f79d2dd0f6b57c"
+    },
+    {
+      "file": "results/ui-pdf-results.json",
+      "bytes": 27038,
+      "sha256": "6b554eb7a18a47bdb9439cde99ac070a3ced3453109cfe16ad161d0f44accf13"
+    },
+    {
+      "file": "results/layout-final-all-results.json",
+      "bytes": 5978,
+      "sha256": "e1c157a62772321af3b955df3388ebdfdb53ed2f7b8dd85dbda865ccd983cab3"
+    },
+    {
+      "file": "results/currency-layout-ui-results.json",
+      "bytes": 4490,
+      "sha256": "e2b662b299b3833e041c898c5f7ceffb3f76b6c11a5a09233e54df6ddd91757d"
+    },
+    {
+      "file": "results/landscape-all-results.json",
+      "bytes": 852,
+      "sha256": "c5fd18ec14237c28502e5c6d4efa7a309c8e7ea92cf95f9756a888f7626cadc5"
+    },
+    {
+      "file": "results/equity-final-all-results.json",
+      "bytes": 856,
+      "sha256": "7c39aa6b0a85cc2e0dec20346ea1b434ff8dbf12503f5fd7bcbf2bd8f32ceb51"
+    },
+    {
+      "file": "screenshots/layout-trial-en-light-360.png",
+      "bytes": 70039,
+      "sha256": "17ed4cd5be7d05794a5c48c8ccdea44219797ff6eee965b08bcd02c1eadf42d0"
+    },
+    {
+      "file": "screenshots/layout-ap-ar-dark-390.png",
+      "bytes": 73388,
+      "sha256": "78de6246dd7db441a8d8feb646927fc5a675ac41a523355481f537707c4b9306"
+    },
+    {
+      "file": "screenshots/layout-ap-en-light-1536.png",
+      "bytes": 90148,
+      "sha256": "ad797895ca0ccb40b46359241bc6d8496db0483fe3f7beb57332be4077de69a0"
+    },
+    {
+      "file": "screenshots/currency-ar-light-360-populated.png",
+      "bytes": 101422,
+      "sha256": "7f50c4964b9dad7046e2bd341efe909e42be07cc340547cdae49a240444cfe04"
+    },
+    {
+      "file": "screenshots/currency-en-dark-430-populated.png",
+      "bytes": 162521,
+      "sha256": "6efcbbd7a8c19fd22f2130d58567e8187c9fc146787d41dd13b889254de09eb9"
+    },
+    {
+      "file": "screenshots/voucher-ar-light-1536-long.png",
+      "bytes": 83252,
+      "sha256": "bd666b1fb65da165471f950024e6d59f40f1b68d16cd3707ea86451b85f46d02"
+    },
+    {
+      "file": "screenshots/voucher-en-light-1536-short.png",
+      "bytes": 65370,
+      "sha256": "793a92488ec9370a5ab30009770ce29550b899556e4adff74117a375b645e546"
+    },
+    {
+      "file": "screenshots/currency-en-light-360-failure-retry.png",
+      "bytes": 128995,
+      "sha256": "cb3bc906139a96174061e600fa271821996cb31b12b0ad577de9b5607924160b"
+    },
+    {
+      "file": "inventory/ui-copy.jsonl",
+      "bytes": 1465560,
+      "sha256": "33cc25953b411e8322c2a35649e852593e94d86ccc776e7842ebe7a9a4a2732c"
+    },
+    {
+      "file": "inventory/inventory.json",
+      "bytes": 2864,
+      "sha256": "207cd9867fe88c0184e3e7fd090670fcfdeba73d5e01b5ae979a1b06f24c7687"
+    },
+    {
+      "file": "inventory/ui-copy-changes.patch",
+      "bytes": 109997,
+      "sha256": "c5beffdd823b48700c724b519f1543255acf43612f69a6e5524779b6f874f951"
+    },
+    {
+      "file": "verification.json",
+      "bytes": 7172,
+      "sha256": "9892a1d9076060200358c504f90d34131864a1c8fae683e1a440819ceec213c0"
+    },
+    {
+      "file": "results/pdf-results.json",
+      "bytes": 27038,
+      "sha256": "6b554eb7a18a47bdb9439cde99ac070a3ced3453109cfe16ad161d0f44accf13"
+    }
+  ]
+}
