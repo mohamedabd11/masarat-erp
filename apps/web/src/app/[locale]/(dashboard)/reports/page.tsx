@@ -569,7 +569,7 @@ function VATBoxRow({ box, isAr, fmtLocale }: { box: VATBoxDef; isAr: boolean; fm
   const rateBadge = box.rate ? (VAT_RATE_BADGES[box.rate] ?? '') : '';
   const dotColor = box.highlight === 'output' ? 'bg-brand-600' : box.highlight === 'input' ? 'bg-sky-600' : 'bg-emerald-600';
   return (
-    <div className="border-b border-slate-100 last:border-0 p-4">
+    <div className="border-b border-slate-100 last:border-0 p-4 print:break-inside-avoid">
       <div className="flex items-start gap-3">
         <span className={cn('w-8 h-8 rounded-full flex items-center justify-center text-xs font-black flex-shrink-0 mt-0.5 text-white', dotColor)}>{box.box}</span>
         <div className="flex-1 min-w-0">
@@ -735,7 +735,7 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
           <p className="text-xs text-brand-600">{isAr ? 'مسودة مراجعة من دفتر الحسابات' : 'Ledger-based review draft'}</p>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 print:hidden">
         {VAT_QUICK_PERIODS.map(p => (
           <button key={p.id} onClick={() => editRange({ from: p.from, to: p.to })}
             className={cn('px-3 py-1.5 rounded-lg text-xs font-bold transition-colors',
@@ -744,7 +744,7 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
           </button>
         ))}
       </div>
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 print:hidden">
         <Calendar size={14} className="text-brand-600 flex-shrink-0 hidden sm:block" />
         <div className="flex items-center gap-2 flex-wrap">
           <div>

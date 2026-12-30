@@ -18,7 +18,7 @@ async function main(){
  const server=http.createServer((r,s)=>{if(r.url==='/fixture.js'){s.setHeader('content-type','application/javascript');return s.end(fs.readFileSync(out+'/fixture.js'))}const u=new URL(r.url,'http://local'),lang=u.searchParams.get('lang');s.end(`<html data-theme="${u.searchParams.get('theme')}" lang="${lang}" dir="${lang==='ar'?'rtl':'ltr'}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><main id="root" class="p-4"></main><script src="/fixture.js"></script></body></html>`)});
  await new Promise(r=>server.listen(port,'127.0.0.1',r));let browser;const results=[];
  try{browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
- for(const lang of ['ar','en'])for(const theme of ['light','dark'])for(const width of [360,390,430,1363])for(const kind of (width<640?['equity','pl','vat']:['equity','pl','cashflow','trial','vat'])){
+ for(const lang of ['ar','en'])for(const theme of ['light','dark'])for(const width of (process.env.VAT_PRINT_ONLY?[1363]:[360,390,430,1363]))for(const kind of (process.env.VAT_PRINT_ONLY?['vat']:width<640?['equity','pl','vat']:['equity','pl','cashflow','trial','vat'])){
   const page=await browser.newPage({viewport:{width,height:1000},colorScheme:theme==='light'?'dark':'light'}),errors=[],requests=[];page.setDefaultTimeout(10000);page.on('pageerror',e=>errors.push(e.message));
   await page.route(/^https:\/\//,route=>route.abort());
   await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),p=url.pathname;requests.push({p,url:request.url(),method:request.method()});assert.equal(request.method(),'GET','No financial writes');let data;
@@ -66,9 +66,9 @@ async function main(){
    await page.evaluate(()=>{window.print=()=>{window.didPrint=true}});
    await page.getByRole('button',{name:ar?'طباعة':'Print',exact:true}).last().click();await page.waitForFunction(()=>window.didPrint===true);
    assert.equal(await page.locator('input[type=date]').first().getAttribute('lang'),lang);
-   if(width===1363&&theme==='light'){
+   if(width===1363&&(theme==='light'||process.env.VAT_PRINT_ONLY)){
     await page.emulateMedia({media:'print'});await page.waitForFunction(()=>getComputedStyle(document.body).backgroundColor==='rgb(255, 255, 255)');
-    await page.pdf({path:out+`/${kind}-${lang}.pdf`,format:'A4',printBackground:true});await page.emulateMedia({media:'screen'});
+    await page.pdf({path:out+`/${kind}-${lang}-${theme}.pdf`,format:'A4',printBackground:true});await page.emulateMedia({media:'screen'});
    }
    assert.deepEqual(errors,[]);assert.ok(requests.every(r=>r.method==='GET'));
    const fieldsInBounds=await fields.evaluateAll(ns=>ns.every(n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}));assert.ok(fieldsInBounds,'date fields within viewport');
