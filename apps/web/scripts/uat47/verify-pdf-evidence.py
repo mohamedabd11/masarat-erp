@@ -93,7 +93,15 @@ for source in sources:
    if not is_trial and 'long' in file.name:
     assert continuation>=2,(file.name,'long section did not span pages')
     assert text.count('9,000.00')==1,(file.name,'duplicated liability subtotal')
-   elif not is_trial:assert len(doc)==1,(file.name,'short balance sheet needs one page')
+   elif not is_trial:
+    assert len(doc)==1,(file.name,'short balance sheet needs one page')
+    # In the short fixture 9,490.02 is both an asset and the final total.
+    # Compare its last occurrence with the liability column's right edge.
+    if '9,490.02' in text and '19,686.98' in text:
+     totals=doc[0].search_for('9,490.02');liabilities=doc[0].search_for('19,686.98')
+     assert len(totals)>=2 and liabilities,file.name
+     final=max(totals,key=lambda match:match.y0)
+     assert abs(final.x1-liabilities[-1].x1)<.5,(file.name,'final amount misaligned')
    results.append({'file':file.name,'pages':len(doc),'amountsAndSignsComplete':True,'rowsComplete':True,'repeatingHeader':True,'pageBounds':True,'pageCounters':True,'rotation':0,'landscape':is_trial,'liabilityContinuationPages':continuation})
 assert len(results)==expected
 direct_count=sum(r['file'].startswith('direct-') for r in results)

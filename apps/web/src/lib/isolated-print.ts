@@ -72,7 +72,7 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       [data-balance-print-section] {width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 2mm;}
       [data-balance-print-section] th {padding:1.2mm 3mm;border-bottom:1px solid #555;}
       [data-balance-print-section] td {padding:1mm 3mm;border-bottom:1px solid #ddd;}
-      [data-balance-print-section] [data-balance-print-total] > div {padding:1.5mm 0!important;border:0!important;}
+      [data-balance-print-section] [data-balance-print-total] td {font-weight:700;border-top:1px solid #555;}
       [data-balance-print-page-break] {break-before:page;}
       [data-print-content] .tabular-nums {white-space:nowrap;} p,td {overflow-wrap:anywhere;} th {overflow-wrap:normal;word-break:normal;hyphens:none;}
       [data-print-content] .tabular-nums {direction:ltr;unicode-bidi:isolate;}

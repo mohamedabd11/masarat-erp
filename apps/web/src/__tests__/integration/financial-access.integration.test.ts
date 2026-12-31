@@ -18,6 +18,7 @@ import { GET as overview } from '@/app/api/reports/dashboard/route';
 import { GET as pl } from '@/app/api/reports/pl/route';
 import { GET as flow } from '@/app/api/reports/cash-flow/route';
 import { GET as equity } from '@/app/api/reports/equity-movement/route';
+import { GET as draftStatements } from '@/app/api/reports/financial-statements/route';
 import { GET as sheet } from '@/app/api/reports/balance-sheet/route';
 import { GET as vat } from '@/app/api/reports/vat-return/route';
 import { GET as ar } from '@/app/api/reports/aging/route';
@@ -50,6 +51,7 @@ const routes = {
   'reports/balance-sheet': sheet, 'reports/vat-return': vat, 'reports/aging': ar,
   'reports/supplier-aging': ap, 'reports/booking-profitability': bookings,
   'reports/supplier-profitability': suppliers, 'accounting/trial-balance': trial, 'reports/equity-movement': equity,
+  'reports/financial-statements': draftStatements,
 };
 async function matrix(label: string, expected: readonly number[], token = 'fixture') {
   const statuses: number[] = [];
@@ -61,10 +63,10 @@ async function matrix(label: string, expected: readonly number[], token = 'fixtu
     if (response.status !== 200) expect(Object.keys(data), path).toEqual(['error']);
     else if (read === overview) expect(data.monthly[0].netIncome).toBe(8000);
     else if (read === pl) expect(data.netIncome).toBe(8000);
+    else if (read === draftStatements) expect(data.current.income.netIncome).toBe(8000);
   }
   console.log('ACCESS', label, statuses.join(','));
-  // The new read-only equity route has the same standard report access as balance sheet.
-  expect(statuses).toEqual([...expected, expected[3]]);
+  expect(statuses).toEqual([...expected, expected[3], expected[3]]);
 }
 const all = (n: number) => Array<number>(10).fill(n);
 const denied = all(403);

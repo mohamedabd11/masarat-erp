@@ -29,11 +29,16 @@ export function prepareBalanceSheetPrint(content:HTMLElement) {
   const tables=sections?.querySelectorAll<HTMLTableElement>('table[data-balance-print-section]');
   const total=sections?.querySelector<HTMLElement>('[data-balance-sheet-final-total]');
   const last=tables?.[tables.length-1];
-  if(last&&total){
-    const cell=last.tBodies[0].insertRow().insertCell();
-    cell.colSpan=2;
-    cell.dataset.balancePrintTotal='true';
-    cell.append(total);
+  if(last&&total?.children.length===2){
+    const row=last.tBodies[0].insertRow();
+    row.dataset.balancePrintTotal='true';
+    const [label,amount]=Array.from(total.children);
+    row.insertCell().append(label);
+    const value=row.insertCell();
+    value.style.textAlign='right';
+    value.style.whiteSpace='nowrap';
+    value.append(amount);
+    total.remove();
   }
 }
 
@@ -76,11 +81,11 @@ export function paginateBalanceSheetPrint(sections:HTMLElement, firstSectionOffs
       remaining-=headHeight+2*mm;
       return copy.createTBody();
     };
-    const bundle=(index:number)=>rows[index].height+(rows[index+1]?.row.querySelector('[data-balance-print-total]')?rows[index+1].height:0);
+    const bundle=(index:number)=>rows[index].height+(rows[index+1]?.row.hasAttribute('data-balance-print-total')?rows[index+1].height:0);
     if(rows.length&&headHeight+2*mm+bundle(0)>remaining&&page.childElementCount)nextPage();
     let body=start(false);
     for(const [index,{row,height}] of rows.entries()){
-      if(index>0&&!row.querySelector('[data-balance-print-total]')&&bundle(index)>remaining){
+      if(index>0&&!row.hasAttribute('data-balance-print-total')&&bundle(index)>remaining){
         nextPage();
         body=start(true);
       }

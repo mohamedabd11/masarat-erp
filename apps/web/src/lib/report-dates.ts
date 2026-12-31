@@ -42,3 +42,10 @@ export function validateReportRange(from: string, to: string): ReportRangeValida
 export function todayIsoDate(now = new Date()): string {
   return dateInTimeZone(now);
 }
+
+/** A validated date in the previous year, clamped for February 29. */
+export function previousReportYear(date: string): string {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(year - 1, month, 0)).getUTCDate();
+  return `${String(year - 1).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
+}

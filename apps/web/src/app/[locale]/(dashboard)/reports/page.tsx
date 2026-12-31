@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { FinancialReportHeader } from '@/components/reports/FinancialReportHeader';
 import { reportReadMessage } from '@/lib/report-read-message';
 import { reportCount } from '@/lib/report-count';
@@ -1970,6 +1971,9 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
               ? 'قوائم مالية وتقارير مساندة ومسودة إقرار ضريبة القيمة المضافة'
               : 'Financial statements, supporting reports and a draft VAT return'}
           </p>
+          <Link href={`/${locale}/reports/financial-statements`} className="text-sm font-medium text-brand-700 underline underline-offset-2">
+            {isAr ? 'مسودة حزمة القوائم المالية' : 'Draft financial statements'}
+          </Link>
         </div>
         {!['pl', 'equity'].includes(activeTab) && <div className="flex flex-wrap items-center gap-2 relative">
           {activeTab !== 'trial' && <button onClick={() => printReport()} disabled={!outputReady}

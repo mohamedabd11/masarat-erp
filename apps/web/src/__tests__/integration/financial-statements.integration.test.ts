@@ -10,6 +10,8 @@ import { GET as trial } from '@/app/api/accounting/trial-balance/route';
 import { GET as sheet } from '@/app/api/reports/balance-sheet/route';
 import { GET as profit } from '@/app/api/reports/pl/route';
 import { GET as flow } from '@/app/api/reports/cash-flow/route';
+import { GET as draft } from '@/app/api/reports/financial-statements/route';
+import { financialDraftComparisons } from '@/lib/financial-draft-presentation';
 import { GET as vat } from '@/app/api/reports/vat-return/route';
 import { POST as lock } from '@/app/api/accounting/periods/route';
 import { POST as issue } from '@/app/api/invoices/create/route';
@@ -40,9 +42,9 @@ const find = (rows: { code: string; balance: number }[], code: string) => rows.f
 const account = (code: string, type: string, openingBalanceHalalas = 0, isActive = true) =>
   getTestDb().insert(chartOfAccounts).values({ id: agencyId + code, agencyId, code, type, nameAr: code, openingBalanceHalalas, isActive });
 
-async function entry(dr: string, cr: string, amount: number, date = today, label = dr, posted = true) {
+async function entry(dr: string, cr: string, amount: number, date = today, label = dr, posted = true, source = 'manual') {
   const id = crypto.randomUUID();
-  await getTestDb().insert(journalEntries).values({ id, agencyId, entryNumber: id, date, isPosted: posted,
+  await getTestDb().insert(journalEntries).values({ id, agencyId, entryNumber: id, date, isPosted: posted, source,
     totalDebitHalalas: amount, totalCreditHalalas: amount });
   await getTestDb().insert(journalLines).values([
     { id: id + 'd', agencyId, entryId: id, accountCode: dr, accountNameAr: label, debitHalalas: amount },
@@ -71,6 +73,60 @@ describe.skipIf(SKIP_IF_NO_DB)('five financial statements on PostgreSQL', () => 
     await getTestDb().insert(agencies).values({ id: agencyId, nameAr: 'اختبار', isVatRegistered: true });
     await getTestDb().insert(customers).values({ id: customerId, agencyId, nameAr: 'عميل' });
     await getTestDb().insert(suppliers).values({ id: supplierId, agencyId, nameAr: 'مورد' });
+  });
+
+  it('compares posted periods, reconciles actual cash balances and separates closing entries from the result', async () => {
+    for (const [code, type, subtype, opening] of [
+      ['1100', 'asset', 'current_asset', 10000], ['3100', 'equity', 'equity', 10000],
+      ['3200', 'equity', 'equity', 0], ['4100', 'revenue', 'operating_revenue', 0],
+      ['5500', 'expense', 'cost_of_sales', 0],
+    ] as const) {
+      await account(code, type, opening);
+      await getTestDb().update(chartOfAccounts).set({ subType: subtype }).where(eq(chartOfAccounts.id, agencyId + code));
+    }
+    await entry('1100', '4100', 2000, '2023-12-31');
+    await entry('4100', '3200', 2000, '2023-12-31', 'Close prior income', true, 'closing');
+    await entry('1100', '4100', 3000);
+    await entry('5500', '1100', 1000);
+    await entry('4100', '3200', 3000, today, 'Close revenue', true, 'closing');
+    await entry('3200', '5500', 1000, today, 'Close costs', true, 'closing');
+    await entry('1100', '4100', 999999, today, 'Unposted', false);
+    await entry('1100', '4100', 999999, '2025-01-01');
+
+    const data = await ok(draft(get('from=2024-01-01&to=2024-12-31')));
+    expect(data).toMatchObject({ status: 'draft', accountingReview: 'required', oci: 'unassessed',
+      comparisonPeriod: { from: '2023-01-01', to: '2023-12-31' },
+      current: { position: { totalAssets: 14000, totalEquity: 14000, balanced: true },
+        income: { netIncome: 2000, grossProfit: 2000 },
+        cash: { opening: 12000, closing: 14000, netCashChange: 2000, ledgerDifference: 0, isReconciled: true },
+        equity: { totals: { opening: 12000, closing: 14000, periodResult: 2000, closingTransfer: 0 },
+          classificationPending: false, difference: 0, resultDifference: 0 } },
+      comparison: { position: { totalAssets: 12000 }, cash: { opening: 10000, closing: 12000 }, income: { netIncome: 2000 } },
+    });
+    expect(data.current.position.assetGroups[0]).toMatchObject({ key: 'current_asset', total: 14000 });
+    expect(data.current.equity.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: '3200', closingTransfer: 2000, closing: 4000 }),
+      expect.objectContaining({ code: 'unclosed-result', periodResult: 2000, closingTransfer: -2000, closing: 0 }),
+    ]));
+    const existing = await ok(trial(get('from=2024-01-01&asOf=2024-12-31')));
+    expect(existing.rows[0]).not.toHaveProperty('closingNetCredit');
+    expect(existing.rows[0]).not.toHaveProperty('nonClosingActivity');
+  });
+
+  it('keeps missing history, undeclared maturity and offsetting owner entries visible for review', async () => {
+    await account('1100', 'asset');
+    await account('3100', 'equity');
+    await account('4990', 'revenue');
+    await entry('1100', '4990', 250);
+    await entry('1100', '3100', 100);
+    await entry('3100', '1100', 100);
+    const data = await ok(draft(get('from=2024-02-29&to=2024-12-31')));
+    expect(data).toMatchObject({ comparisonPeriod: { from: '2023-02-28', to: '2023-12-31' }, comparison: null,
+      current: { income: { grossProfit: null }, equity: { classificationPending: true, totals: { pendingClassification: 0 } } } });
+    expect(data.current.position.assetGroups).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'asset_unclassified', total: 250 })]));
+    const [position] = financialDraftComparisons(data, false);
+    expect(position?.rows.find(row => row.key === 'assets')).toMatchObject({ current: 250, comparative: null });
+    expect((await draft(get('from=2024-01-01&to=2024-12-31&compareFrom=2023-12-01&compareTo=2024-01-01'))).status).toBe(400);
   });
 
   it('uses the declared current-asset subtype for 1990 instead of leaving an artificial -8 cash difference',async()=>{
