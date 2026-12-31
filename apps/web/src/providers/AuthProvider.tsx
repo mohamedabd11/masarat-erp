@@ -1,5 +1,6 @@
 'use client';
 
+import { isPublicInformationPath } from '@/lib/public-information';
 import { AppLoadingState } from '@/components/ui/AppLoadingState';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
@@ -28,7 +29,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const isStandalonePage = pathname?.includes('/admin');
 
   // The public marketing/landing page is the bare locale root (e.g. /ar, /en).
-  const isLandingPage = (pathname ?? '').split('/').filter(Boolean).length <= 1;
+  const isLandingPage = (pathname ?? '').split('/').filter(Boolean).length <= 1 || isPublicInformationPath(pathname||'');
 
   // Coalesce remounts inside one document. This flag never bypasses the
   // account/subscription guard or any server-side authorization check.

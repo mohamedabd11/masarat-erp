@@ -71,7 +71,7 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       [data-print-content] .tabular-nums {direction:ltr;unicode-bidi:isolate;}
       [data-print-content] summary {list-style:none;}
       [data-print-content] [data-trial-balance-table] {min-width:0!important;table-layout:fixed;}
-      [data-print-content] [data-trial-balance-table] th, [data-print-content] [data-trial-balance-table] td {font-size:9pt!important;font-family:Arial,Tahoma,sans-serif!important;line-height:1.3!important;padding:1.4mm .2mm!important;}
+      [data-print-content] [data-trial-balance-table] th, [data-print-content] [data-trial-balance-table] td {font-size:9pt!important;font-family:Arial,Tahoma,sans-serif!important;line-height:1.3!important;padding:1mm .3mm!important;}
       [data-print-content] [data-trial-balance-table] tbody td:nth-child(2) {padding-inline-start:var(--trial-indent,1mm)!important;}
 
       `;

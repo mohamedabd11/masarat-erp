@@ -55,7 +55,7 @@
     "password": "كلمة المرور",
     "forgotPassword": "نسيت كلمة المرور؟",
     "resetPassword": "إعادة تعيين كلمة المرور",
-    "loginButton": "دخول",
+    "loginButton": "تسجيل الدخول",
     "loggingIn": "جارٍ الدخول...",
     "welcomeBack": "مرحباً بعودتك",
     "loginSubtitle": "نظام إدارة وكالات السفر المتكامل",
@@ -65,7 +65,10 @@
     "signInUnavailable": "تعذّر تسجيل الدخول الآن. حاول لاحقًا أو تواصل مع مسؤول النظام.",
     "emailRequired": "البريد الإلكتروني مطلوب",
     "passwordRequired": "كلمة المرور مطلوبة",
-    "emailInvalid": "البريد الإلكتروني غير صالح"
+    "emailInvalid": "البريد الإلكتروني غير صالح",
+    "showPassword": "إظهار كلمة المرور",
+    "hidePassword": "إخفاء كلمة المرور",
+    "passwordTooShort": "كلمة المرور يجب أن تكون 6 أحرف على الأقل"
   },
   "nav": {
     "dashboard": "لوحة التحكم",

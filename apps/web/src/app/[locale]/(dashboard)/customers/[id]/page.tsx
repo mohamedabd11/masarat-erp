@@ -435,9 +435,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
               <div className="w-16 h-16 rounded-full bg-gradient-to-br from-brand-400 to-brand-700 flex items-center justify-center text-2xl font-bold text-white shadow-sm">
                 {customer.nameAr[0] ?? '؟'}
               </div>
-              <h2 className="text-base font-bold text-slate-900">
-                {isAr ? customer.nameAr : (customer.nameEn || customer.nameAr)}
-              </h2>
+
               {customer.nationality && (
                 <p className="text-sm text-slate-500 mt-0.5">{customer.nationality}</p>
               )}
@@ -570,16 +568,11 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                       : (isAr ? 'صافي الحركات شاملاً سندات القبض السارية' : 'Net activity including active receipts')}
                   </p>
                 </div>
-                <button
-                  onClick={printStatement}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-                >
-                  <Printer size={12} />{isAr ? 'طباعة' : 'Print'}
-                </button>
+
               </div>
 
               {/* Summary row */}
-              <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-3">
+              <div data-customer-statement-summary className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-px bg-slate-100">
                 {[
                   { labelAr: 'صافي الفواتير',   labelEn: 'Net Invoiced', amount: customer.totalSpentHalalas,  color: 'text-red-600' },
                   { labelAr: 'صافي المدفوعات',   labelEn: 'Net Paid',    amount: customer.totalPaid, color: 'text-emerald-600' },
@@ -594,7 +587,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       {isAr ? s.labelAr : s.labelEn}
                     </p>
-                    <p className={cn('text-sm font-extrabold tabular-nums mt-0.5', s.color)}>
+                    <p className={cn('text-sm font-extrabold tabular-nums mt-0.5', s.amount===0?'text-content-primary':s.color)}>
                       {formatCurrency(s.amount, fmtLoc)}
                     </p>
                   </div>

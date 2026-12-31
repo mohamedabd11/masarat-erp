@@ -373,3 +373,13 @@ html[data-theme='dark'] .shadow-2xl { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45
   }
   html[data-theme] [data-report-output] { background-color: #fff !important; }
 }
+
+/* Public access fields need a visible boundary on the matching card surface. */
+[data-auth-card] input:not([aria-invalid="true"]) { border-color: #64748b; }
+[data-auth-card] input[aria-invalid="true"] { border-color: #dc2626; }
+html[data-theme='dark'] [data-auth-card] input:not([aria-invalid="true"]) { border-color: #94a3b8; }
+html[data-theme='dark'] [data-auth-card] input[aria-invalid="true"] { border-color: #f87171; }
+
+@media (max-width: 639px) {
+  [data-customer-statement-summary] > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

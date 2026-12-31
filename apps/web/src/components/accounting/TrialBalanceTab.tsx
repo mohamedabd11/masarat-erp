@@ -9,7 +9,7 @@ import { todayIsoDate } from '@/lib/report-dates';
 import { Fragment, useState, useEffect, useMemo, type CSSProperties } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import { Card } from '@/components/ui/Card';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { trialBalanceColumns, sumDirectTrialBalanceColumns, TRIAL_BALANCE_COLUMNS } from '@/lib/trial-balance-totals';
 import { reportRangeIssue } from '@/lib/report-dates';
@@ -153,7 +153,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
   const grandTotalCredit= data?.grandTotalCredit ?? 0;
   const isBalanced      = data?.isBalanced       ?? true;
   const columnTotals = useMemo(() => sumDirectTrialBalanceColumns(directRows), [directRows]);
-  const columnGroups = isAr ? ['أول المدة','الحركة','المجاميع','الأرصدة'] : ['Opening','Movements','Totals','Closing balances'];
+  const columnGroups = isAr ? ['رصيد أول المدة','حركة الفترة','المجاميع','الأرصدة الختامية'] : ['Opening balances','Period movements','Totals','Closing balances'];
   const columnLabels = isAr ? ['أول المدة — مدين','أول المدة — دائن','حركة — مدين','حركة — دائن','مجاميع — مدين','مجاميع — دائن','رصيد — مدين','رصيد — دائن'] : ['Opening Debit','Opening Credit','Period Debit','Period Credit','Total Debit','Total Credit','Closing Debit','Closing Credit'];
   function handleExport() {
     if (!ready || !data) return;
@@ -168,6 +168,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
     ],reportFileName('trial',isAr,`${data.from ? data.from+'-' : ''}${data.asOf}`));
   }
 
+  const number = (amount:number,zeroDash=true) => <bdi dir="ltr" data-trial-number className="block text-right tabular-nums">{amount || !zeroDash ? formatCurrency(amount,fmtLocale) : '—'}</bdi>;
   return (
     <div data-trial-output className="space-y-5">
       {ready && <FinancialReportHeader id="trial" isAr={isAr} period={{kind:"asOf",asOf:data!.asOf,from:data!.from || undefined}} details={[`${isAr?'مستوى عرض الحسابات':'Account display depth'}: ${reportDepth==='all'?(isAr?'الكل':'All'):reportDepth}`, ...(!data!.from ? [isAr?'عرض تراكمي؛ الافتتاحي المسجل بدليل الحسابات':'Cumulative view; recorded account openings']:[])]} />}
@@ -226,12 +227,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
             {isAr ? 'تصدير CSV' : 'Export CSV'}
           </button>
 
-          {data?.asOf && (
-            <p className="text-xs text-slate-400 self-end pb-2">
-              {isAr ? `كما في: ${formatDate(data.asOf, fmtLocale)}` : `As of: ${formatDate(data.asOf, fmtLocale)}`}
-              {data.from ? (isAr ? ` — من: ${formatDate(data.from, fmtLocale)}` : ` — from: ${formatDate(data.from, fmtLocale)}`) : ''}
-            </p>
-          )}
+
         </div>
       </Card>
 
@@ -267,6 +263,12 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
         </div>
       )}
 
+      {ready && <dl data-trial-mobile-summary className="grid grid-cols-2 gap-3 text-sm sm:hidden print:hidden">{[
+        [isAr?'المجاميع — مدين':'Totals — Debit',columnTotals.totalDebit],
+        [isAr?'المجاميع — دائن':'Totals — Credit',columnTotals.totalCredit],
+        [isAr?'الأرصدة الختامية — مدين':'Closing balances — Debit',columnTotals.balanceDebit],
+        [isAr?'الأرصدة الختامية — دائن':'Closing balances — Credit',columnTotals.balanceCredit],
+      ].map(([label,amount])=><div key={String(label)} className="rounded-xl border border-surface-border bg-surface-card p-3"><dt className="text-content-secondary">{label}</dt><dd className="mt-1 font-semibold">{number(Number(amount),false)}</dd></div>)}</dl>}
       {/* ── Table ─────────────────────────────────────────────────────────── */}
       {data && (
         <Card padding="none">
@@ -276,7 +278,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
               : 'Opening includes recorded balances and net entries before the start date. Movements include postings and reversals. Totals add opening and movements on each side; closing balances net each account. Without a start date, movements are cumulative and opening is the recorded account opening. Totals sum direct accounts without adding hierarchy summaries again.'}
           </p></MetricInfo>
           <ReportTableRegion isAr={isAr} label={isAr?'جدول ميزان المراجعة':'Trial balance table'}>
-            <table data-trial-balance-table className="w-full min-w-[64rem] text-sm">
+            <table data-trial-balance-table className="w-full min-w-[64rem] table-fixed text-sm">
               <colgroup><col style={{width:'5%'}}/><col style={{width:'15%'}}/></colgroup>{columnGroups.map(group=><colgroup key={group}><col style={{width:'10%'}}/><col style={{width:'10%'}}/></colgroup>)}
               <thead>
                 <tr className="bg-surface-elevated text-content-primary border-b border-surface-border">
@@ -284,7 +286,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
                   <th scope="col" rowSpan={2} className="p-2 text-start">{isAr?'اسم الحساب':'Account name'}</th>
                   {columnGroups.map(group=><th scope="colgroup" colSpan={2} key={group} className="border-s border-surface-border p-2 text-center">{group}</th>)}
                 </tr>
-                <tr className="bg-surface-elevated text-content-secondary border-b border-surface-border">{TRIAL_BALANCE_COLUMNS.map((key,i)=><th scope="col" key={key} className="p-2 text-end">{isAr?(i%2?'دائن':'مدين'):(i%2?'Credit':'Debit')}</th>)}</tr>
+                <tr className="bg-surface-elevated text-content-secondary border-b border-surface-border">{TRIAL_BALANCE_COLUMNS.map((key,i)=><th scope="col" data-trial-column={key} key={key} className={cn("p-2 text-right",i%2===0&&"border-s border-surface-border")}>{isAr?(i%2?'دائن':'مدين'):(i%2?'Credit':'Debit')}</th>)}</tr>
               </thead>
 
               <tbody>
@@ -322,7 +324,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
                               <span className="print:hidden text-xs text-slate-400 font-normal">({catRows.length})</span>
                             </div>
                           </td>
-                          {TRIAL_BALANCE_COLUMNS.map((key,index)=><td key={key} className={cn('px-2 py-2.5 text-end tabular-nums font-mono text-content-primary',index>=6?'font-bold':'font-semibold')}>{catAmounts[key] ? formatCurrency(catAmounts[key],fmtLocale) : '—'}</td>)}
+                          {TRIAL_BALANCE_COLUMNS.map((key,index)=><td data-trial-column={key} key={key} className={cn('px-2 py-2.5 text-right font-mono text-content-primary',index%2===0&&'border-s border-surface-border',index>=6?'font-bold':'font-semibold')}>{number(catAmounts[key])}</td>)}
                         </tr>
 
                         {/* Account rows */}
@@ -337,7 +339,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
                                 {isAr ? r.nameAr : (r.nameEn || r.nameAr)}
                                 <span className="print:hidden ms-2 text-[10px] font-normal text-slate-400">{isAr ? `م${r.level}` : `L${r.level}`}</span>
                               </td>
-                              {TRIAL_BALANCE_COLUMNS.map((key,index)=><td key={key} className={cn('px-2 py-2.5 text-end tabular-nums font-mono text-content-primary',index>=6?'font-semibold':'text-xs')}>{amounts[key] ? formatCurrency(amounts[key],fmtLocale) : '—'}</td>)}
+                              {TRIAL_BALANCE_COLUMNS.map((key,index)=><td data-trial-column={key} key={key} className={cn('px-2 py-2.5 text-right font-mono text-content-primary',index%2===0&&'border-s border-surface-border',index>=6?'font-semibold':'text-xs')}>{number(amounts[key])}</td>)}
                             </tr>
                           );
                         })}
@@ -354,7 +356,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
                       {isAr ? 'الإجمالي الكلي' : 'Grand Total'}
                     </span>
                   </td>
-                  {TRIAL_BALANCE_COLUMNS.map(key=><td key={key} className={cn('px-2 py-3.5 text-end font-black tabular-nums font-mono',isBalanced?'text-brand-700':'text-red-600')}>{formatCurrency(columnTotals[key],fmtLocale)}</td>)}
+                  {TRIAL_BALANCE_COLUMNS.map((key,index)=><td data-trial-column={key} key={key} className={cn('px-2 py-3.5 text-right font-black font-mono',index%2===0&&'border-s border-surface-border',isBalanced?'text-brand-700':'text-red-600')}>{number(columnTotals[key],false)}</td>)}
                 </tr>
               </tfoot>
             </table>

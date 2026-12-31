@@ -18,7 +18,7 @@ vi.mock('recharts', () => {
   const Box = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
   return Object.fromEntries(['ResponsiveContainer', 'BarChart', 'Bar', 'CartesianGrid', 'XAxis', 'YAxis', 'Tooltip', 'Legend', 'PieChart', 'Pie', 'Cell', 'LineChart', 'Line', 'AreaChart', 'Area'].map(key => [key, Box]));
 });
-let host: HTMLDivElement, root: Root, accessStatus: number;
+let host: HTMLDivElement, root: Root, accessStatus: number,vatNotRegistered:boolean;
 let send: ReturnType<typeof vi.fn<[path: string, options?: RequestInit], Promise<Response>>>;
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
 async function mount(node: React.ReactNode = <Reports />) {
@@ -38,7 +38,7 @@ function dates() { return [...host.querySelectorAll<HTMLInputElement>('#report-p
 beforeEach(() => {
   vi.stubGlobal('React', React); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('alert', vi.fn()); vi.spyOn(window, 'print').mockImplementation(() => {});
-  fixture.locale = 'en'; accessStatus = 200; window.history.replaceState(null, '', '/');
+  fixture.locale = 'en'; accessStatus = 200;vatNotRegistered=false; window.history.replaceState(null, '', '/');
   host = document.body.appendChild(document.createElement('div')); root = createRoot(host);
   send = vi.fn(async (path: string, options?: RequestInit) => {
     if (options?.method && options.method !== 'GET') throw Error('No financial writes');
@@ -51,6 +51,8 @@ beforeEach(() => {
     if (p === '/api/reports/pl') return Response.json({ period, revenue: [{ code: '4100', nameEn: 'Revenue', nameAr: 'إيراد', balance: 141050 }], expenses: [{ code: '5000', nameEn: 'Expense', nameAr: 'مصروف', balance: 287900 }], totalRevenue: 141050, totalExpenses: 287900, netIncome: -146850 });
     if (p === '/api/reports/cash-flow') return Response.json({ period, operating: { netIncome: -146850, adjustments: [], total: 3150 }, investing: { lines: [], total: 0 }, financing: { lines: [], total: 0 }, netCashChange: 3150, exchangeRateEffect: 0, cashAndBankChange: 3150, difference: 0, isReconciled: true, unclassified: [] });
     if (p === '/api/accounting/trial-balance') return Response.json({ asOf: u.searchParams.get('asOf'), from: period.from, rows: [], accounts: [], grandTotalDebit: 951846, grandTotalCredit: 951846, grandPeriodDebit: 951846, grandPeriodCredit: 951846, isBalanced: true });
+    if (p === '/api/reports/vat-return'&&vatNotRegistered) return Response.json({error:'الوكالة غير مسجلة في ضريبة القيمة المضافة',code:'VAT_NOT_REGISTERED',vatRegistered:false},{status:422});
+    if(p==='/api/reports/supplier-profitability')return Response.json({...period,rows:[{supplierId:'fixture',supplierName:'SYNTHETIC-SUPPLIER',paymentCount:1,bookingCount:1,totalRevenue:10000,totalCost:7500,totalProfit:2500,marginPct:25}],totals:{totalRevenue:10000,totalCost:7500,totalProfit:2500,marginPct:25}});
     if (p === '/api/reports/vat-return') return Response.json({ period, sales: { count: 1, netAmount: 10000, vatAmount: 1500, grossAmount: 11500 }, creditNotes: { count: 0, netAmount: 0, vatAmount: 0 }, purchases: { count: 0, netAmount: 0, vatAmount: 0, linkedInputVat: 0, inputVatDifference: 0, unmatchedCount: 0 }, summary: { standardRatedSales: 10000, zeroRatedSales: 0, exemptSales: 0, outOfScopeSales: 0, unclassifiedSales: 0, unclassifiedCount: 0, outputVat: 1500, inputVat: 300, netVatPayable: 1200 }, reconciliation: { outputVatFromInvoices: 1500, outputVatFromGl: 1500, difference: 0, reconciled: true } });
     throw Error('Unexpected request: ' + p);
   }); vi.stubGlobal('fetch', send);
@@ -174,4 +176,18 @@ for (const locale of ['ar','en']) for (const scenario of ['explained','differenc
 
 it.each(['ar','en'])('uses the count-aware document caption in the actual %s overview',async lang=>{
  fixture.locale=lang;await mount();expect(host.textContent).toContain(lang==='ar'?'مستند واحد بعد الإشعارات':'1 document after notes');
+});
+
+it.each(['ar','en'])('localizes VAT non-registration and blocks every output (%s)',async lang=>{
+ fixture.locale=lang;vatNotRegistered=true;await mount();await selectTab('vat');expect(host.textContent).toContain(lang==='ar'?'الوكالة غير مسجلة في ضريبة القيمة المضافة':'This agency is not registered for VAT.');
+ for(const b of host.querySelectorAll<HTMLButtonElement>('button'))if(/^(Print|طباعة|Export|تصدير)/.test(b.textContent?.trim()||''))expect(b.disabled).toBe(true);
+ expect(host.querySelector('[data-financial-report-header]')).toBeNull();
+});
+it.each(['ar','en'])('ties supplier dates and positive denominator to the selected query and invalidates output (%s)',async lang=>{
+ fixture.locale=lang;window.history.replaceState(null,'','/?report=supplier-profit&supplierFrom=2026-12-01&supplierTo=2026-12-31');await mount();expect(host.textContent).toContain('25%');
+ const calls=()=>send.mock.calls.filter(([p])=>p.startsWith('/api/reports/supplier-profitability'));
+ expect(calls().at(-1)?.[0]).toContain('from=2026-12-01&to=2026-12-31');
+ await date(0,'2027-01-01');expect(host.querySelector('[role=alert]')).not.toBeNull();expect(host.querySelector('[data-financial-report-header]')).toBeNull();const count=calls().length;
+ await settle();expect(calls().length).toBe(count);for(const b of host.querySelectorAll<HTMLButtonElement>('button'))if(/^(Print|طباعة|Export|تصدير)/.test(b.textContent?.trim()||''))expect(b.disabled).toBe(true);
+ await date(0,'2026-12-31');expect(calls().at(-1)?.[0]).toContain('from=2026-12-31&to=2026-12-31');expect(host.querySelector('[data-financial-report-header]')).not.toBeNull();expect(host.textContent).toContain('25%');
 });

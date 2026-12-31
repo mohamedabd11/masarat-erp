@@ -1,5 +1,6 @@
 'use client';
 
+import { TRIAL_DAYS } from '@masarat/accounting';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
@@ -86,16 +87,15 @@ export default function RegisterPage() {
           : 'This email is already registered. Want to sign in?');
         return;
       }
-      if (!resp.ok) throw new Error(data.error ?? 'خطأ');
+      if (!resp.ok) {setServerError(isAr?'تعذّر إنشاء الحساب الآن. حاول لاحقًا.':'Unable to create the account now. Please try again later.');return;}
 
       // Auto-login — takes the user straight to the dashboard
       const auth = getAuth();
       await signInWithEmailAndPassword(auth, values.adminEmail, values.password);
       // AuthProvider will redirect to dashboard
       setStep('success');
-    } catch (err: unknown) {
-      const msg = (err as { message?: string }).message ?? '';
-      setServerError(msg || (isAr ? 'حدث خطأ، يرجى المحاولة مجدداً' : 'An error occurred, please try again'));
+    } catch {
+      setServerError(isAr ? 'تعذّر إكمال التسجيل. حاول لاحقًا أو عد إلى تسجيل الدخول إذا أُنشئ الحساب.' : 'Unable to complete registration. Try later, or return to sign in if the account was created.');
     }
   }
 
@@ -127,7 +127,7 @@ export default function RegisterPage() {
 
   // ── Registration form ──────────────────────────────────────────────────────
   return (
-    <div className="w-full max-w-md">
+    <div data-access-form="register" className="w-full min-w-0">
       <div className="flex justify-center mb-8 lg:hidden">
           <MasaratLogo size={52} variant="full" alt={isAr ? 'مسارات — نظام إدارة وكالات السفر' : 'Masarat — Travel Agency ERP'} />
       </div>
@@ -138,8 +138,8 @@ export default function RegisterPage() {
         </h2>
         <p className="text-slate-500 text-sm">
           {isAr
-            ? 'أنشئ حساباً مجانياً لمدة 14 يوم — لا يلزم بطاقة ائتمان'
-            : 'Start your 14-day free trial — no credit card required'}
+            ? `أنشئ حسابًا تجريبيًا لمدة ${TRIAL_DAYS} يومًا — دون بطاقة ائتمان`
+            : `Start your ${TRIAL_DAYS}-day free trial — no credit card required`}
         </p>
       </div>
 
@@ -155,6 +155,7 @@ export default function RegisterPage() {
               label={isAr ? 'اسم الوكالة بالعربية *' : 'Agency Name in Arabic *'}
               startIcon={<Building2 size={16} />}
               dir="rtl"
+              hint={isAr?'اسم الوكالة العربي مستخدم في مستندات الوكالة؛ يمكن إضافة اسم إنجليزي اختياري.':'The Arabic agency name is used on agency documents. An English name is optional.'}
               error={errors.agencyNameAr?.message}
               {...register('agencyNameAr')}
             />
@@ -187,9 +188,9 @@ export default function RegisterPage() {
           </p>
           <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
             <Input
-              label={isAr ? 'اسم المسؤول بالعربية *' : 'Administrator Name in Arabic *'}
+              label={isAr ? 'اسم المسؤول *' : 'Administrator name *'}
               startIcon={<User size={16} />}
-              dir="rtl"
+              dir="auto"
               error={errors.adminNameAr?.message}
               {...register('adminNameAr')}
             />
@@ -233,8 +234,8 @@ export default function RegisterPage() {
               autoComplete="new-password"
               startIcon={<Lock size={16} />}
               endIcon={
-                <button type="button" onClick={() => setShowPw(v => !v)}
-                  className="pointer-events-auto text-slate-400 hover:text-slate-600 transition-colors">
+                <button type="button" onClick={() => setShowPw(v => !v)} aria-label={showPw?(isAr?'إخفاء كلمة المرور':'Hide password'):(isAr?'إظهار كلمة المرور':'Show password')} aria-pressed={showPw}
+                  className="pointer-events-auto rounded p-1 text-content-secondary hover:text-content-primary focus-visible:ring-2 focus-visible:ring-brand-500 transition-colors">
                   {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               }
@@ -249,8 +250,8 @@ export default function RegisterPage() {
               autoComplete="new-password"
               startIcon={<Lock size={16} />}
               endIcon={
-                <button type="button" onClick={() => setShowCPw(v => !v)}
-                  className="pointer-events-auto text-slate-400 hover:text-slate-600 transition-colors">
+                <button type="button" onClick={() => setShowCPw(v => !v)} aria-label={showCPw?(isAr?'إخفاء كلمة المرور':'Hide password'):(isAr?'إظهار كلمة المرور':'Show password')} aria-pressed={showCPw}
+                  className="pointer-events-auto rounded p-1 text-content-secondary hover:text-content-primary focus-visible:ring-2 focus-visible:ring-brand-500 transition-colors">
                   {showCPw ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               }
@@ -280,10 +281,12 @@ export default function RegisterPage() {
           {isAr ? 'إنشاء الحساب مجاناً' : 'Create Free Account'}
         </Button>
 
-        <p className="text-center text-xs text-slate-400">
-          {isAr
-            ? 'بالتسجيل أنت توافق على شروط الاستخدام وسياسة الخصوصية'
-            : 'By registering you agree to our Terms and Privacy Policy'}
+        <p className="text-center text-sm leading-relaxed text-content-secondary">
+          {isAr?'قبل التسجيل، راجع ':'Before registering, read the '}
+          <Link prefetch={false} href={`/${locale}/terms`} target="_blank" rel="noopener" className="underline underline-offset-4 focus-visible:ring-2">{isAr?'معلومات استخدام المعاينة':'preview usage information'}</Link>
+          {isAr?' و':' and '}
+          <Link prefetch={false} href={`/${locale}/privacy`} target="_blank" rel="noopener" className="underline underline-offset-4 focus-visible:ring-2">{isAr?'معلومات الخصوصية':'privacy information'}</Link>.
+          {' '}{isAr?'استخدم بيانات اختبار فقط؛ نصوص الإنتاج لم تعتمد بعد.':'Use test data only; production policies are not yet approved.'}
         </p>
 
         <p className="text-center text-sm text-slate-500">

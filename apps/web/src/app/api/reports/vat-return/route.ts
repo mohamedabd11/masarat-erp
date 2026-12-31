@@ -41,6 +41,7 @@ export async function GET(request: Request) {
       if (!agency?.isVatRegistered) {
         return NextResponse.json({
           error: 'الوكالة غير مسجلة في ضريبة القيمة المضافة',
+          code: 'VAT_NOT_REGISTERED',
           vatRegistered: false,
         }, { status: 422 });
       }

@@ -55,7 +55,7 @@
     "password": "Password",
     "forgotPassword": "Forgot password?",
     "resetPassword": "Reset Password",
-    "loginButton": "Sign In",
+    "loginButton": "Sign in",
     "loggingIn": "Signing in...",
     "welcomeBack": "Welcome Back",
     "loginSubtitle": "Travel Agency Management System",
@@ -65,7 +65,10 @@
     "signInUnavailable": "Sign-in is currently unavailable. Try again later or contact your administrator.",
     "emailRequired": "Email is required",
     "passwordRequired": "Password is required",
-    "emailInvalid": "Invalid email address"
+    "emailInvalid": "Invalid email address",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "passwordTooShort": "Password must contain at least 6 characters"
   },
   "nav": {
     "dashboard": "Dashboard",

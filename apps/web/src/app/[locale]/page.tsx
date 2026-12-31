@@ -1,5 +1,7 @@
 'use client';
 
+import { PublicPolicyLinks } from '@/components/public/PublicPolicyLinks';
+import { TRIAL_DAYS } from '@masarat/accounting';
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale } from 'next-intl';
@@ -29,15 +31,15 @@ export default function LandingPage() {
   const features = [
     {
       icon: Calculator,
-      title: L('محاسبة كاملة', 'Full accounting'),
+      title: L('إدارة محاسبية متكاملة', 'Integrated accounting tools'),
       desc:  L('قيد مزدوج ودليل حسابات وقوائم مالية وتقارير مساندة لأعمال الوكالة.',
                'Double-entry accounting, a chart of accounts, financial statements and supporting reports.'),
     },
     {
       icon: ReceiptText,
       title: L('الضريبة والفوترة الإلكترونية', 'VAT & e-invoicing'),
-      desc:  L('احتساب ضريبة القيمة المضافة (15%)، وإعداد إقرار ضريبة القيمة المضافة، وإصدار فاتورة ضريبية تتضمن رمز QR.',
-               'Calculate 15% VAT, prepare the VAT return, and issue tax invoices with a QR code.'),
+      desc:  L('الفواتير الضريبية ومسودة إقرار ضريبة القيمة المضافة حسب إعدادات تسجيل الوكالة، مع دعم رمز QR في الفاتورة الضريبية.',
+               'Tax invoices and a draft VAT return based on agency registration settings, with QR support on tax invoices.'),
     },
     {
       icon: Plane,
@@ -60,37 +62,24 @@ export default function LandingPage() {
     {
       icon: Landmark,
       title: L('الخزينة والموارد البشرية', 'Treasury & HR'),
-      desc:  L('بنوك وشيكات وخزينة، ورواتب مع GOSI ومكافأة نهاية الخدمة والإجازات والحضور.',
+      desc:  L('بنوك وشيكات وخزينة، ورواتب مع التأمينات الاجتماعية ومكافأة نهاية الخدمة والإجازات والحضور.',
                'Banks, cheques and treasury, plus payroll with GOSI, end-of-service, leave and attendance.'),
     },
   ];
 
   const btnPrimary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-700 transition-colors';
-  const btnGhost   = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors';
+  const btnGhost   = 'inline-flex items-center justify-center gap-2 rounded-xl border border-surface-border bg-surface-card px-6 py-3 text-sm font-semibold text-content-primary hover:bg-surface-elevated transition-colors';
 
   return (
-    <div className="min-h-screen bg-surface-muted text-slate-900">
+    <div className="min-h-screen bg-surface-muted text-content-primary">
       {/* ── Nav ─────────────────────────────────────────────────────────────── */}
-      <header className="border-b border-slate-200 bg-white/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <a href={`/${locale}`} className="flex items-center gap-2.5 group">
-            <MasaratLogo size={48} variant="full" alt={L('مسارات — نظام إدارة وكالات السفر', 'Masarat — Travel Agency ERP')} />
-            <span className="text-lg font-bold text-slate-900 group-hover:text-brand-700 transition-colors hidden sm:block">
-              {L('مسارات', 'Masarat')}
-            </span>
-          </a>
-          <nav className="flex items-center gap-2 sm:gap-3">
-            <a href={`/${other}`} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:text-slate-800 transition-colors">
-              {L('English', 'عربي')}
-            </a>
-            <a href={`/${locale}/login`} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:text-slate-900 transition-colors">
-              {L('تسجيل الدخول', 'Sign in')}
-            </a>
-            <a href={`/${locale}/register`} className={btnPrimary + ' !px-4 !py-2'}>
-              {L('ابدأ مجاناً', 'Start free')}
-            </a>
-          </nav>
-        </div>
+      <header className="border-b border-surface-border bg-surface-card">
+        <nav aria-label={L('التنقل العام','Public navigation')} data-public-nav className="mx-auto grid max-w-6xl grid-cols-[1fr_auto_auto] items-center gap-2 px-4 py-3 sm:flex sm:gap-4 sm:px-6">
+          <a href={`/${locale}`} className="me-auto w-fit rounded focus-visible:ring-2 focus-visible:ring-brand-500"><MasaratLogo size={72} variant="full" alt={L('مسارات','Masarat')}/></a>
+          <a href={`/${other}`} hrefLang={other} lang={other} className="inline-flex min-h-11 items-center justify-center rounded px-2 text-sm font-semibold text-content-secondary focus-visible:ring-2 focus-visible:ring-brand-500">{L('English','العربية')}</a>
+          <a href={`/${locale}/login`} className="inline-flex min-h-11 items-center justify-center rounded px-2 text-sm font-medium text-content-primary focus-visible:ring-2 focus-visible:ring-brand-500">{L('تسجيل الدخول','Sign in')}</a>
+          <a href={`/${locale}/register`} className={btnPrimary+' col-span-3 min-h-11 sm:col-auto sm:w-auto'}>{L('ابدأ تجربتك المجانية','Start your free trial')}</a>
+        </nav>
       </header>
 
       {/* ── Hero ────────────────────────────────────────────────────────────── */}
@@ -98,20 +87,20 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 py-16 text-center sm:px-6 sm:py-24">
           <span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-4 py-1.5 text-xs font-medium text-brand-700">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            {L('تجربة مجانية 14 يوماً — بدون بطاقة ائتمان', '14-day free trial — no credit card')}
+            {L(`تجربة مجانية لمدة ${TRIAL_DAYS} يومًا — دون بطاقة ائتمان`, `${TRIAL_DAYS}-day free trial — no credit card`)}
           </span>
 
           <h1 className="mx-auto mt-6 max-w-3xl text-4xl font-bold leading-tight text-slate-900 sm:text-5xl">
             {L('نظام إدارة وكالات السفر المتكامل', 'The integrated travel-agency management system')}
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-lg text-slate-600">
-            {L('أدِر الحجوزات والتذاكر والفواتير والمحاسبة والموارد البشرية لوكالتك من منصّة واحدة — وفق مبادئ المعايير الدولية للتقارير المالية وضريبة القيمة المضافة السعودية.',
-               'Run your agency’s bookings, tickets, invoices, accounting and HR from one platform — aligned with IFRS principles and Saudi VAT.')}
+            {L('أدِر الحجوزات والتذاكر والفواتير والمحاسبة والموارد البشرية لوكالتك من منصة واحدة، مع القيد المزدوج ودليل الحسابات والقوائم والتقارير المتاحة.',
+               'Run your agency’s bookings, tickets, invoices, accounting and HR from one platform, with double-entry accounting, a chart of accounts and the available statements and reports.')}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <a href={`/${locale}/register`} className={btnPrimary}>
-              {L('ابدأ مجاناً', 'Start free')}
+              {L('ابدأ تجربتك المجانية', 'Start your free trial')}
               <ArrowLeft size={16} className={isAr ? '' : 'rotate-180'} />
             </a>
             <a href={`/${locale}/login`} className={btnGhost}>
@@ -127,7 +116,7 @@ export default function LandingPage() {
           {features.map((f) => {
             const Icon = f.icon;
             return (
-              <div key={f.title} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md">
+              <div key={f.title} className="rounded-2xl border border-surface-border bg-surface-card p-6 shadow-sm transition-shadow hover:shadow-md">
                 <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                   <Icon size={22} />
                 </div>
@@ -140,10 +129,10 @@ export default function LandingPage() {
       </section>
 
       {/* ── Trust strip ─────────────────────────────────────────────────────── */}
-      <section className="mt-12 border-y border-slate-200 bg-white">
+      <section className="mt-12 border-y border-surface-border bg-surface-card">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-8 gap-y-3 px-4 py-6 text-sm text-slate-600 sm:px-6">
-          <span className="inline-flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-500" />{L('محاسبة وفق المعايير الدولية', 'IFRS-aligned accounting')}</span>
-          <span className="inline-flex items-center gap-2"><ShieldCheck size={16} className="text-brand-600" />{L('ضريبة القيمة المضافة 15%', '15% VAT support')}</span>
+          <span className="inline-flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-500" />{L('قيد مزدوج ودليل حسابات', 'Double-entry accounting and chart of accounts')}</span>
+          <span className="inline-flex items-center gap-2"><ShieldCheck size={16} className="text-brand-600" />{L('ضريبة القيمة المضافة حسب إعدادات التسجيل', 'VAT based on registration settings')}</span>
           <span className="inline-flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-500" />{L('رمز QR للفاتورة الضريبية', 'Tax-invoice QR code')}</span>
           <span className="inline-flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-500" />{L('العربية والإنجليزية', 'Arabic and English')}</span>
         </div>
@@ -152,7 +141,8 @@ export default function LandingPage() {
       {/* ── Footer ──────────────────────────────────────────────────────────── */}
       <footer className="mx-auto max-w-6xl px-4 py-10 text-center sm:px-6">
         <div className="flex justify-center"><MasaratLogo size={36} variant="full" alt={L('مسارات — نظام إدارة وكالات السفر', 'Masarat — Travel Agency ERP')} /></div>
-        <p className="mt-4 text-xs text-slate-400">
+        <div className="mt-4"><PublicPolicyLinks locale={locale}/></div>
+        <p className="mt-4 text-xs text-content-secondary">
           {L('نظام مسارات © 2026 — جميع الحقوق محفوظة', 'Masarat ERP © 2026 — All rights reserved')}
         </p>
       </footer>

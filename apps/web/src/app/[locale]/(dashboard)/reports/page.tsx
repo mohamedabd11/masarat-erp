@@ -1,5 +1,6 @@
 'use client';
 import { FinancialReportHeader } from '@/components/reports/FinancialReportHeader';
+import { reportReadMessage } from '@/lib/report-read-message';
 import { reportCount } from '@/lib/report-count';
 import { supplierDifferencePercent } from '@/lib/supplier-cash-report';
 import { MobileList, MobileListItem } from '@/components/ui/MobileList';
@@ -670,7 +671,7 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
       .catch((error: unknown) => {
         if (!cancelled) {
           setData(null);
-          setVatError(error instanceof Error ? error.message : (isAr ? 'تعذّر تحميل التقرير' : 'Failed to load report'));
+          setVatError(reportReadMessage(error,isAr));
         }
       })
       .finally(() => { if (!cancelled) setLoadingVat(false); });
@@ -1026,7 +1027,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
       {totalAssets === 0 && totalLiabilities === 0 && totalEquity === 0 && netProfit === 0 ? (
         <p className="text-sm text-slate-400 text-center py-12">{isAr ? 'لا توجد أرصدة بعد — ابدأ بإنشاء الفواتير' : 'No balances yet — start by creating invoices'}</p>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <div data-balance-sheet-sections className="space-y-4">
           {/* Assets side */}
           <div className="space-y-4">
             <Card padding="none">
@@ -1072,6 +1073,9 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
                 </span>
               </div>
             </Card>
+          </div>
+          <div data-balance-sheet-final-total className="flex items-center justify-between gap-4 rounded-xl border-2 border-surface-border bg-surface-card px-5 py-4 font-bold text-content-primary">
+            <span>{isAr?'إجمالي الالتزامات وحقوق الملكية':'Total liabilities and equity'}</span><bdi dir="ltr" className="font-mono tabular-nums">{formatCurrency(totalLiabEquity,fmtLocale)}</bdi>
           </div>
         </div>
       )}
@@ -1354,22 +1358,29 @@ interface SupplierProfitRow {
 type SupplierCashTotals = Omit<ProfitTotals, 'marginPct'> & {marginPct?: number | null};
 
 function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLocale: string; onOutputReady?: ReportReadyChange }) {
+  const [range,setRange]=useState(()=>readReportRange('supplier',{from:`${todayIsoDate().slice(0,4)}-01-01`,to:`${todayIsoDate().slice(0,4)}-12-31`})!);
   const [period,setPeriod] = useState<ReportPeriod | null>(null);
   const [rows,    setRows]    = useState<SupplierProfitRow[]>([]);
   const [totals,  setTotals]  = useState<SupplierCashTotals | null>(null);
   const [loading, setLoading] = useState(true);
   const [err,     setErr]     = useState('');
 
+  const rangeIssue=reportRangeIssue(range.from,range.to);
   useEffect(() => {
-    apiFetch<{ rows: SupplierProfitRow[]; totals: SupplierCashTotals; from: string; to: string }>('/api/reports/supplier-profitability')
+    let cancelled=false;setRows([]);setTotals(null);setPeriod(null);setErr('');
+    if(reportRangeIssue(range.from,range.to)){setLoading(false);return;}
+    setLoading(true);
+    apiFetch<{ rows: SupplierProfitRow[]; totals: SupplierCashTotals; from: string; to: string }>(`/api/reports/supplier-profitability?from=${range.from}&to=${range.to}`)
       .then((d) => {
+        if(cancelled)return;
         setRows(d.rows ?? []);
         setPeriod(d.from && d.to ? {from:d.from,to:d.to} : null);
         setTotals(d.totals ?? null);
       })
-      .catch(() => setErr(isAr ? 'تعذّر تحميل البيانات' : 'Failed to load data'))
-      .finally(() => setLoading(false));
-  }, [isAr]);
+      .catch(() => {if(!cancelled)setErr(isAr ? 'تعذّر تحميل البيانات' : 'Failed to load data')})
+      .finally(() => {if(!cancelled)setLoading(false)});
+    return()=>{cancelled=true};
+  }, [isAr,range.from,range.to]);
 
   const percentage = (value: number, difference: number) => supplierDifferencePercent(value, difference);
   const percentBadge = (value: number, difference: number) => {
@@ -1379,19 +1390,21 @@ function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
       {result === null ? '—' : result + '%'}
     </span>;
   };
-  const ready = !loading && !err && !!totals;
+  const ready = !rangeIssue && !loading && !err && !!totals && period?.from===range.from && period?.to===range.to;
   useReportReadiness(ready, onOutputReady);
-  const { downloadCSV } = useReportOutput('manager', isAr, 'supplier-profit', ready);
+  const { downloadCSV } = useReportOutput('manager', isAr, JSON.stringify(range), ready);
   function exportCsv() { if (!ready) return; downloadCSV([
-    [reportTitle('supplier-profit', isAr)], [isAr ? 'نسبة الفرق = الفرق ÷ قيمة الحجوزات؛ الحقل الفارغ يعني أن المقام صفر.' : 'Difference % = difference / booking value; an empty percentage means a zero denominator.'], isAr ? ['المورد','المدفوعات','الحجوزات','قيمة الحجوزات','صافي مدفوعات المورد','فرق المبيعات والصرف','نسبة الفرق %'] : ['Supplier','Payments','Bookings','Booking value','Net supplier payments','Sales less net payments','Difference %'],
+    [reportTitle('supplier-profit', isAr)], [isAr?'من تاريخ':'From',period?.from||''],[isAr?'إلى تاريخ':'To',period?.to||''], [isAr ? 'نسبة الفرق = الفرق ÷ قيمة الحجوزات؛ الحقل الفارغ يعني أن المقام صفر.' : 'Difference % = difference / booking value; an empty percentage means a zero denominator.'], isAr ? ['المورد','المدفوعات','الحجوزات','قيمة الحجوزات','صافي مدفوعات المورد','فرق المبيعات والصرف','نسبة الفرق %'] : ['Supplier','Payments','Bookings','Booking value','Net supplier payments','Sales less net payments','Difference %'],
     ...rows.map(row => [row.supplierName, row.paymentCount, row.bookingCount, row.totalRevenue / 100, row.totalCost / 100, row.totalProfit / 100, percentage(row.totalRevenue, row.totalProfit) ?? '']),
     ...(totals ? [[isAr ? 'الإجمالي' : 'Total', '', '', totals.totalRevenue / 100, totals.totalCost / 100, totals.totalProfit / 100, percentage(totals.totalRevenue, totals.totalProfit) ?? '']] : []),
-  ], reportFileName('supplier-profit', isAr, todayIsoDate())); }
+  ], reportFileName('supplier-profit', isAr, `${period?.from}-${period?.to}`)); }
   return (
     <div className="space-y-5">
       {ready && <FinancialReportHeader id="supplier-profit" isAr={isAr} period={period ? {kind:"range",...period} : undefined} />}
+      <div className="flex flex-wrap items-end gap-3 print:hidden">{(['from','to'] as const).map(key=><label key={key} className="grid gap-1 text-sm text-content-secondary">{key==='from'?(isAr?'من تاريخ':'From'):(isAr?'إلى تاريخ':'To')}<input aria-label={key==='from'?(isAr?'من تاريخ':'From'):(isAr?'إلى تاريخ':'To')} type="date" dir="ltr" lang={isAr?'ar':'en'} className="rounded-lg border border-surface-border bg-surface-card px-3 py-2" value={range[key]} onChange={event=>{onOutputReady?.(false);const next={...range,[key]:event.target.value};setRange(next);writeReportRange('supplier',next);}}/></label>)}</div>
+      <ReportRangeFeedback from={range.from} to={range.to} isAr={isAr}/>
       <button className="print:hidden rounded-lg border p-2" disabled={!ready} onClick={exportCsv}>{isAr ? 'تصدير CSV' : 'Export CSV'}</button>
-      {loading ? (
+      {rangeIssue ? null : loading ? (
         <LoadingPane />
       ) : err ? (
         <Card><p className="text-red-600 text-sm py-4 text-center">{err}</p></Card>
@@ -1963,7 +1976,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
             <Printer size={14} />{isAr ? 'طباعة' : 'Print'}</button>}
           {['ar', 'ap', 'cashflow'].includes(activeTab) && <button type="button" onClick={() => printReport({ includeAppendix: true })} disabled={!outputReady} className="rounded-lg border border-surface-border px-3 py-2 text-sm text-content-primary">{isAr ? 'طباعة ملحق المطابقة' : 'Print reconciliation appendix'}</button>}
-          {activeTab === 'trial' && <button type="button" disabled={!outputReady} onClick={() => printReport({ landscape: true })} className="rounded-lg border px-3 py-2 text-sm">{isAr ? 'طباعة أفقية' : 'Landscape print'}</button>}
+          {activeTab === 'trial' && <button type="button" disabled={!outputReady} onClick={() => printReport({ landscape: true })} className="inline-flex items-center gap-2 rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-content-primary"><Printer size={14}/>{isAr ? 'طباعة' : 'Print'}</button>}
           {activeTab === 'trial' && <MetricInfo isAr={isAr} label={isAr ? 'مساعدة حفظ PDF والطابعة' : 'PDF and printer help'}><p>{isAr ? 'لحفظ PDF أفقي، اختر «حفظ بتنسيق PDF» المدمج في Chrome (Save as PDF)، ثم افحص اتجاه الملف. قد لا يظهر خيار الاتجاه عند الطباعة الأفقية. إذا حفظت Microsoft Print to PDF ملفًا عموديًا رغم المعاينة، استخدم وجهة Chrome؛ إعداد الوجهة قد يختلف ولا يغيّره التطبيق.' : 'For a landscape PDF, choose the built-in Chrome Save as PDF destination and verify the saved file orientation. The Layout option may be absent for landscape printing. If Microsoft Print to PDF saves portrait despite the preview, use the Chrome destination; destination settings can differ and are not changed by this app.'}</p></MetricInfo>}
           {['overview', 'profit', 'vat'].includes(activeTab) && <div className="relative">
             <button disabled={!outputReady} onClick={() => setShowExport(v => !v)}
