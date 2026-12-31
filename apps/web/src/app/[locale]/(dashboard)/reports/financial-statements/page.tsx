@@ -1,4 +1,5 @@
 'use client';
+import { financialEquityComparisons } from '@/lib/financial-equity-presentation';
 
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
@@ -96,9 +97,8 @@ function Draft({ locale, agencyName, subject }: { locale: string; agencyName: st
     { label: comparativeLabel, period: data.comparisonPeriod, statement: data.comparison },
   ] : [];
 
-  const movementNames={owner_contribution:t('مساهمات الملاك','Owner contributions'),distribution:t('توزيعات ومسحوبات — مبالغ موقعة','Distributions/drawings — signed amounts'),reserve_transfer:t('تحويلات الاحتياطيات','Reserve transfers'),other_equity:t('حركات ملكية أخرى','Other equity movements'),oci:t('الدخل الشامل الآخر المثبت','Recorded OCI'),pendingClassification:t('حركة غير مصنفة — قد تتصافى إلى صفر','Unclassified movement — may net to zero')};
-  const movementKinds=[...EQUITY_MOVEMENTS.filter(kind=>kind!=='oci'||data?.current?.otherComprehensiveIncome!=null||data?.comparison?.otherComprehensiveIncome!=null),'pendingClassification' as const];
-  const movementAmount=(period:FinancialStatementPeriod|null|undefined,kind:typeof movementKinds[number])=>period?period.equity.totals[kind]??0:null;
+  const movementRows=financialEquityComparisons(data?.current,data?.comparison,isAr);
+
   function exportDraft() {
     if (!ready) return;
     downloadCSV([[title], [description], [t('الوكالة', 'Agency'), csvLabel(agencyName)],
@@ -109,7 +109,7 @@ function Draft({ locale, agencyName, subject }: { locale: string; agencyName: st
         ...statement.equity.rows.map(row => [csvLabel(row.code === 'unclosed-result' ? equityName(row) : `${row.code} · ${equityName(row)}`), ...equityAmounts(row).map(csvAmount)]),
         [t('الإجمالي', 'Total'), ...equityAmounts(statement.equity.totals).map(csvAmount)],
         [t('فرق المطابقة', 'Reconciliation difference'), csvAmount(statement.equity.difference)]] : [[label, t('غير متاحة', 'Unavailable')]]),
-      [],[t('تفصيل حركات الملكية — إيضاح 5','Equity movement analysis — note 5')],...movementKinds.map(kind=>[movementNames[kind],csvAmount(movementAmount(data?.current,kind)),csvAmount(movementAmount(data?.comparison,kind))]),
+      [],[t('تفصيل حركات الملكية — إيضاح 5','Equity movement analysis — note 5')],...movementRows.map(row=>[csvLabel(row.label),csvAmount(row.current),csvAmount(row.comparative)]),
       [], [disclosuresTitle], ...noteRows.flatMap(note=>[[note.id,isAr?note.ar:note.en],...[['current',note.current],['comparison',note.comparison]].map(([key,value])=>{const v=value as typeof note.current;return [key==='current'?currentLabel:comparativeLabel,noteStatus(v.status),csvLabel(v.text),csvLabel(v.reference)]})]), ...[...gaps, ...disclosures].map(item => [csvLabel(item)])], `financial-statements-draft-${applied.from}-${applied.to}.csv`);
   }
 
@@ -176,7 +176,7 @@ function Draft({ locale, agencyName, subject }: { locale: string; agencyName: st
               <p className="text-sm">{t('فرق المطابقة', 'Reconciliation difference')} · <bdi>{money(statement.equity.difference)}</bdi></p>
             </section>)}
           </section>
-          <section className="space-y-2"><h2 data-print-redundant className="text-lg font-semibold">{t('تفصيل حركات الملكية — إيضاح 5','Equity movement analysis — note 5')}</h2><div className="overflow-x-auto"><table data-r02-statement={t('تفصيل حركات الملكية — إيضاح 5','Equity movement analysis — note 5')} className="w-full text-sm"><thead><tr><th className={cellStyle}>{t('الحركة','Movement')}</th><th className={amountStyle}>{currentLabel}</th><th className={amountStyle}>{comparativeLabel}</th></tr></thead><tbody>{movementKinds.map(kind=><tr key={kind}><th className={`${cellStyle} text-start font-normal`}>{movementNames[kind]}</th><td className={amountStyle}>{money(movementAmount(data.current,kind))}</td><td className={amountStyle}>{money(movementAmount(data.comparison,kind))}</td></tr>)}</tbody></table></div></section>
+          <section className="space-y-2"><h2 data-print-redundant className="text-lg font-semibold">{t('تفصيل حركات الملكية — إيضاح 5','Equity movement analysis — note 5')}</h2><div className="overflow-x-auto"><table data-r02-statement={t('تفصيل حركات الملكية — إيضاح 5','Equity movement analysis — note 5')} className="w-full text-sm"><thead><tr><th className={cellStyle}>{t('الحركة','Movement')}</th><th className={amountStyle}>{currentLabel}</th><th className={amountStyle}>{comparativeLabel}</th></tr></thead><tbody>{movementRows.map(row=><tr key={row.key} data-r02-keep-next={row.emphasis||undefined}><th className={`${cellStyle} text-start ${row.emphasis?'font-semibold':'font-normal'}`}>{row.label}</th><td className={amountStyle}>{money(row.current)}</td><td className={amountStyle}>{money(row.comparative)}</td></tr>)}</tbody></table></div></section>
           <section className="space-y-2"><h2 data-print-redundant className="text-lg font-semibold">{disclosuresTitle}</h2>
             <table data-r02-statement={disclosuresTitle} className="w-full text-sm"><thead><tr><th className={`${cellStyle} text-start`}>{t('الإيضاح','Note')}</th><th className={`${cellStyle} text-start`}>{currentLabel}</th><th className={`${cellStyle} text-start`}>{comparativeLabel}</th></tr></thead><tbody>{noteRows.map(note=><tr data-r02-note key={note.id}><th id={`r02-note-${note.id}`} className={`${cellStyle} text-start`}>{note.id} · {isAr?note.ar:note.en}</th>{[note.current,note.comparison].map((record,index)=><td key={index} className={cellStyle}><p>{noteStatus(record.status)}</p><p>{record.text}</p><p>{t('المرجع','Evidence')}: {record.reference}</p></td>)}</tr>)}</tbody></table>
 
