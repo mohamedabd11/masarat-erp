@@ -1,4 +1,5 @@
 'use client';
+import { paginateFinancialDraftPrint } from './financial-draft-print';
 import { paginateBalanceSheetPrint, prepareBalanceSheetPrint } from './balance-sheet-print';
 
 export interface PrintDocumentOptions {
@@ -57,7 +58,7 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       [data-centered-report-heading] p {margin:0;line-height:1.4;}
       [data-centered-report-heading] h1 {margin:1mm 0;line-height:1.3;}
       [data-print-content] {color:#111!important;} [data-print-content] * {color:inherit!important;background:transparent!important;}
-      [data-print-content] table {width:100%;} thead {display:table-header-group;} tfoot {display:table-row-group;break-inside:avoid;} tr, [data-print-keep], h1,h2,h3 {break-inside:avoid;}
+      [data-print-content] table {width:100%;} [data-r02-statement] thead th {white-space:normal!important;overflow-wrap:normal!important;word-break:normal;} thead {display:table-header-group;} tfoot {display:table-row-group;break-inside:avoid;} tr, [data-print-keep], h1,h2,h3 {break-inside:avoid;}
       [data-print-section-heading] {break-inside:avoid;break-after:avoid;} [data-print-section-heading]+div>div {break-inside:avoid;}
       h1,h2,h3 {break-after:avoid;} [data-print-content] .overflow-x-auto {overflow:visible!important;}
       [data-print-content] input,[data-print-content] button,[data-print-content] select,[data-print-content] textarea {display:none!important;}
@@ -73,7 +74,7 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       [data-balance-print-section] th {padding:1.2mm 3mm;border-bottom:1px solid #555;}
       [data-balance-print-section] td {padding:1mm 3mm;border-bottom:1px solid #ddd;}
       [data-balance-print-section] [data-balance-print-total] td {font-weight:700;border-top:1px solid #555;}
-      [data-balance-print-page-break] {break-before:page;}
+      [data-balance-print-page-break], [data-r02-page-break] {break-before:page;}
       [data-print-content] .tabular-nums {white-space:nowrap;} p,td {overflow-wrap:anywhere;} th {overflow-wrap:normal;word-break:normal;hyphens:none;}
       [data-print-content] .tabular-nums {direction:ltr;unicode-bidi:isolate;}
       [data-print-content] summary {list-style:none;}
@@ -110,6 +111,8 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       probe.textContent=identity;doc.body.append(probe);
       const marginMm=Math.ceil(probe.getBoundingClientRect().height*25.4/96+5);probe.remove();
       sheet.textContent+=`@page {margin-top:${marginMm}mm;@top-center {content:${cssPrintText(identity)};white-space:pre-wrap;overflow-wrap:anywhere;font:9.5pt/1.3 Arial,Tahoma,sans-serif;text-align:center;direction:${doc.documentElement.dir};}} @page:first {margin-top:12mm;@top-center {content:none;}}`;
+      const draftSections=content.querySelector<HTMLElement>('[data-r02-print-sections]');
+      if(draftSections&&!options.landscape){shell.style.width='186mm';paginateFinancialDraftPrint(draftSections,draftSections.getBoundingClientRect().top-shell.getBoundingClientRect().top,marginMm,options.locale==='ar');shell.style.removeProperty('width');}
       const balanceSections=content.querySelector<HTMLElement>('[data-balance-sheet-sections]');
       if(balanceSections&&!options.landscape){
         shell.style.width='186mm';

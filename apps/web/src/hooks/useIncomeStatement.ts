@@ -21,6 +21,7 @@ export interface IncomeStatementData {
   totalRevenue:  number;
   totalExpense:  number;
   grossProfit:   number;
+  grossProfitBasis: 'reviewed_classification' | 'legacy_5000';
   netProfit:     number;
   grossMargin:   number;
   netMargin:     number;
@@ -69,13 +70,14 @@ export function useIncomeStatement(customPeriod: ReportPeriod | null = null): In
   // Retain the existing standard cost-of-services mapping; custom gross-profit
   // categories require a separate chart/report mapping audit.
   const costOfServices = expenseLines.find(row => row.code === '5000')?.halalas ?? 0;
-  const grossProfit = totalRevenue - costOfServices, netProfit = data?.netIncome ?? 0;
+  const grossProfitBasis=data?.presentation?.grossProfit!=null?'reviewed_classification':'legacy_5000';
+  const grossProfit = data?.presentation?.grossProfit ?? totalRevenue - costOfServices, netProfit = data?.netIncome ?? 0;
   const changeYear = (nextYear: number) => {
     if (nextYear === new Date().getUTCFullYear() && quarter > Math.floor(new Date().getUTCMonth() / 3) + 1) setQuarter(0);
     setYear(nextYear); writeReportQuery({ plYear: String(nextYear) });
   };
   return {
-    revenueLines, expenseLines, totalRevenue, totalExpense, grossProfit, netProfit,
+    revenueLines, expenseLines, totalRevenue, totalExpense, grossProfit, grossProfitBasis, netProfit,
     grossMargin: totalRevenue > 0 ? Math.round(grossProfit / totalRevenue * 100) : 0,
     netMargin: totalRevenue > 0 ? Math.round(netProfit / totalRevenue * 100) : 0,
     loading: !!agencyId && !current && !invalidPeriod,

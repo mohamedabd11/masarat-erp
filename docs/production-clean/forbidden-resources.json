@@ -88,7 +88,8 @@
     "travel_events",
     "users",
     "zatca_developer_documents",
-    "zatca_profiles"
+    "zatca_profiles",
+    "financial_statement_reviews"
   ],
   "schemaReference": "UAT-35 managed schema; UAT-41 delivery retains schemaChanged=false",
   "sourceApprovalStatus": "BLOCKED: expanded UAT-40 has 9 FAIL and 7 PARTIAL pending independent retest of UAT-41; R01/R02 and clean production gates remain open",

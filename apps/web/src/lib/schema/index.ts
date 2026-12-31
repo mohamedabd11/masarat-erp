@@ -27,3 +27,4 @@ export * from './group-trips';
 export * from './documents';
 export * from './provider-sync-log';
 export * from './zatca';
+export * from './financial-reviews';

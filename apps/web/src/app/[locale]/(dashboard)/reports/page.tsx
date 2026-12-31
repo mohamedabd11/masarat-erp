@@ -314,7 +314,7 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale, onOutputReady }: { acco
   const {
     revenueLines: directRevenueLines, expenseLines: directExpenseLines,
     totalRevenue, totalExpense,
-    grossProfit, netProfit,
+    grossProfit, grossProfitBasis, netProfit,
     grossMargin, netMargin,
     loading, error, year, quarter, setYear, setQuarter,
     fromDate, toDate, period,
@@ -385,7 +385,8 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale, onOutputReady }: { acco
 
   return (
     <div className="space-y-5">
-      {ready && <FinancialReportHeader id="pl" isAr={isAr} period={{kind:"range",...period}} details={[`${isAr?'مستوى عرض الحسابات':'Account display depth'}: ${reportDepth==='all'?(isAr?'الكل':'All'):reportDepth}`]} />}
+      {ready && <><FinancialReportHeader id="pl" isAr={isAr} period={{kind:"range",...period}} details={[`${isAr?'مستوى عرض الحسابات':'Account display depth'}: ${reportDepth==='all'?(isAr?'الكل':'All'):reportDepth}`]} />
+      <p className="text-xs text-content-secondary">{isAr?(grossProfitBasis==='reviewed_classification'?'مجمل الربح وفق تصنيفات عرض الفترة المحفوظة، بنفس أساس حزمة القوائم.':'مجمل الربح التشغيلي = إجمالي الإيراد ناقص حساب 5000؛ يظل مرجعًا حتى اكتمال مراجعة تصنيفات الفترة في حزمة القوائم.'):(grossProfitBasis==='reviewed_classification'?'Gross profit uses the saved period classifications, on the same basis as the financial package.':'Operating gross profit = total revenue less account 5000; it remains a reference until the period classifications are reviewed in the financial package.')}</p></>}
 
       {/* Period selector */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 print:hidden">

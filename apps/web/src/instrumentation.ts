@@ -1,3 +1,5 @@
+import { FINANCIAL_REVIEW_MIGRATIONS } from './lib/financial-review-migration';
+
 /**
  * Next.js instrumentation hook — runs once on server startup (Node.js runtime only).
  * Applies idempotent SQL migrations so the DB stays in sync with the schema
@@ -36,6 +38,8 @@ export async function register() {
   const { DEFAULT_COA } = await import('@/lib/default-coa');
   const sqlStr = (s: string) => s.replace(/'/g, "''"); // escape single quotes for SQL literals
 
+  const runtimeRole=process.env.DATABASE_URL?decodeURIComponent(new URL(process.env.DATABASE_URL).username):'';
+  const quotedRuntimeRole='\"'+runtimeRole.replaceAll('\"','\"\"')+'\"';
   const migrations: string[] = [
     // ── 2025-05 ────────────────────────────────────────────────────────────
     // cheques was created without bank_account_id; add it to existing tables.
@@ -616,7 +620,9 @@ export async function register() {
     // lib/tenant-context.ts) access is restricted to that agency.
     //
     // Data-driven over every public table carrying an agency_id, so present and
-    // future tenant tables are covered automatically. idempotency_keys is excluded
+    // future tenant tables are covered automatically. Financial statement reviews
+    // retain their migration-owned fail-closed policy; never add a permissive
+    // unbound-read policy to that metadata. idempotency_keys is excluded
     // because its agency_id is nullable (a strict equality policy would hide its
     // NULL-agency rows and block context-scoped inserts). The whole block runs as
     // one statement: if any table errors, the entire change rolls back, so a table
@@ -632,7 +638,7 @@ export async function register() {
           WHERE c.table_schema = 'public'
             AND c.column_name = 'agency_id'
             AND tb.table_type = 'BASE TABLE'
-            AND c.table_name <> 'idempotency_keys'
+            AND c.table_name NOT IN ('idempotency_keys', 'financial_statement_reviews')
         LOOP
           EXECUTE format('DROP POLICY IF EXISTS bypass_for_service_role ON public.%I', t);
           EXECUTE format('DROP POLICY IF EXISTS agency_isolation ON public.%I', t);
@@ -771,6 +777,9 @@ BEGIN
     ON invoices (agency_id, refund_key_digest) WHERE refund_key_digest IS NOT NULL;
 END
 $phase1322$;`,
+    // R02 review metadata: no financial updates or classification backfills.
+    ...FINANCIAL_REVIEW_MIGRATIONS,
+    ...(runtimeRole?[`GRANT SELECT, INSERT, UPDATE ON financial_statement_reviews TO ${quotedRuntimeRole}`]:[]),
   ];
 
   try {

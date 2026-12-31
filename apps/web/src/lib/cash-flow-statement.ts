@@ -5,7 +5,7 @@ type Line = { code: string; nameAr: string; nameEn: string; amount: number };
 export function cashFlowFromLedger({ rows, exchangeRateEffect, mixedFinancingCount }: Awaited<ReturnType<typeof statementLedger>>,
   period: { from: string; to: string }) {
   let cashAndBankChange = 0, netIncome = 0;
-  const adjustments: { labelAr: string; labelEn: string; amount: number }[] = [];
+  const adjustments: { code: string; labelAr: string; labelEn: string; amount: number }[] = [];
   const investing: Line[] = [], financing: Line[] = [], unclassified: Line[] = [];
   for (const row of rows) {
     const { code, type, subType, nameAr } = row;
@@ -27,14 +27,14 @@ export function cashFlowFromLedger({ rows, exchangeRateEffect, mixedFinancingCou
       financing.push(line);
     } else if ((type === 'asset' && (subType === 'current_asset' || (legacy && (['1115', '1120', '1125', '1130', '1140'].includes(code) || /^1[234]/.test(code)))))
         || (type === 'liability' && (subType === 'current_liability' || (legacy && (/^2[0-5]/.test(code) || code === '3201'))))) {
-      adjustments.push({ labelAr: 'التغير في ' + nameAr, labelEn: 'Change in ' + nameEn, amount });
+      adjustments.push({ code, labelAr: 'التغير في ' + nameAr, labelEn: 'Change in ' + nameEn, amount });
     } else {
       unclassified.push(line);
     }
   }
   if (exchangeRateEffect) {
     adjustments.push({
-      labelAr: 'استبعاد فروق إعادة تقييم النقدية', labelEn: 'Exclude cash revaluation gains and losses',
+      code: 'cash-revaluation', labelAr: 'استبعاد فروق إعادة تقييم النقدية', labelEn: 'Exclude cash revaluation gains and losses',
       amount: -exchangeRateEffect,
     });
   }
