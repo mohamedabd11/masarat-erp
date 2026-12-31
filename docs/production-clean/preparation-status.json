@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-31T05:31:59.863769+00:00",
+  "updatedAt": "2026-12-31T08:01:59.444147+00:00",
   "report": {
     "fileName": "MASARAT_UAT36_REGRESSION_AR.md",
     "sha256": "2bf6079bf741053987be2c620c3f6b4354a7e0cfdf9b38600fdb5e065cbdff98",
@@ -148,19 +148,18 @@
     }
   ],
   "remaining": [
-    "Independent reacceptance on uat44-erp-ca6d42f7: prior UAT-43 remains 11 PASS / 4 FAIL / 10 PARTIAL / 1 NOT RUN out of 26 aggregated items; Windows PDF destination and live A booking-scope reconciliation remain pending",
-    "R01: comparable provider CPU and current quota unverified",
-    "R02: qualified accounting review and complete applicable IFRS for SMEs package pending",
-    "Clean production resources, verified separation, approved genuine opening data and release approval pending"
+    "User reacceptance on the new build",
+    "Windows Microsoft Print to PDF destination PARTIAL",
+    "R01 comparable provider CPU and current quota OPEN",
+    "R02 full applicable financial package and qualified accounting review OPEN",
+    "Clean production target and launch approval OPEN"
   ],
   "optionalP3Deferred": [
-    "space utilization without detaching totals",
-    "Arabic count wording beyond audit",
-    "monochrome print label contrast",
+    "monochrome print label contrast beyond this scope",
     "agency-supplied logo quality"
   ],
   "previewReadOnlyVerification": {
-    "deploymentId": "dpl_CbGxaNYc82siP4mKRpNwcdxxH1UK",
+    "deploymentId": "dpl_2J1de5WW32XWqu2Jw649tw8XGzSr",
     "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
     "stableAlias": "masarat-erp-preview-1339.vercel.app",
     "publicDatabaseHealth": {
@@ -174,18 +173,18 @@
     "currentComparisonProtectedFinancialReads": 12,
     "priorSessionProtectedFinancialReads": 6
   },
-  "supersededForCurrentUatBy": "../uat-44-consolidated-followup.md",
+  "supersededForCurrentUatBy": "../uat-45-consolidated-followup.md",
   "currentUserUat": {
-    "id": "UAT-43",
-    "report": "MASARAT_UAT43_REGRESSION_ARن.md",
-    "sha256": "d222cf60296d4efa6d7002d9f5afd833acf8b0200b3c20d4c843a339c08d7ed0",
-    "testedBuild": "uat43-erp-7c07c3b8",
-    "aggregatedItems": 26,
-    "PASS": 11,
-    "FAIL": 4,
-    "PARTIAL": 10,
-    "NOT_RUN": 1,
-    "inheritedFindingsNotAddedTo26": true,
+    "id": "UAT-44",
+    "report": "MASARAT_UAT44_REGRESSION_ARكم.md",
+    "sha256": "2623278731c3d53e5c2ce13a444f4f458d99007a84f1594bd051d4e5acaf3785",
+    "testedBuild": "uat44-erp-ca6d42f7",
+    "reacceptanceGroups": 9,
+    "PASS": 6,
+    "PARTIAL": 3,
+    "notFullRepeatOfUat43": true,
+    "newN44Findings": 5,
+    "bookingScopeN43_08": "PASS by user, 70 rows; no forced linking",
     "R01": "OPEN/UNVERIFIED",
     "R02": "OPEN"
   },
@@ -203,8 +202,8 @@
       "pages": 44
     }
   },
-  "previewBuild": "uat44-erp-ca6d42f7",
-  "runtimeVerificationRef": "../uat-44-verification.json",
+  "previewBuild": "uat45-erp-b97be00c",
+  "runtimeVerificationRef": "../uat-45-verification.json",
   "existingProjectSettingsModified": false,
   "existingPreviewAliasUpdated": true,
   "historicalRemainingBeforeUat43": [
@@ -222,6 +221,20 @@
     "confirmedFAIL": 0,
     "PARTIAL": 3,
     "additionalDesignItemsNotCases": 26,
+    "R01": "OPEN/UNVERIFIED",
+    "R02": "OPEN"
+  },
+  "historicalUserUatBeforeUat45": {
+    "id": "UAT-43",
+    "report": "MASARAT_UAT43_REGRESSION_ARن.md",
+    "sha256": "d222cf60296d4efa6d7002d9f5afd833acf8b0200b3c20d4c843a339c08d7ed0",
+    "testedBuild": "uat43-erp-7c07c3b8",
+    "aggregatedItems": 26,
+    "PASS": 11,
+    "FAIL": 4,
+    "PARTIAL": 10,
+    "NOT_RUN": 1,
+    "inheritedFindingsNotAddedTo26": true,
     "R01": "OPEN/UNVERIFIED",
     "R02": "OPEN"
   }
