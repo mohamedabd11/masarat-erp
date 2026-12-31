@@ -153,6 +153,19 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
   const grandTotalCredit= data?.grandTotalCredit ?? 0;
   const isBalanced      = data?.isBalanced       ?? true;
   const columnTotals = useMemo(() => sumDirectTrialBalanceColumns(directRows), [directRows]);
+  // Keep the four financial pairs equal without clipping long values on narrow screens.
+  // rem units follow text zoom; the print stylesheet supplies its own paper width.
+  const minimumTableWidth = useMemo(() => {
+    const displayed = [columnTotals, ...rows.map(trialBalanceColumns),
+      ...CATEGORIES.map(category => sumDirectTrialBalanceColumns(directRows.filter(row => row.type === category)))];
+    let magnitude = 0, negative = false;
+    for (const row of displayed) for (const key of TRIAL_BALANCE_COLUMNS) {
+      magnitude = Math.max(magnitude, Math.abs(row[key]));
+      negative ||= row[key] < 0;
+    }
+    const characters = formatCurrency(magnitude, fmtLocale).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').length + Number(negative);
+    return `${Math.max(64, (characters * 0.625 + 1.125) * 10)}rem`;
+  }, [columnTotals, rows, directRows, fmtLocale]);
   const columnGroups = isAr ? ['رصيد أول المدة','حركة الفترة','المجاميع','الأرصدة الختامية'] : ['Opening balances','Period movements','Totals','Closing balances'];
   const columnLabels = isAr ? ['أول المدة — مدين','أول المدة — دائن','حركة — مدين','حركة — دائن','مجاميع — مدين','مجاميع — دائن','رصيد — مدين','رصيد — دائن'] : ['Opening Debit','Opening Credit','Period Debit','Period Credit','Total Debit','Total Credit','Closing Debit','Closing Credit'];
   function handleExport() {
@@ -278,7 +291,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
               : 'Opening includes recorded balances and net entries before the start date. Movements include postings and reversals. Totals add opening and movements on each side; closing balances net each account. Without a start date, movements are cumulative and opening is the recorded account opening. Totals sum direct accounts without adding hierarchy summaries again.'}
           </p></MetricInfo>
           <ReportTableRegion isAr={isAr} label={isAr?'جدول ميزان المراجعة':'Trial balance table'}>
-            <table data-trial-balance-table className="w-full min-w-[64rem] table-fixed text-sm">
+            <table data-trial-balance-table style={{minWidth:minimumTableWidth}} className="w-full table-fixed text-sm">
               <colgroup><col style={{width:'5%'}}/><col style={{width:'15%'}}/></colgroup>{columnGroups.map(group=><colgroup key={group}><col style={{width:'10%'}}/><col style={{width:'10%'}}/></colgroup>)}
               <thead>
                 <tr className="bg-surface-elevated text-content-primary border-b border-surface-border">
