@@ -29,7 +29,10 @@ function statement(period,opening,long){const movement=2000,closing=opening+move
     return route.fulfill({json:{history:[{userId:user.uid,createdAt:'2026-12-31',metadata:{reason:'Synthetic browser review'}}]}});
    }
    assert.equal(request.method(),'GET');assert.equal(url.pathname,'/api/reports/financial-statements');if(['viewer','booking_agent','agent','staff'].includes(role))return route.fulfill({status:403,json:{error:'Access denied'}});const q=url.searchParams,period={from:q.get('from'),to:q.get('to')},comparisonPeriod={from:q.get('compareFrom'),to:q.get('compareTo')};
-   return route.fulfill({json:{status:'draft',currency:'SAR',period,comparisonPeriod,current:statement(period,agency==='A'?12000:27000,width===1536),comparison:agency==='A'?statement(comparisonPeriod,10000,width===1536):null,firstPostedDate:'2025-12-19',accountingReview:'required',oci:'unassessed',reviews:{current:saved.get(period.from+'/'+period.to)||initial(),comparison:initial()},reviewCatalogue:[{code:'1100',nameAr:'النقد',nameEn:'Cash',type:'asset',subType:null,suggested:'current_asset'}],equityReviewEntries:{current:[],comparison:[]}}});
+   const current=statement(period,agency==='A'?12000:27000,width===1536);
+   if(process.env.CASH_GAP==='1')Object.assign(current.cash,{netCashChange:2800,ledgerDifference:-800,unclassifiedNet:-800,
+     unexplainedDifference:0,isReconciled:false,unclassified:[{code:'1990',nameAr:'تسوية اصطناعية',nameEn:'Synthetic adjustment',amount:-800}]});
+   return route.fulfill({json:{status:'draft',currency:'SAR',period,comparisonPeriod,current,comparison:agency==='A'?statement(comparisonPeriod,10000,width===1536):null,firstPostedDate:'2025-12-19',accountingReview:'required',oci:'unassessed',reviews:{current:saved.get(period.from+'/'+period.to)||initial(),comparison:initial()},reviewCatalogue:[{code:'1100',nameAr:'النقد',nameEn:'Cash',type:'asset',subType:null,suggested:'current_asset'}],equityReviewEntries:{current:[],comparison:[]}}});
   });
   await page.addInitScript(()=>{const original=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow').get;Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{get(){const win=original.call(this);if(win&&this.dataset.printDocument)win.print=()=>{window.printHTML=this.contentDocument.documentElement.outerHTML};return win}})});
   try{const origin='http://127.0.0.1:31403/';await page.goto(origin+`?lang=${lang}&agency=${agency}&role=${role}&theme=${theme}`);
@@ -37,6 +40,11 @@ function statement(period,opening,long){const movement=2000,closing=opening+move
    const output=()=>page.getByRole('button',{name:currentLang==='ar'?'تصدير CSV':'Export CSV',exact:true}),print=()=>page.getByRole('button',{name:currentLang==='ar'?'طباعة المسودة':'Print draft',exact:true});await output().waitFor();await page.waitForFunction(()=>![...document.querySelectorAll('button')].find(b=>['Export CSV','تصدير CSV'].includes(b.textContent)).disabled);
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    const pending=page.waitForEvent('download');await output().click();const file=await pending;const csvPath=out+`/draft-${lang}-${theme}-${width}.csv`;await file.saveAs(csvPath);const csv=fs.readFileSync(csvPath,'utf8');assert.ok(csv.includes(agency==='A'?'وكالة A':'Agency B'));assert.ok(!csv.includes(agency==='A'?'Agency B':'وكالة A'));assert.ok(csv.includes(agency==='A'?'"140","120"':'"290",""'));
+   if(process.env.CASH_GAP==='1'){
+    const rows=csv.split('\n');
+    assert.ok(rows.some(row=>row.includes(lang==='ar'?'صافي التسويات غير المصنفة':'Net unclassified adjustments')&&row.includes('"-8"')));
+    assert.ok(rows.some(row=>row.includes(lang==='ar'?'فرق المطابقة بعد التسويات غير المصنفة':'Remaining difference after unclassified adjustments')&&row.includes('"0"')));
+   }
    if(width===1536&&theme==='light'&&process.env.SKIP_PDF!=='1'){
     await print().click();await page.waitForFunction(()=>!!window.printHTML);const html=await page.evaluate(()=>window.printHTML);assert.ok(html.includes('data-r02-page-break'));assert.ok(!html.includes('data-financial-review'));fs.writeFileSync(out+`/draft-${lang}.html`,html);
     const paper=await browser.newPage();await paper.setContent(html);for(const format of ['A4','Letter'])await paper.pdf({path:out+`/draft-${lang}-${format}.pdf`,format,printBackground:true});await paper.close();
