@@ -6,7 +6,7 @@ import { DEFAULT_COA } from './default-coa';
 import type { ReportPeriod } from './reports-dashboard-model';
 export function suggestedClassification(code:string,type:string):string|null {
   const standard=DEFAULT_COA.find(a=>a.code===code&&a.type===type);
-  if(!standard)return null;
+  if(!standard||code==='9001')return null;
   if(type==='asset')return 'current_asset';
   if(type==='liability')return code==='2500'?'non_current_liability':'current_liability';
   if(type==='equity')return 'equity';
