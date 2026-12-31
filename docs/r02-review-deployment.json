@@ -1,0 +1,106 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_4dqHQ3BDJTpCRDGXdevbAHYRSw3d",
+  "deploymentUrl": "https://masarat-erp-preview-1339-4sjnurl4a-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "53bc0288d8a6f157495827885b1aa9b2ae591cfa",
+  "buildId": "r02-review-53bc0288",
+  "sourceMatchedFiles": 1211,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "applicationCodeChanged": true,
+  "schemaChanged": true,
+  "schemaChangeScope": "Additive period review metadata table, RLS and restricted grants; no financial data migration",
+  "reviewStorageChecks": [
+    {
+      "event": "financial_review_storage_verified",
+      "environment": "preview",
+      "additiveMetadataSetup": true,
+      "rlsEnabled": true,
+      "rlsForced": true,
+      "runtimeRlsActive": true,
+      "restrictiveContextPolicy": true,
+      "runtimePrivilegesVerified": true,
+      "unboundReadEmpty": true,
+      "financialWrites": false
+    }
+  ],
+  "cronDefinitionsRemovedFromPreviewSnapshot": true,
+  "sameOriginPdfFontsVerified": [
+    "Tajawal-Regular.ttf",
+    "Tajawal-Bold.ttf",
+    "Amiri-Regular.ttf",
+    "Amiri-Bold.ttf"
+  ],
+  "excludedNonRuntimeArtifacts": [
+    "docs/evidence/*.zip"
+  ],
+  "productionChanged": false,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicBuildIdVerifiedInServedAssets": true,
+  "publicDatabaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "publicRoutesChecked": [
+    "/ar/reports/financial-statements",
+    "/en/reports/financial-statements"
+  ],
+  "financialWrites": false,
+  "liveReviewMetadataSaved": false,
+  "liveABFinancialReadPerformed": true,
+  "liveABProtectedReadsFinal": 8,
+  "liveABFinancialBaselineUnchanged": true,
+  "totalProtectedFinancialReads": 16,
+  "userUatPerformed": false,
+  "verifiedAt": "2026-12-31T18:27:23.176842+00:00",
+  "supersededCandidate": {
+    "deploymentId": "dpl_GXhf6dCFy9145sqbS5c2J9DmxoSw",
+    "sourceCommit": "c224b5b4d21c1a41cfd3bcb9dbca793ce9b7a062",
+    "readyState": "READY",
+    "supersededBeforeAlias": true,
+    "financialComparisonPerformed": false,
+    "aliasChanged": false,
+    "reviewStorageChecks": [
+      {
+        "event": "financial_review_storage_verified",
+        "environment": "preview",
+        "additiveMetadataSetup": true,
+        "rlsEnabled": true,
+        "rlsForced": true,
+        "runtimeRlsActive": true,
+        "restrictiveContextPolicy": true,
+        "runtimePrivilegesVerified": true,
+        "unboundReadEmpty": true,
+        "financialWrites": false
+      }
+    ]
+  },
+  "uploadedSourceFileCount": 1211
+}

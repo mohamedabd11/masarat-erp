@@ -1,0 +1,343 @@
+{
+  "recordedAt": "2026-12-31T18:27:23.176842+00:00",
+  "runtimeSourceCommit": "53bc0288d8a6f157495827885b1aa9b2ae591cfa",
+  "buildId": "r02-review-53bc0288",
+  "latestIndependentAcceptance": {
+    "id": "R02-independent-20261231",
+    "reportFile": "Pasted text.txt",
+    "sha256": "bb41aa6582da443272974cb46a06c310d0d5d2916762de941a3e304148e6d431",
+    "testedBuild": "r02-draft-31831a7e",
+    "overall": "PARTIAL",
+    "reportedCaseCount": null,
+    "noInventedCaseTotals": true,
+    "acceptedObservations": [
+      "Position, cash and equity reconcile within A/B samples",
+      "Missing comparative 2025 remains unavailable and CSV blank",
+      "Daily 31/30 December comparison",
+      "Invalid and overlapping ranges block output",
+      "Six actual CSVs and sampled agency isolation",
+      "N48-01 Arabic final-total alignment"
+    ],
+    "R02_02": "Independent FAIL: applied dates lost on locale switch",
+    "N48_01": "PASS by user; preserved",
+    "R01": "OPEN",
+    "releaseDecision": "NO-GO"
+  },
+  "developerTesting": {
+    "uniquePassedCases": 207,
+    "files": 10,
+    "fullSuiteRerun": false,
+    "foundationSourceCommit": "c224b5b4d21c1a41cfd3bcb9dbca793ce9b7a062",
+    "finalFocusedCases": 20,
+    "finalFocusedFiles": 2,
+    "focusedCasesOverlapNotAdded": true,
+    "finalSourceTypeScriptNoEmit": true,
+    "scopedEslintErrors": 0,
+    "scopedEslintWarnings": 0,
+    "isolatedPostgreSql": true,
+    "roles": [
+      "owner",
+      "admin",
+      "manager",
+      "accountant",
+      "booking_agent",
+      "agent",
+      "staff",
+      "viewer"
+    ],
+    "mandatoryAuditRollbackTested": true,
+    "concurrentRevisionConflictTested": true,
+    "rlsTestIncludesOlderBootPermissivePolicy": true,
+    "comparativeClassificationDoesNotHideKnownCurrentZeroCost": true,
+    "reserveTransferNetZeroHasSignedComponentDetail": true,
+    "suspense9001NotSuggested": true
+  },
+  "browser": {
+    "roleAndPeriodCases": 32,
+    "longDisclosureCases": 2,
+    "uniqueCases": 34,
+    "ordinaryFinalPrintRechecksExcluded": 2,
+    "reviewFinancialWrites": 0,
+    "syntheticMetadataWritesOnly": true,
+    "liveAccountsCreated": 0,
+    "externalMessages": 0,
+    "realMobilePhoneTested": false,
+    "widths": [
+      360,
+      1536
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "localApplicationPolicyHeaders": true,
+    "finalDisplayRefinementRecheckedWithOrdinaryAndLongDisclosureFixtures": true
+  },
+  "pdf": {
+    "pdfCount": 8,
+    "pages": 70,
+    "nativeWindowsTested": false,
+    "rows": [
+      {
+        "file": "print-final/draft-ar-A4.pdf",
+        "pages": 7,
+        "amountsAndSignsComplete": true,
+        "liabilityRowsComplete": true,
+        "disclosureTokensComplete": false,
+        "substatementTitles": true,
+        "pageHeadersCountersAndBounds": true,
+        "rotation": 0,
+        "nativeWindowsTested": false
+      },
+      {
+        "file": "print-final/draft-ar-Letter.pdf",
+        "pages": 7,
+        "amountsAndSignsComplete": true,
+        "liabilityRowsComplete": true,
+        "disclosureTokensComplete": false,
+        "substatementTitles": true,
+        "pageHeadersCountersAndBounds": true,
+        "rotation": 0,
+        "nativeWindowsTested": false
+      },
+      {
+        "file": "print-final/draft-en-A4.pdf",
+        "pages": 7,
+        "amountsAndSignsComplete": true,
+        "liabilityRowsComplete": true,
+        "disclosureTokensComplete": false,
+        "substatementTitles": true,
+        "pageHeadersCountersAndBounds": true,
+        "rotation": 0,
+        "nativeWindowsTested": false
+      },
+      {
+        "file": "print-final/draft-en-Letter.pdf",
+        "pages": 7,
+        "amountsAndSignsComplete": true,
+        "liabilityRowsComplete": true,
+        "disclosureTokensComplete": false,
+        "substatementTitles": true,
+        "pageHeadersCountersAndBounds": true,
+        "rotation": 0,
+        "nativeWindowsTested": false
+      },
+      {
+        "file": "long-notes/draft-ar-A4.pdf",
+        "pages": 10,
+        "amountsAndSignsComplete": true,
+        "liabilityRowsComplete": true,
+        "disclosureTokensComplete": true,
+        "substatementTitles": true,
+        "pageHeadersCountersAndBounds": true,
+        "rotation": 0,
+        "nativeWindowsTested": false
+      },
+      {
+        "file": "long-notes/draft-ar-Letter.pdf",
+        "pages": 11,
+        "amountsAndSignsComplete": true,
+        "liabilityRowsComplete": true,
+        "disclosureTokensComplete": true,
+        "substatementTitles": true,
+        "pageHeadersCountersAndBounds": true,
+        "rotation": 0,
+        "nativeWindowsTested": false
+      },
+      {
+        "file": "long-notes/draft-en-A4.pdf",
+        "pages": 10,
+        "amountsAndSignsComplete": true,
+        "liabilityRowsComplete": true,
+        "disclosureTokensComplete": true,
+        "substatementTitles": true,
+        "pageHeadersCountersAndBounds": true,
+        "rotation": 0,
+        "nativeWindowsTested": false
+      },
+      {
+        "file": "long-notes/draft-en-Letter.pdf",
+        "pages": 11,
+        "amountsAndSignsComplete": true,
+        "liabilityRowsComplete": true,
+        "disclosureTokensComplete": true,
+        "substatementTitles": true,
+        "pageHeadersCountersAndBounds": true,
+        "rotation": 0,
+        "nativeWindowsTested": false
+      }
+    ]
+  },
+  "migration": {
+    "registered": "0016_financial_statement_reviews",
+    "table": "financial_statement_reviews",
+    "existingFinancialTablesChanged": false,
+    "classificationBackfillsApplied": false,
+    "generatedJournalAndSnapshot": true,
+    "idempotentBootMirror": true,
+    "policies": [
+      "financial_review_agency_isolation",
+      "financial_review_context_required"
+    ],
+    "restrictiveContextPolicy": true,
+    "forceRowSecurity": true,
+    "runtimeGrantScope": "SELECT, INSERT, UPDATE on the new metadata table only",
+    "newProviderResource": false
+  },
+  "framework": {
+    "userSelectedTarget": "IFRS for SMEs, subject to Saudi endorsement and eligibility",
+    "defaultEligibility": "unconfirmed",
+    "defaultEdition": "unconfirmed",
+    "suggestionBefore2027": "2015",
+    "suggestionFrom2027": "2025",
+    "earlyAdoptionRequiresDecisionAndEvidence": true,
+    "ifrsReference": "https://www.ifrs.org/issued-standards/ifrs-for-smes/",
+    "ifrsReferenceDownloaded": true,
+    "ifrs2025EffectiveDateVerified": "2027-01-01",
+    "ifrsPageAlsoMentionsNovember2026Amendments": true,
+    "socpaReference": "https://socpa.org.sa/SOCPA/files/ba/baae896c-5c72-4cdd-b653-ba6139a48e28.pdf",
+    "socpaReferenceDownloaded": false,
+    "socpaFetchOutcome": "HTTP 403; local endorsement not certified by Codex",
+    "professionalAccountingApprovalPerformed": false
+  },
+  "liveVerification": {
+    "status": "PASS within bounded before/after comparison",
+    "baselineProtectedFinancialReads": 8,
+    "candidateProtectedFinancialReads": 8,
+    "financialWrites": false,
+    "liveReviewMetadataSaved": false,
+    "identityRoleSubscriptionChanges": false,
+    "from": "2026-01-01",
+    "asOf": "2026-12-31",
+    "totalProtectedFinancialReads": 16,
+    "balancesJournalsAndStatementTotalsUnchanged": true,
+    "liveReviewRevisionCurrentAndComparative": 0,
+    "loginRoles": [
+      "A accountant",
+      "B accountant"
+    ]
+  },
+  "remaining": [
+    "Independent reacceptance on this build, including actual mobile and role samples",
+    "Qualified accounting review of the synthetic dataset and actual applicable policies, maturities, principal/agent treatment, cash scope, non-cash activity, OCI and numbered disclosures",
+    "Production framework eligibility, locally endorsed edition and disclosure approval",
+    "R01 comparable provider CPU/quota evidence",
+    "Clean independent production resources, recovery and launch approval"
+  ],
+  "releaseDecision": "NO-GO",
+  "R02": "PARTIAL",
+  "productionDeployed": false,
+  "paidResourcesCreated": false,
+  "evidence": {
+    "file": "evidence/r02-review-synthetic-evidence.zip",
+    "bytes": 1806152,
+    "sha256": "237d7c3526aa39bd7d3a5de4a0088e3fe1224e60e0c8b04275a4751e8466251a",
+    "syntheticOnly": true
+  },
+  "deployment": {
+    "status": "READY",
+    "deploymentId": "dpl_4dqHQ3BDJTpCRDGXdevbAHYRSw3d",
+    "deploymentUrl": "https://masarat-erp-preview-1339-4sjnurl4a-masarat-projects.vercel.app",
+    "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+    "target": "preview",
+    "sourceCommit": "53bc0288d8a6f157495827885b1aa9b2ae591cfa",
+    "buildId": "r02-review-53bc0288",
+    "sourceMatchedFiles": 1211,
+    "sourceMismatches": 0,
+    "developerAllowlistNamePreserved": true,
+    "privateStorageVerified": true,
+    "storageChecks": [
+      {
+        "event": "private_storage_verified",
+        "environment": "preview",
+        "unsignedHttpStatus": 403,
+        "authenticatedRead": true,
+        "temporaryObjectDeleted": true
+      }
+    ],
+    "databaseHealth": {
+      "ok": true,
+      "db": "connected",
+      "missing": [],
+      "fix": null
+    },
+    "buildIdVerifiedInServedAssets": true,
+    "uatPerformed": false,
+    "configOverrides": [
+      "vercel.json",
+      "apps/web/vercel.json"
+    ],
+    "applicationCodeChanged": true,
+    "schemaChanged": true,
+    "schemaChangeScope": "Additive period review metadata table, RLS and restricted grants; no financial data migration",
+    "reviewStorageChecks": [
+      {
+        "event": "financial_review_storage_verified",
+        "environment": "preview",
+        "additiveMetadataSetup": true,
+        "rlsEnabled": true,
+        "rlsForced": true,
+        "runtimeRlsActive": true,
+        "restrictiveContextPolicy": true,
+        "runtimePrivilegesVerified": true,
+        "unboundReadEmpty": true,
+        "financialWrites": false
+      }
+    ],
+    "cronDefinitionsRemovedFromPreviewSnapshot": true,
+    "sameOriginPdfFontsVerified": [
+      "Tajawal-Regular.ttf",
+      "Tajawal-Bold.ttf",
+      "Amiri-Regular.ttf",
+      "Amiri-Bold.ttf"
+    ],
+    "excludedNonRuntimeArtifacts": [
+      "docs/evidence/*.zip"
+    ],
+    "productionChanged": false,
+    "stableAlias": "masarat-erp-preview-1339.vercel.app",
+    "aliasVerified": true,
+    "publicBuildIdVerifiedInServedAssets": true,
+    "publicDatabaseHealth": {
+      "ok": true,
+      "db": "connected",
+      "missing": [],
+      "fix": null
+    },
+    "publicRoutesChecked": [
+      "/ar/reports/financial-statements",
+      "/en/reports/financial-statements"
+    ],
+    "financialWrites": false,
+    "liveReviewMetadataSaved": false,
+    "liveABFinancialReadPerformed": true,
+    "liveABProtectedReadsFinal": 8,
+    "liveABFinancialBaselineUnchanged": true,
+    "totalProtectedFinancialReads": 16,
+    "userUatPerformed": false,
+    "verifiedAt": "2026-12-31T18:27:23.176842+00:00",
+    "supersededCandidate": {
+      "deploymentId": "dpl_GXhf6dCFy9145sqbS5c2J9DmxoSw",
+      "sourceCommit": "c224b5b4d21c1a41cfd3bcb9dbca793ce9b7a062",
+      "readyState": "READY",
+      "supersededBeforeAlias": true,
+      "financialComparisonPerformed": false,
+      "aliasChanged": false,
+      "reviewStorageChecks": [
+        {
+          "event": "financial_review_storage_verified",
+          "environment": "preview",
+          "additiveMetadataSetup": true,
+          "rlsEnabled": true,
+          "rlsForced": true,
+          "runtimeRlsActive": true,
+          "restrictiveContextPolicy": true,
+          "runtimePrivilegesVerified": true,
+          "unboundReadEmpty": true,
+          "financialWrites": false
+        }
+      ]
+    },
+    "uploadedSourceFileCount": 1211
+  }
+}

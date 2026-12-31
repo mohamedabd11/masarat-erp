@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-31T12:09:40.391097+00:00",
+  "updatedAt": "2026-12-31T18:20:42.838637+00:00",
   "report": {
     "fileName": "MASARAT_UAT36_REGRESSION_AR.md",
     "sha256": "2bf6079bf741053987be2c620c3f6b4354a7e0cfdf9b38600fdb5e065cbdff98",
@@ -148,12 +148,11 @@
     }
   ],
   "remaining": [
-    "Independent reacceptance of direct PDF, print-only balance sheet and support policy on UAT-47",
-    "N46-01 native Windows Microsoft Print to PDF remains independently FAIL; direct PDF is a new alternative awaiting user acceptance, not Microsoft PASS",
-    "Production support identity, channels, hours and privacy contact approval OPEN",
-    "R01 comparable provider CPU and current quota OPEN",
-    "R02 full applicable SME financial package and qualified accounting review OPEN",
-    "Clean production target and launch approval OPEN"
+    "Independent reacceptance on this build, including actual mobile and role samples",
+    "Qualified accounting review of the synthetic dataset and actual applicable policies, maturities, principal/agent treatment, cash scope, non-cash activity, OCI and numbered disclosures",
+    "Production framework eligibility, locally endorsed edition and disclosure approval",
+    "R01 comparable provider CPU/quota evidence",
+    "Clean independent production resources, recovery and launch approval"
   ],
   "optionalP3Deferred": [
     "monochrome print label contrast beyond this scope",
@@ -174,21 +173,27 @@
     "currentComparisonProtectedFinancialReads": 12,
     "priorSessionProtectedFinancialReads": 0
   },
-  "supersededForCurrentUatBy": "../uat-47-consolidated-followup.md",
+  "supersededForCurrentUatBy": "../r02-review-followup.md",
   "currentUserUat": {
-    "id": "UAT-46",
-    "report": "MASARAT_UAT46_REGRESSION_ARشس.md",
-    "sha256": "2b23e48762464f3dbb169c9cc8b2811ed66e9f529490383586c40c73812f8f8f",
-    "testedBuild": "uat46-erp-c2761640",
-    "cases": 26,
-    "PASS": 23,
-    "PARTIAL": 2,
-    "FAIL": 1,
-    "NOT_RUN": 0,
-    "newFindingsN46": 3,
-    "findingsNotAdditionalCases": true,
-    "R01": "OPEN/UNVERIFIED",
-    "R02": "OPEN"
+    "id": "R02-independent-20261231",
+    "reportFile": "Pasted text.txt",
+    "sha256": "bb41aa6582da443272974cb46a06c310d0d5d2916762de941a3e304148e6d431",
+    "testedBuild": "r02-draft-31831a7e",
+    "overall": "PARTIAL",
+    "reportedCaseCount": null,
+    "noInventedCaseTotals": true,
+    "acceptedObservations": [
+      "Position, cash and equity reconcile within A/B samples",
+      "Missing comparative 2025 remains unavailable and CSV blank",
+      "Daily 31/30 December comparison",
+      "Invalid and overlapping ranges block output",
+      "Six actual CSVs and sampled agency isolation",
+      "N48-01 Arabic final-total alignment"
+    ],
+    "R02_02": "Independent FAIL: applied dates lost on locale switch",
+    "N48_01": "PASS by user; preserved",
+    "R01": "OPEN",
+    "releaseDecision": "NO-GO"
   },
   "productionSourceApproved": false,
   "historicalReportAtPreparation": {
@@ -204,8 +209,8 @@
       "pages": 44
     }
   },
-  "previewBuild": "uat47-erp-222fadc4",
-  "runtimeVerificationRef": "../uat-47-verification.json",
+  "previewBuild": "r02-review-53bc0288",
+  "runtimeVerificationRef": "../r02-review-verification.json",
   "existingProjectSettingsModified": false,
   "existingPreviewAliasUpdated": true,
   "historicalRemainingBeforeUat43": [
@@ -275,5 +280,20 @@
     "userAccepted": false,
     "nativeMicrosoftWindowsStatus": "FAIL in UAT-46; no new native result",
     "excludedFromSupportByOwner": false
+  },
+  "historicalAcceptanceBeforeR02Review": {
+    "id": "UAT-46",
+    "report": "MASARAT_UAT46_REGRESSION_ARشس.md",
+    "sha256": "2b23e48762464f3dbb169c9cc8b2811ed66e9f529490383586c40c73812f8f8f",
+    "testedBuild": "uat46-erp-c2761640",
+    "cases": 26,
+    "PASS": 23,
+    "PARTIAL": 2,
+    "FAIL": 1,
+    "NOT_RUN": 0,
+    "newFindingsN46": 3,
+    "findingsNotAdditionalCases": true,
+    "R01": "OPEN/UNVERIFIED",
+    "R02": "OPEN"
   }
 }
