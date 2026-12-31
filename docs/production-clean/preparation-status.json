@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-31T08:01:59.444147+00:00",
+  "updatedAt": "2026-12-31T11:17:42.148164+00:00",
   "report": {
     "fileName": "MASARAT_UAT36_REGRESSION_AR.md",
     "sha256": "2bf6079bf741053987be2c620c3f6b4354a7e0cfdf9b38600fdb5e065cbdff98",
@@ -148,8 +148,8 @@
     }
   ],
   "remaining": [
-    "User reacceptance on the new build",
-    "Windows Microsoft Print to PDF destination PARTIAL",
+    "Independent user reacceptance on the new build",
+    "N45-01 Microsoft Print to PDF on Windows remains independently FAIL; native retest required",
     "R01 comparable provider CPU and current quota OPEN",
     "R02 full applicable financial package and qualified accounting review OPEN",
     "Clean production target and launch approval OPEN"
@@ -159,7 +159,7 @@
     "agency-supplied logo quality"
   ],
   "previewReadOnlyVerification": {
-    "deploymentId": "dpl_2J1de5WW32XWqu2Jw649tw8XGzSr",
+    "deploymentId": "dpl_GtPJBZM4fp5HQExf1DbnoGpRYmGT",
     "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
     "stableAlias": "masarat-erp-preview-1339.vercel.app",
     "publicDatabaseHealth": {
@@ -169,22 +169,24 @@
       "fix": null
     },
     "liveABFinancialBaselineUnchanged": true,
-    "totalProtectedFinancialReads": 18,
+    "totalProtectedFinancialReads": 12,
     "currentComparisonProtectedFinancialReads": 12,
-    "priorSessionProtectedFinancialReads": 6
+    "priorSessionProtectedFinancialReads": 0
   },
-  "supersededForCurrentUatBy": "../uat-45-consolidated-followup.md",
+  "supersededForCurrentUatBy": "../uat-46-consolidated-followup.md",
   "currentUserUat": {
-    "id": "UAT-44",
-    "report": "MASARAT_UAT44_REGRESSION_ARكم.md",
-    "sha256": "2623278731c3d53e5c2ce13a444f4f458d99007a84f1594bd051d4e5acaf3785",
-    "testedBuild": "uat44-erp-ca6d42f7",
-    "reacceptanceGroups": 9,
-    "PASS": 6,
-    "PARTIAL": 3,
-    "notFullRepeatOfUat43": true,
-    "newN44Findings": 5,
-    "bookingScopeN43_08": "PASS by user, 70 rows; no forced linking",
+    "id": "UAT-45",
+    "report": "MASARAT_UAT45_REGRESSION_ARنخ.md",
+    "sha256": "db1e720b955855978d6fadef8959ce2bbb900ef0b84cc752523f685f7e31341d",
+    "testedBuild": "uat45-erp-b97be00c",
+    "cases": 34,
+    "PASS": 22,
+    "FAIL": 5,
+    "PARTIAL": 4,
+    "NOT_RUN": 3,
+    "newFindingsN45": 12,
+    "findingsNotAdditionalCases": true,
+    "trialArithmetic": "Conditional PASS within independent sample",
     "R01": "OPEN/UNVERIFIED",
     "R02": "OPEN"
   },
@@ -202,8 +204,8 @@
       "pages": 44
     }
   },
-  "previewBuild": "uat45-erp-b97be00c",
-  "runtimeVerificationRef": "../uat-45-verification.json",
+  "previewBuild": "uat46-erp-c2761640",
+  "runtimeVerificationRef": "../uat-46-verification.json",
   "existingProjectSettingsModified": false,
   "existingPreviewAliasUpdated": true,
   "historicalRemainingBeforeUat43": [
@@ -235,6 +237,20 @@
     "PARTIAL": 10,
     "NOT_RUN": 1,
     "inheritedFindingsNotAddedTo26": true,
+    "R01": "OPEN/UNVERIFIED",
+    "R02": "OPEN"
+  },
+  "historicalUserUatBeforeUat46": {
+    "id": "UAT-44",
+    "report": "MASARAT_UAT44_REGRESSION_ARكم.md",
+    "sha256": "2623278731c3d53e5c2ce13a444f4f458d99007a84f1594bd051d4e5acaf3785",
+    "testedBuild": "uat44-erp-ca6d42f7",
+    "reacceptanceGroups": 9,
+    "PASS": 6,
+    "PARTIAL": 3,
+    "notFullRepeatOfUat43": true,
+    "newN44Findings": 5,
+    "bookingScopeN43_08": "PASS by user, 70 rows; no forced linking",
     "R01": "OPEN/UNVERIFIED",
     "R02": "OPEN"
   }
