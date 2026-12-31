@@ -1,9 +1,10 @@
 import { classifyFinancialLines as classify, financialIncomePresentation } from './financial-income-presentation';
-import { and, eq, lte, sql } from 'drizzle-orm';
+import { and, eq, lt, lte, sql } from 'drizzle-orm';
 import type { Tx } from './db';
 import { chartOfAccounts, journalEntries } from './schema';
-import { emptyFinancialReview, frameworkIssues, type FinancialReview, type FinancialReviewSnapshot, EQUITY_MOVEMENTS } from './financial-review-model';
-import { readFinancialReview } from './financial-review-store';
+import { emptyFinancialReview, frameworkIssues, type FinancialReview, type FinancialReviewSnapshot, type HistoricalBasis, EQUITY_MOVEMENTS } from './financial-review-model';
+import { readFinancialReviewRecord } from './financial-review-store';
+import { BusinessError } from './api-auth';
 import { readEquityReviewEntries, readFinancialNonCashEntries, suggestedClassification, type EquityReviewEntry } from './financial-review-details';
 import { balanceSheetFromLedger } from './balance-sheet-statement';
 import { cashFlowFromLedger } from './cash-flow-statement';
@@ -21,7 +22,7 @@ const positionGroups = {
 } as const;
 export function financialStatementPeriod(period: ReportPeriod, ledger: Ledger, cashLedger: Ledger, profit: Profit, review: FinancialReview = emptyFinancialReview(), equityEntries: EquityReviewEntry[] = []) {
   const position = balanceSheetFromLedger(ledger, period.to);
-  const subtype = new Map(ledger.rows.map(row => [row.code, review.classes[row.code] ?? row.subType]));
+  const subtype = new Map(ledger.rows.map(row => [row.code, row.subType]));
   // Use declared classifications. An account code alone supplies no maturity or cost policy.
   const assetGroups = classify(position.assets, positionGroups.asset, subtype, 'asset_unclassified');
   const liabilityGroups = classify(position.liabilities, positionGroups.liability, subtype, 'liability_unclassified');
@@ -32,6 +33,8 @@ export function financialStatementPeriod(period: ReportPeriod, ledger: Ledger, c
   const cashOpening = sum(settledCash.map(row => row.openDebit - row.openCredit));
   const cashClosing = sum(settledCash.map(row => row.balance));
   const cashDifference = sum([cashClosing, -cashOpening, -cashFlow.netCashChange, -cashFlow.exchangeRateEffect]);
+  const unclassifiedNet = sum(cashFlow.unclassified.map(row => row.amount));
+  const unexplainedDifference = exactAmount(cashDifference - unclassifiedNet);
 
   const bridge = equityMovement(ledger.rows);
   const closingPostings = new Map(ledger.rows.map(row => [row.code, row.closingNetCredit]));
@@ -53,7 +56,7 @@ export function financialStatementPeriod(period: ReportPeriod, ledger: Ledger, c
       totalLiabilitiesAndEquity: position.totalLiabilitiesAndEquity, balanced: position.balanced, classificationPending: [...assetGroups,...liabilityGroups].some(group=>group.key.endsWith('_unclassified')&&group.entries.some(entry=>entry.balance!==0)),
       difference: exactAmount(position.totalAssets - position.totalLiabilitiesAndEquity) },
     income: { ...incomePresentation, totalRevenue: profit.totalRevenue,totalExpenses: profit.totalExpenses, netIncome: profit.netIncome },
-    cash: { ...cashFlow, opening: cashOpening, closing: cashClosing, ledgerDifference: cashDifference,
+    cash: { ...cashFlow, opening: cashOpening, closing: cashClosing, ledgerDifference: cashDifference, unclassifiedNet, unexplainedDifference,
       isReconciled: cashFlow.isReconciled && cashDifference === 0 },
     equity: { rows: equityRows, totals: { ...bridge.totals,
       ...Object.fromEntries(EQUITY_MOVEMENTS.map(kind=>[kind,sum(equityRows.map(row=>row[kind]))])) as Record<typeof EQUITY_MOVEMENTS[number],number>,
@@ -76,6 +79,7 @@ export interface FinancialStatementDraft {
   current: FinancialStatementPeriod | null;
   comparison: FinancialStatementPeriod | null;
   firstPostedDate: string | null;
+  availability?: Record<'current' | 'comparison', 'posted_draft' | 'historical_snapshot' | 'no_postings' | 'undated_opening'>;
   accountingReview: 'required';
   oci: 'unassessed' | 'not_applicable' | 'applicable';
   reviews?: { current: FinancialReviewSnapshot; comparison: FinancialReviewSnapshot };
@@ -84,29 +88,58 @@ export interface FinancialStatementDraft {
   equityReviewEntries?: {current:EquityReviewEntry[];comparison:EquityReviewEntry[]};
 }
 
+async function readPeriod(tx: Tx, agencyId: string, period: ReportPeriod, review: FinancialReview, includeChartOpening: boolean) {
+  const scope = { includeChartOpening, classes: review.classes };
+  const ledger = await readStatementLedger(tx, agencyId, period.to, period.from, false, true, scope);
+  const cash = await readStatementLedger(tx, agencyId, period.to, period.from, true, false, scope);
+  const income = await getProfitAndLoss(tx, agencyId, period);
+  const equityEntries = await readEquityReviewEntries(tx, agencyId, period);
+  const nonCashEntries = await readFinancialNonCashEntries(tx, agencyId, period, review.classes);
+  return { statement: financialStatementPeriod(period, ledger, cash, income, review, equityEntries), equityEntries, nonCashEntries };
+}
+
+export async function captureHistoricalPeriod(tx: Tx, agencyId: string, period: ReportPeriod, review: FinancialReview, basis: HistoricalBasis) {
+  let includeChartOpening = false;
+  if (basis.method === 'dated_chart_opening' && basis.effectiveOn <= period.to) {
+    if (basis.effectiveOn > period.from) {
+      throw new BusinessError('يسري افتتاح الدليل داخل الفترة. استخدم القيود المؤرخة أو نطاقًا يبدأ عند السريان.', 409);
+    }
+    const [prior] = await tx.select({ id: journalEntries.id }).from(journalEntries).where(and(eq(journalEntries.agencyId, agencyId),
+      eq(journalEntries.isPosted, true), lt(journalEntries.date, basis.effectiveOn))).limit(1);
+    if (prior) throw new BusinessError('توجد قيود قبل سريان افتتاح الدليل. استخدم أساسًا مؤرخًا يمنع احتساب الرصيد مرتين.', 409);
+    includeChartOpening = true;
+  }
+  const result = await readPeriod(tx, agencyId, period, review, includeChartOpening);
+  if (!result.statement.position.balanced || result.statement.equity.difference !== 0) {
+    throw new BusinessError('يتطلب حفظ النسخة التاريخية مطابقة المركز المالي وحقوق الملكية.', 409);
+  }
+  return result;
+}
+
 export async function financialStatementDraft(tx: Tx, agencyId: string, period: ReportPeriod,
   comparisonPeriod: ReportPeriod): Promise<FinancialStatementDraft> {
   const [history] = await tx.select({ first: sql<string | null>`min(${journalEntries.date})` }).from(journalEntries)
-    .where(and(eq(journalEntries.agencyId, agencyId), eq(journalEntries.isPosted, true),
-      lte(journalEntries.date, period.to)));
+    .where(and(eq(journalEntries.agencyId, agencyId), eq(journalEntries.isPosted, true), lte(journalEntries.date, period.to)));
   const first = history?.first ?? null;
-  async function read(range: ReportPeriod, review:FinancialReview, entries:EquityReviewEntry[]) {
-    // Without dated postings through the cutoff, an undated opening balance
-    // cannot establish a historical snapshot.
-    if (!first || first > range.to) return null;
-    const ledger = await readStatementLedger(tx, agencyId, range.to, range.from, false, true);
-    const cash = await readStatementLedger(tx, agencyId, range.to, range.from, true);
-    const income = await getProfitAndLoss(tx, agencyId, range);
-    return financialStatementPeriod(range, ledger, cash, income, review, entries);
+  const catalogue = await tx.select({ code: chartOfAccounts.code, nameAr: chartOfAccounts.nameAr, nameEn: chartOfAccounts.nameEn,
+    type: chartOfAccounts.type, subType: chartOfAccounts.subType, opening: chartOfAccounts.openingBalanceHalalas })
+    .from(chartOfAccounts).where(eq(chartOfAccounts.agencyId, agencyId)).orderBy(chartOfAccounts.code);
+  const undatedOpening = catalogue.some(account => account.opening !== 0);
+  async function read(range: ReportPeriod) {
+    const { snapshot, historicalStatement } = await readFinancialReviewRecord(tx, agencyId, range);
+    if (historicalStatement) return { snapshot, result: historicalStatement, availability: 'historical_snapshot' as const };
+    if (undatedOpening) return { snapshot, result: null, availability: 'undated_opening' as const };
+    if (!first || first > range.to) return { snapshot, result: null, availability: 'no_postings' as const };
+    return { snapshot, result: await readPeriod(tx, agencyId, range, snapshot.review, false), availability: 'posted_draft' as const };
   }
-  const currentReview=await readFinancialReview(tx,agencyId,period), comparisonReview=await readFinancialReview(tx,agencyId,comparisonPeriod);
-  const currentEntries=await readEquityReviewEntries(tx,agencyId,period),comparisonEntries=await readEquityReviewEntries(tx,agencyId,comparisonPeriod);
-  const catalogue=await tx.select({code:chartOfAccounts.code,nameAr:chartOfAccounts.nameAr,nameEn:chartOfAccounts.nameEn,type:chartOfAccounts.type,subType:chartOfAccounts.subType}).from(chartOfAccounts).where(eq(chartOfAccounts.agencyId,agencyId)).orderBy(chartOfAccounts.code);
-  const current = await read(period,currentReview.review,currentEntries);
-  const comparison = await read(comparisonPeriod,comparisonReview.review,comparisonEntries);
-  return { status: 'draft', currency: 'SAR', period, comparisonPeriod, current, comparison, firstPostedDate: first,
-    accountingReview: 'required', oci: currentReview.review.oci,
-    reviews:{current:currentReview,comparison:comparisonReview},reviewCatalogue:catalogue.map(a=>({...a,suggested:suggestedClassification(a.code,a.type)})),
-    nonCashEntries:{current:await readFinancialNonCashEntries(tx,agencyId,period),comparison:await readFinancialNonCashEntries(tx,agencyId,comparisonPeriod)},
-    equityReviewEntries:{current:currentEntries,comparison:comparisonEntries} };
+  const current = await read(period), comparison = await read(comparisonPeriod);
+  return { status: 'draft', currency: 'SAR', period, comparisonPeriod,
+    current: current.result?.statement ?? null, comparison: comparison.result?.statement ?? null, firstPostedDate: first,
+    availability: { current: current.availability, comparison: comparison.availability },
+    accountingReview: 'required', oci: current.snapshot.review.oci,
+    reviews: { current: current.snapshot, comparison: comparison.snapshot },
+    reviewCatalogue: catalogue.map(({ code, nameAr, nameEn, type, subType }) => ({ code, nameAr, nameEn, type, subType, suggested: suggestedClassification(code, type) })),
+    nonCashEntries: { current: current.result?.nonCashEntries ?? [], comparison: comparison.result?.nonCashEntries ?? [] },
+    equityReviewEntries: { current: current.result?.equityEntries ?? [], comparison: comparison.result?.equityEntries ?? [] },
+  };
 }

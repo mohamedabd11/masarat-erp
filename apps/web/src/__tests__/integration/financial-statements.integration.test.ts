@@ -11,6 +11,8 @@ import { GET as sheet } from '@/app/api/reports/balance-sheet/route';
 import { GET as profit } from '@/app/api/reports/pl/route';
 import { GET as flow } from '@/app/api/reports/cash-flow/route';
 import { GET as draft } from '@/app/api/reports/financial-statements/route';
+import { PATCH as saveReview } from '@/app/api/reports/financial-statements/review/route';
+import { emptyFinancialReview } from '@/lib/financial-review-model';
 import { financialDraftComparisons } from '@/lib/financial-draft-presentation';
 import { GET as vat } from '@/app/api/reports/vat-return/route';
 import { POST as lock } from '@/app/api/accounting/periods/route';
@@ -93,6 +95,13 @@ describe.skipIf(SKIP_IF_NO_DB)('five financial statements on PostgreSQL', () => 
     await entry('1100', '4100', 999999, today, 'Unposted', false);
     await entry('1100', '4100', 999999, '2025-01-01');
 
+    const review=emptyFinancialReview();
+    review.classes={'1100':'current_asset','4100':'operating_revenue','5500':'cost_of_sales'};
+    for(const year of [2023,2024])await ok(saveReview(new Request('http://localhost/api/reports/financial-statements/review',{
+      method:'PATCH',body:JSON.stringify({period:{from:`${year}-01-01`,to:`${year}-12-31`},review,expectedRevision:0,
+        reason:'Dated synthetic opening ledger',historical:{action:'record',basis:{method:'dated_chart_opening',effectiveOn:'2023-01-01',
+          ledgerReference:'Test opening ledger',classificationReference:'Test period classes',approvalReference:'Test approval'}}}),
+    })));
     const data = await ok(draft(get('from=2024-01-01&to=2024-12-31')));
     expect(data).toMatchObject({ status: 'draft', accountingReview: 'required', oci: 'unassessed',
       comparisonPeriod: { from: '2023-01-01', to: '2023-12-31' },
@@ -137,6 +146,11 @@ describe.skipIf(SKIP_IF_NO_DB)('five financial statements on PostgreSQL', () => 
     expect(report).toMatchObject({operating:{netIncome:800,total:0},netCashChange:0,cashAndBankChange:0,difference:0,isReconciled:true,unclassified:[]});
     expect(report.operating.adjustments).toEqual(expect.arrayContaining([expect.objectContaining({amount:-800})]));
     expect(find((await ok(sheet(get('asOf='+today)))).assets,'1990')?.balance).toBe(800);
+    const historical=await ok(draft(range()));
+    expect(historical.current.cash).toMatchObject({closing:0,ledgerDifference:-800,unclassifiedNet:-800,
+      unexplainedDifference:0,isReconciled:false,unclassified:[{code:'1990',amount:-800}]});
+    const cash=financialDraftComparisons(historical,false).find(section=>section.key==='cash');
+    expect(cash?.rows.find(row=>row.key==='unexplained-cash-difference')).toMatchObject({current:0});
   });
 
   it('keeps an unknown custom asset without a subtype visible for review',async()=>{

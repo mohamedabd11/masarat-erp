@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isStrictIsoDate } from './report-dates';
 
 export const FINANCIAL_CLASSIFICATIONS = {
   asset: ['current_asset', 'non_current_asset'],
@@ -19,6 +20,18 @@ export const FINANCIAL_NOTES = [
   { id: '8', ar: 'الاستمرارية والأطراف ذات العلاقة والأحداث اللاحقة', en: 'Going concern, related parties and subsequent events' },
 ] as const;
 const text = z.string().trim().max(4000);
+const evidence = text.min(1);
+export const historicalBasisSchema = z.discriminatedUnion('method', [
+  z.object({ method: z.literal('posted_only'), ledgerReference: evidence, classificationReference: evidence, approvalReference: evidence }).strict(),
+  z.object({ method: z.literal('dated_chart_opening'), effectiveOn: z.string().refine(isStrictIsoDate),
+    ledgerReference: evidence, classificationReference: evidence, approvalReference: evidence }).strict(),
+]);
+export type HistoricalBasis = z.infer<typeof historicalBasisSchema>;
+const transitionSchema = z.object({
+  method: z.enum(['edition_change', 'first_time']), firstReportingFrom: z.string().refine(isStrictIsoDate),
+  comparativeFrom: z.string().refine(isStrictIsoDate), endorsementReference: evidence,
+  methodEvidence: evidence, comparisonTreatment: evidence, openContractReference: evidence, openContractTreatment: evidence, reviewReference: evidence,
+}).strict().refine(value => value.comparativeFrom < value.firstReportingFrom, 'The comparative period precedes initial reporting');
 const note = z.object({ status: z.enum(['draft', 'reviewed', 'not_applicable']), ar: text, en: text, reference: text }).strict()
   .refine(n => n.status === 'draft' || (!!(n.ar || n.en) && !!n.reference), 'A reviewed disclosure needs text and evidence');
 export const financialReviewSchema = z.object({
@@ -27,12 +40,16 @@ export const financialReviewSchema = z.object({
   framework: z.object({ edition: z.enum(['unconfirmed', '2015', '2025']), eligible: z.enum(['unconfirmed', 'yes', 'no']),
     earlyAdoption: z.boolean(), endorsementReference: text }).strict(),
   oci: z.enum(['unassessed', 'not_applicable', 'applicable']), ociReference: text,
+  transition: transitionSchema.optional(),
   notes: z.object(Object.fromEntries(FINANCIAL_NOTES.map(n => [n.id, note])) as Record<typeof FINANCIAL_NOTES[number]['id'], typeof note>).strict(),
 }).strict().refine(r => Object.keys(r.classes).length <= 500 && Object.keys(r.equityEntries).length <= 500, 'Review is too large')
  .refine(r => r.oci === 'unassessed' || !!r.ociReference, 'OCI assessment needs evidence')
  .refine(r => !Object.values(r.equityEntries).some(e => e.kind === 'oci') || r.oci === 'applicable', 'Assess OCI before classifying its transactions');
 export type FinancialReview = z.infer<typeof financialReviewSchema>;
-export interface FinancialReviewSnapshot { revision: number; updatedBy: string | null; updatedAt: string | null; review: FinancialReview }
+export interface FinancialReviewSnapshot {
+  revision: number; updatedBy: string | null; updatedAt: string | null; review: FinancialReview;
+  historical?: { revision: number; basis: HistoricalBasis; recordedAt: string; recordedBy: string; reason: string };
+}
 export function emptyFinancialReview(): FinancialReview {
   return { classes: {}, equityEntries: {}, framework: { edition: 'unconfirmed', eligible: 'unconfirmed', earlyAdoption: false, endorsementReference: '' },
     oci: 'unassessed', ociReference: '', notes: Object.fromEntries(FINANCIAL_NOTES.map(n => [n.id, { status: 'draft', ar: '', en: '', reference: '' }])) as FinancialReview['notes'] };

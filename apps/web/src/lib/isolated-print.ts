@@ -100,6 +100,7 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
     content.querySelectorAll('script,iframe,form,label,button,input,select,textarea,nav,[data-document-controls],[data-print-redundant],.print\\:hidden').forEach(node => node.remove());
     if (options.includeAppendix) content.querySelectorAll<HTMLDetailsElement>('details[data-print-appendix]').forEach(node => { node.open = true; });
     else content.querySelectorAll('[data-print-appendix]').forEach(node => node.remove());
+    content.querySelectorAll<HTMLDetailsElement>('details[data-r02-warnings]').forEach(node => { node.open = true; });
     prepareBalanceSheetPrint(content);
     body.append(content); doc.body.append(shell);
     await new Promise<void>((resolve, reject) => { const timer = setTimeout(() => reject(Error('Print stylesheet timeout')), 8000); Promise.all(styles).then(() => { clearTimeout(timer); resolve(); }, error => { clearTimeout(timer); reject(error); }); });

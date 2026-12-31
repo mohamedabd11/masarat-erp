@@ -26,7 +26,8 @@ export async function readEquityReviewEntries(tx:Tx,agencyId:string,period:Repor
 export type EquityReviewEntry=Awaited<ReturnType<typeof readEquityReviewEntries>>[number];
 
 /** Supplemental non-cash journal disclosure. It does not add any amount to cash flows. */
-export async function readFinancialNonCashEntries(tx:Tx,agencyId:string,period:ReportPeriod){
+export async function readFinancialNonCashEntries(tx:Tx,agencyId:string,period:ReportPeriod,classes?:Readonly<Record<string,string>>){
+ const subtype=classes?sql`(${JSON.stringify(classes)}::jsonb ->> ${journalLines.accountCode})`:sql`${chartOfAccounts.subType}`;
  const rows=await tx.select({id:journalEntries.id,date:journalEntries.date,number:journalEntries.entryNumber,
   description:journalEntries.descriptionAr,amount:sql<string>`sum(${journalLines.debitHalalas})`})
  .from(journalEntries).innerJoin(journalLines,and(eq(journalLines.entryId,journalEntries.id),eq(journalLines.agencyId,agencyId)))
@@ -35,7 +36,7 @@ export async function readFinancialNonCashEntries(tx:Tx,agencyId:string,period:R
  .groupBy(journalEntries.id,journalEntries.date,journalEntries.entryNumber,journalEntries.descriptionAr)
  .having(sql`sum(${journalLines.debitHalalas}) = sum(${journalLines.creditHalalas}) AND sum(${journalLines.debitHalalas}) <> 0
   AND NOT bool_or(${journalLines.accountCode} IN ('1100','1110') AND (${journalLines.debitHalalas}<>0 OR ${journalLines.creditHalalas}<>0))
-  AND bool_or(${chartOfAccounts.type} = 'equity' OR ${chartOfAccounts.subType} IN ('non_current_asset','non_current_liability') OR ${journalLines.accountCode} ~ '^(16|2[6-9])')`)
+  AND bool_or(${chartOfAccounts.type} = 'equity' OR ${subtype} IN ('non_current_asset','non_current_liability') OR ${journalLines.accountCode} ~ '^(16|2[6-9])')`)
  .orderBy(journalEntries.date,journalEntries.id);
  return rows.map(r=>({...r,amount:exactAmount(r.amount)}));
 }

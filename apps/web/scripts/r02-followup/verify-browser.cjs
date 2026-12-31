@@ -1,6 +1,6 @@
 // Local actual components; synthetic identity, GETs and presentation-metadata PATCH only.
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),assert=require('node:assert/strict'),{createRequire}=require('node:module');
-const source=path.resolve(__dirname,'../..'),req=createRequire(source+'/package.json'),vr=createRequire(req.resolve('vitest/package.json')),{build}=createRequire(vr.resolve('vite/package.json'))('esbuild'),{chromium}=req('@playwright/test'),out=path.resolve(process.argv[2]);
+const source=path.resolve(__dirname,'../..'),req=createRequire(source+'/package.json'),vr=createRequire(req.resolve('vitest/package.json')),{build}=createRequire(vr.resolve('vite/package.json'))('esbuild'),{chromium,expect}=req('@playwright/test'),out=path.resolve(process.argv[2]);
 const stubs={
  '@masarat/firebase':`const q=new URLSearchParams(location.search),agencyId=q.get('agency'),role=q.get('role');export const useAuth=()=>({user:{uid:agencyId+'-'+role,agencyId,claims:{role}},loading:false});export const getApp=()=>({});`,
  'firebase/auth':`const auth={currentUser:{uid:new URLSearchParams(location.search).get('agency')+'-'+new URLSearchParams(location.search).get('role'),getIdToken:async()=> 'synthetic'}};export const getAuth=()=>auth;`,
@@ -19,13 +19,13 @@ function statement(period,opening,long){const movement=2000,closing=opening+move
  const css=fs.readFileSync(out+'/fixture.css','utf8'),server=http.createServer((r,s)=>{if(r.url==='/fixture.js'){s.setHeader('content-type','application/javascript');return s.end(fs.readFileSync(out+'/fixture.js'))}const q=new URL(r.url,'http://local').searchParams,l=q.get('lang');if(process.env.UAT_PRINT_CSP)s.setHeader('content-security-policy',process.env.UAT_PRINT_CSP);s.end(`<html lang="${l}" dir="${l==='ar'?'rtl':'ltr'}" data-theme="${q.get('theme')}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><main class="p-4" id="root"></main><script src="/fixture.js"></script></body></html>`)});
  await new Promise(r=>server.listen(31403,'127.0.0.1',r));const browser=await chromium.launch({headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox']}),results=[];
  try{for(const profile of (process.env.ROLES?.split(',')??['default']))for(const lang of ['ar','en'])for(const theme of (process.env.THEMES?.split(',')??['light','dark']))for(const width of (process.env.WIDTHS?.split(',').map(Number)??[360,1536])){
-  const agency=lang==='ar'?'A':'B',role=profile==='default'?(lang==='ar'?'owner':'accountant'):profile,page=await browser.newPage({viewport:{width,height:950}}),errors=[],calls=[],saved=new Map();let currentLang=lang;
+  const agency=lang==='ar'?'A':'B',role=profile==='default'?(lang==='ar'?'owner':'accountant'):profile,page=await browser.newPage({viewport:{width,height:950}}),errors=[],calls=[],saved=new Map();let currentLang=lang;const exerciseConflict=width===1536&&lang==='en'&&theme==='dark';let conflict=exerciseConflict;
   page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(20000);await page.route(/^https:\/\//,r=>r.abort());
   await page.route('**/api/**',async route=>{const request=route.request(),url=new URL(request.url()),user={uid:agency+'-'+role,agencyId:agency,role};calls.push({path:url.pathname,method:request.method()});
    if(url.pathname==='/api/settings')return route.fulfill({json:{agency:{nameAr:'وكالة '+agency,nameEn:'Agency '+agency,plan:'active',subscriptionStatus:'active'},user,overrides:[]}});
    if(url.pathname==='/api/reports/access')return route.fulfill({json:user});
    if(url.pathname==='/api/reports/financial-statements/review'){
-    if(request.method()==='PATCH'){const body=request.postDataJSON();assert.equal(body.reason,'Synthetic browser review');assert.equal(body.period.from,'2026-12-31');assert.equal(body.period.to,'2026-12-31');assert.equal(body.review.classes['1100'],'current_asset');const key=body.period.from+'/'+body.period.to,prior=saved.get(key)||initial();if(body.expectedRevision!==prior.revision)return route.fulfill({status:409,json:{error:'conflict'}});const next={revision:prior.revision+1,updatedBy:user.uid,updatedAt:'2026-12-31T12:00:00Z',review:body.review};saved.set(key,next);return route.fulfill({json:next})}
+    if(request.method()==='PATCH'){const body=request.postDataJSON();assert.equal(body.reason,'Synthetic browser review');assert.equal(body.period.from,'2026-12-31');assert.equal(body.period.to,'2026-12-31');assert.equal(body.review.classes['1100'],'current_asset');const key=body.period.from+'/'+body.period.to,prior=saved.get(key)||initial();if(conflict){conflict=false;saved.set(key,{...prior,revision:1});return route.fulfill({status:409,json:{error:'conflict'}})}if(body.expectedRevision!==prior.revision)return route.fulfill({status:409,json:{error:'conflict'}});const next={revision:prior.revision+1,updatedBy:user.uid,updatedAt:'2026-12-31T12:00:00Z',review:body.review};saved.set(key,next);return route.fulfill({json:next})}
     return route.fulfill({json:{history:[{userId:user.uid,createdAt:'2026-12-31',metadata:{reason:'Synthetic browser review'}}]}});
    }
    assert.equal(request.method(),'GET');assert.equal(url.pathname,'/api/reports/financial-statements');if(['viewer','booking_agent','agent','staff'].includes(role))return route.fulfill({status:403,json:{error:'Access denied'}});const q=url.searchParams,period={from:q.get('from'),to:q.get('to')},comparisonPeriod={from:q.get('compareFrom'),to:q.get('compareTo')};
@@ -45,8 +45,31 @@ function statement(period,opening,long){const movement=2000,closing=opening+move
    const dates=['2026-12-31','2026-12-31','2026-12-30','2026-12-30'];for(const [i,label]of labels().entries())await page.getByLabel(label,{exact:true}).fill(dates[i]);assert.ok(await output().isDisabled());await page.getByRole('button',{name:currentLang==='ar'?'عرض المسودة':'View draft',exact:true}).click();await page.waitForFunction(()=>![...document.querySelectorAll('button')].find(b=>['Export CSV','تصدير CSV'].includes(b.textContent)).disabled);
    const next=new URL(page.url());currentLang=lang==='ar'?'en':'ar';next.searchParams.set('lang',currentLang);await page.goto(next.href);await output().waitFor();for(const [i,label]of labels().entries())assert.equal(await page.getByLabel(label,{exact:true}).inputValue(),dates[i]);await page.reload();for(const [i,label]of labels().entries())assert.equal(await page.getByLabel(label,{exact:true}).inputValue(),dates[i]);
    await page.getByLabel(labels()[0],{exact:true}).fill('2027-01-01');const dirty=new URL(page.url());dirty.searchParams.set('lang',lang);currentLang=lang;await page.goto(dirty.href);assert.equal(await page.getByLabel(labels()[0],{exact:true}).inputValue(),'2027-01-01');assert.ok(await output().isDisabled());await page.getByLabel(labels()[0],{exact:true}).fill(dates[0]);await page.waitForFunction(()=>![...document.querySelectorAll('button')].find(b=>['Export CSV','تصدير CSV'].includes(b.textContent)).disabled);
-   const panel=page.locator('details[data-financial-review="2026-12-31/2026-12-31"]');await panel.locator('summary').first().click();assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Review editor has no mobile overflow');await panel.getByLabel(lang==='ar'?'تصنيف 1100':'Class 1100',{exact:true}).selectOption('current_asset');await panel.getByLabel(lang==='ar'?'سبب حفظ المراجعة':'Reason for saving review').fill('Synthetic browser review');await panel.getByRole('button',{name:lang==='ar'?'حفظ مراجعة العرض':'Save presentation review',exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('details[data-financial-review]')].some(x=>/revision: 1|المراجعة: 1/.test(x.textContent)));
-   assert.ok(calls.every(c=>c.method==='GET'||(c.method==='PATCH'&&c.path==='/api/reports/financial-statements/review')));assert.deepEqual(errors,[]);await page.screenshot({path:out+`/review-${lang}-${theme}-${width}.png`,fullPage:true});results.push({lang,theme,width,agency,role,localeReloadDirtyPeriodPreserved:true,scopedMetadataSaved:true,financialWrites:0,syntheticMetadataWrites:1,PASS:true});
+   const panel=page.locator('details[data-financial-review="2026-12-31/2026-12-31"]');
+   await panel.locator('summary').first().click();
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Review editor has no mobile overflow');
+   const selector=panel.getByLabel(lang==='ar'?'تصنيف 1100':'Class 1100',{exact:true});
+   const save=panel.getByRole('button',{name:lang==='ar'?'حفظ مراجعة العرض':'Save presentation review',exact:true});
+   assert.ok(await save.isDisabled());
+   assert.equal(await panel.getByRole('checkbox',{name:lang==='ar'?'توثيق نسخة تاريخية من هذه الفترة':'Record an evidenced historical snapshot',exact:true}).count(),['owner','admin'].includes(role)?1:0);
+   await panel.getByRole('button',{name:lang==='ar'?'املأ المقترحات للمراجعة دون حفظ':'Fill suggestions for review without saving',exact:true}).click();
+   assert.equal(await selector.inputValue(),'current_asset');
+   await expect(output()).toBeDisabled();await expect(print()).toBeDisabled();
+   assert.equal(calls.filter(call=>call.method==='PATCH').length,0);
+   await panel.getByRole('button',{name:lang==='ar'?'إلغاء التعديلات':'Discard edits',exact:true}).click();
+   assert.equal(await selector.inputValue(),'');
+   await expect(output()).toBeEnabled();await expect(print()).toBeEnabled();
+   await selector.selectOption('current_asset');
+   await panel.getByLabel(lang==='ar'?'سبب حفظ المراجعة':'Reason for saving review').fill('Synthetic browser review');
+   await save.click();
+   if(exerciseConflict){
+    await panel.getByRole('alert').waitFor();await expect(output()).toBeDisabled();await expect(print()).toBeDisabled();
+    await page.reload();await panel.locator('summary').first().click();await selector.selectOption('current_asset');
+    await panel.getByLabel('Reason for saving review').fill('Synthetic browser review');await save.click();
+   }
+   await page.waitForFunction(expected=>[...document.querySelectorAll('details[data-financial-review]')].some(x=>new RegExp('revision: '+expected+'|المراجعة: '+expected).test(x.textContent)),exerciseConflict?2:1);
+   await expect(output()).toBeEnabled();await expect(print()).toBeEnabled();
+   assert.ok(calls.every(c=>c.method==='GET'||(c.method==='PATCH'&&c.path==='/api/reports/financial-statements/review')));assert.deepEqual(errors,[]);await page.screenshot({path:out+`/review-${lang}-${theme}-${width}.png`,fullPage:true});results.push({lang,theme,width,agency,role,localeReloadDirtyPeriodPreserved:true,scopedMetadataSaved:true,revisionConflictExercised:exerciseConflict,financialWrites:0,syntheticMetadataWrites:1,PASS:true});
   }finally{await page.close()}
  }}finally{await browser.close();await new Promise(r=>server.close(r));fs.writeFileSync(out+'/results.json',JSON.stringify(results,null,2));console.log(JSON.stringify({cases:results.length,passed:results.length}))}
 })().catch(e=>{console.error(e);process.exitCode=1});

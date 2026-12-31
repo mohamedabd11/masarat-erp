@@ -7,7 +7,7 @@ import type { FinancialReview } from '../financial-review-model';
 export const financialReviews = pgTable('financial_statement_reviews', {
   agencyId: text('agency_id').notNull().references(() => agencies.id, { onDelete: 'cascade' }),
   from: text('period_from').notNull(), to: text('period_to').notNull(),
-  revision: integer('revision').notNull(), review: jsonb('review').$type<FinancialReview>().notNull(),
+  revision: integer('revision').notNull(), review: jsonb('review').$type<FinancialReview & { historicalStatement?: unknown }>().notNull(),
   updatedBy: text('updated_by').notNull(), updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [primaryKey({ columns: [t.agencyId, t.from, t.to] }),
   pgPolicy('financial_review_agency_isolation', { for: 'all', to: 'public',

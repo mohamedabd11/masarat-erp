@@ -31,7 +31,10 @@ export async function statementLedger(agencyId: string, asOf: string, from?: str
 }
 
 export async function readStatementLedger(tx: Tx, agencyId: string, asOf: string, from?: string | null,
-  movementOnly = false, includeClosingMovements = false) {
+  movementOnly = false, includeClosingMovements = false, historical?: {
+    includeChartOpening: boolean;
+    classes: Readonly<Record<string, string>>;
+  }) {
   const accounts = await tx.select().from(chartOfAccounts)
     .where(eq(chartOfAccounts.agencyId, agencyId)).orderBy(chartOfAccounts.code);
   const inPeriod = from ? gte(journalEntries.date, from) : sql`true`;
@@ -40,14 +43,15 @@ export async function readStatementLedger(tx: Tx, agencyId: string, asOf: string
   // the period and must still be shown separately. Respect agency overrides.
   // Older installations used free-text subtypes. Preserve their established
   // code rules; only the explicit catalogue below overrides those rules.
-  const noSubtype = sql`coalesce(a.sub_type, '') not in
+  const subtype = historical ? sql`(${JSON.stringify(historical.classes)}::jsonb ->> l.account_code)` : sql`a.sub_type`;
+  const noSubtype = sql`coalesce(${subtype}, '') not in
     ('current_asset','non_current_asset','current_liability','non_current_liability','equity')`;
   const investing = sql`(coalesce(a.type, 'asset') = 'asset' AND
-    (coalesce(a.sub_type, '') = 'non_current_asset' OR (${noSubtype} AND l.account_code LIKE '16%')))`;
+    (coalesce(${subtype}, '') = 'non_current_asset' OR (${noSubtype} AND l.account_code LIKE '16%')))`;
   const financing = sql`((coalesce(a.type, 'liability') = 'liability' AND
-      (coalesce(a.sub_type, '') = 'non_current_liability' OR (${noSubtype} AND l.account_code ~ '^2[6-9]')))
+      (coalesce(${subtype}, '') = 'non_current_liability' OR (${noSubtype} AND l.account_code ~ '^2[6-9]')))
     OR (coalesce(a.type, 'equity') = 'equity' AND
-      (coalesce(a.sub_type, '') = 'equity' OR (${noSubtype} AND l.account_code LIKE '31%'))))`;
+      (coalesce(${subtype}, '') = 'equity' OR (${noSubtype} AND l.account_code LIKE '31%'))))`;
   const cash = sql`(l.account_code IN ('1100','1110') AND coalesce(a.type, 'asset') = 'asset')`;
   const journals = sql`
     SELECT l.entry_id
@@ -90,19 +94,20 @@ export async function readStatementLedger(tx: Tx, agencyId: string, asOf: string
       movementOnly ? inPeriod : undefined, nonCash))
     .groupBy(journalLines.accountCode);
   const chart = new Map(accounts.map(a => [a.code, a]));
+  const periodClasses = historical ? new Map(Object.entries(historical.classes)) : null;
   const activity = new Map(movements.map(m => [m.code, m]));
   const codes = new Set([...chart.keys(), ...activity.keys()]);
   const rows = [...codes].sort().map(code => {
     const a = chart.get(code), m = activity.get(code);
     const type = accountType(code, a?.type);
     const isDebitNormal = type === 'asset' || type === 'expense';
-    const initial = movementOnly ? 0 : exactAmount(a?.openingBalanceHalalas ?? 0);
+    const initial = movementOnly || historical?.includeChartOpening === false ? 0 : exactAmount(a?.openingBalanceHalalas ?? 0);
     const opening = exactAmount((isDebitNormal ? initial : -initial) + exactAmount(m?.prior ?? 0));
     const openDebit = Math.max(opening, 0), openCredit = Math.max(-opening, 0);
     const periodDebit = exactAmount(m?.debit ?? 0), periodCredit = exactAmount(m?.credit ?? 0);
     const totalDebit = exactAmount(openDebit + periodDebit), totalCredit = exactAmount(openCredit + periodCredit);
     return {
-      code, type, subType: a?.subType || null, level: a?.level ?? 1, isDebitNormal,
+      code, type, subType: periodClasses ? periodClasses.get(code) ?? null : a?.subType || null, level: a?.level ?? 1, isDebitNormal,
       nameAr: a?.nameAr ?? defaults.get(code)?.nameAr ?? m?.nameAr ?? code,
       nameEn: a?.nameEn ?? defaults.get(code)?.nameEn ?? m?.nameEn ?? null,
       openDebit, openCredit, periodDebit, periodCredit, totalDebit, totalCredit,

@@ -41,8 +41,16 @@ export function financialDraftComparisons(draft: FinancialStatementDraft, isAr: 
       const a = currentByKey.get(key), b = priorByKey.get(key);
       if (!a?.entries.length && !b?.entries.length && key.endsWith('_unclassified')) return [];
       const names = groupNames[key]!;
-      const pending=key==='cost_of_sales'&&(current?.income.classificationPending||comparison?.income.classificationPending);
-      return [{ key, label: lang(...names)+(pending?lang(' — التصنيف المتاح فقط',' — classified portion only'):''), current: key==='cost_of_sales'&&current?.income.classificationPending&&!a?.entries.length?null:a?.total ?? null, comparative: key==='cost_of_sales'&&comparison?.income.classificationPending&&!b?.entries.length?null:b?.total ?? null, emphasis: true, group: true, note: key.includes('asset')||key.includes('liability')?'4':'2' },
+      const pending = (statement: FinancialStatementPeriod | null) => {
+        if (!statement) return false;
+        if (key === 'cost_of_sales') return statement.income.classificationPending;
+        const family = key.endsWith('_asset') ? statement.position.assetGroups : key.endsWith('_liability') ? statement.position.liabilityGroups : [];
+        return family.some(group => group.key.endsWith('_unclassified') && group.entries.some(entry => entry.balance !== 0));
+      };
+      const currentPending = pending(current), comparisonPending = pending(comparison);
+      return [{ key, label: lang(...names)+(currentPending||comparisonPending?lang(' — التصنيف المتاح فقط',' — classified portion only'):''),
+        current: currentPending&&!a?.entries.length?null:a?.total ?? null, comparative: comparisonPending&&!b?.entries.length?null:b?.total ?? null,
+        emphasis: true, group: true, note: key.includes('asset')||key.includes('liability')?'4':'2' },
         ...lines(key, a?.entries ?? [], b?.entries ?? [])];
     });
   }
@@ -85,7 +93,11 @@ export function financialDraftComparisons(draft: FinancialStatementDraft, isAr: 
       amount('exchange', lang('أثر أسعار الصرف', 'Exchange rate effect'), item => item.cash.exchangeRateEffect),
       amount('closing', lang('النقد والبنك آخر المدة', 'Cash and bank at end'), item => item.cash.closing),
       ...cashDetails('unclassified'),
-      amount('cash-difference', lang('فرق المطابقة مع الرصيد الختامي', 'Closing balance reconciliation difference'), item => item.cash.ledgerDifference),
+      amount('cash-difference', lang('فرق الرصيد الختامي عن التدفقات المصنفة', 'Closing balance difference from classified flows'), item => item.cash.ledgerDifference),
+      ...((current?.cash.unclassified?.length || comparison?.cash.unclassified?.length) ? [
+        amount('unclassified-net', lang('صافي التسويات غير المصنفة', 'Net unclassified adjustments'), item => item.cash.unclassifiedNet),
+        amount('unexplained-cash-difference', lang('فرق المطابقة بعد التسويات غير المصنفة', 'Remaining difference after unclassified adjustments'), item => item.cash.unexplainedDifference),
+      ] : []),
     ] },
   ];
   const ncCurrent=draft.nonCashEntries?.current??[],ncPrior=draft.nonCashEntries?.comparison??[],a=new Map(ncCurrent.map(e=>[e.id,e])),b=new Map(ncPrior.map(e=>[e.id,e]));
