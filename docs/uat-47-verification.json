@@ -1,0 +1,490 @@
+{
+  "recordedAt": "2026-12-31T12:13:27.355596+00:00",
+  "runtimeSourceCommit": "222fadc46c35daf1f9d73c828d3ea4ae0320cae5",
+  "buildId": "uat47-erp-222fadc4",
+  "latestIndependentUserUat": {
+    "id": "UAT-46",
+    "report": "MASARAT_UAT46_REGRESSION_ARشس.md",
+    "sha256": "2b23e48762464f3dbb169c9cc8b2811ed66e9f529490383586c40c73812f8f8f",
+    "testedBuild": "uat46-erp-c2761640",
+    "cases": 26,
+    "PASS": 23,
+    "PARTIAL": 2,
+    "FAIL": 1,
+    "NOT_RUN": 0,
+    "newFindingsN46": 3,
+    "findingsNotAdditionalCases": true,
+    "R01": "OPEN/UNVERIFIED",
+    "R02": "OPEN"
+  },
+  "developerTesting": {
+    "uniquePassedCases": 87,
+    "files": 9,
+    "fullSuiteRerun": false,
+    "typeScriptNoEmit": true,
+    "scopedEslintErrors": 0,
+    "scopedEslintWarnings": 0,
+    "apiSchemaPostingInvoiceAndQrUnchanged": true,
+    "lockfileExistingPackagesAndSnapshotsUnchanged": true,
+    "newDirectDependencies": {
+      "jspdf": "4.2.1",
+      "jspdf-autotable": "5.0.9"
+    },
+    "frozenPnpm9Install": true,
+    "newPackageEntries": 22,
+    "newSnapshotEntries": 22
+  },
+  "browser": {
+    "reportCases": 8,
+    "supportCases": 24,
+    "uniqueCases": 32,
+    "longBalanceFixtureCorrectionRechecksExcluded": 2,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "supportThemes": [
+      "light",
+      "dark"
+    ],
+    "supportWidth": 390,
+    "reportWidth": 1536,
+    "syntheticGetOnly": true,
+    "applicationPolicyHeadersApplied": true,
+    "financialWrites": 0,
+    "realAccountsCreated": 0,
+    "externalMessagesSent": 0,
+    "userUatPerformed": false
+  },
+  "pdf": {
+    "pdfCount": 24,
+    "pages": 48,
+    "directPdfCount": 8,
+    "nativePdfCount": 16,
+    "nativeWindowsVerified": false,
+    "rows": [
+      {
+        "file": "all-bs-ar-long-A4.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": false,
+        "liabilityContinuationPages": 3
+      },
+      {
+        "file": "all-bs-ar-long-Letter.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": false,
+        "liabilityContinuationPages": 3
+      },
+      {
+        "file": "all-bs-ar-short-A4.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": false,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-bs-ar-short-Letter.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": false,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-bs-en-long-A4.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": false,
+        "liabilityContinuationPages": 3
+      },
+      {
+        "file": "all-bs-en-long-Letter.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": false,
+        "liabilityContinuationPages": 3
+      },
+      {
+        "file": "all-bs-en-short-A4.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": false,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-bs-en-short-Letter.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": false,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-trial-ar-long-A4.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-trial-ar-long-Letter.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "direct-trial-ar-long-A4.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "direct-trial-ar-long-Letter.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-trial-ar-short-A4.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-trial-ar-short-Letter.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "direct-trial-ar-short-A4.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "direct-trial-ar-short-Letter.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-trial-en-long-A4.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-trial-en-long-Letter.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "direct-trial-en-long-A4.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "direct-trial-en-long-Letter.pdf",
+        "pages": 3,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-trial-en-short-A4.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "all-trial-en-short-Letter.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "direct-trial-en-short-A4.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      },
+      {
+        "file": "direct-trial-en-short-Letter.pdf",
+        "pages": 1,
+        "amountsAndSignsComplete": true,
+        "rowsComplete": true,
+        "repeatingHeader": true,
+        "pageBounds": true,
+        "pageCounters": true,
+        "rotation": 0,
+        "landscape": true,
+        "liabilityContinuationPages": 0
+      }
+    ]
+  },
+  "directPdf": {
+    "localClientGeneration": true,
+    "fontRequestsSameOriginOnly": true,
+    "fixedLandscapeMediaBox": {
+      "A4": [
+        841.89,
+        595.28
+      ],
+      "Letter": [
+        792,
+        612
+      ]
+    },
+    "rotation": 0,
+    "freshAuthorizationBeforeDownload": true,
+    "pendingExportCancelledOnScopeChanges": true,
+    "noExternalPdfService": true,
+    "fonts": {
+      "Amiri-Bold.ttf": "cfccb794268e7d573d857e6d6a67f89cf8a053e8ffd85dfa0c8ec1bb36fc4827",
+      "Amiri-OFL.txt": "72de68e5954f4fdd24702292ef5a32f003ca960ec9330dc86e5eefb5dffb9b22",
+      "Amiri-Regular.ttf": "ab391c4147d054c48976e98322ad0eefe1427aa0e0502a12a4c75d80a70cfcd7",
+      "Tajawal-Bold.ttf": "0342ab6b74b6bd1b4b5bf7beda45a9734a2b3147a31e8a3a45b6a3417a52d9d7",
+      "Tajawal-OFL.txt": "9b584984f9db0ee30347391a76eff9c0a6b03dc450c3c6afe3757a2cb3a4db87",
+      "Tajawal-Regular.ttf": "6882892da3e03527d5db2bbab3b48bde6ef2e878a43f522d1a4eebda90010a19"
+    },
+    "unsupportedGlyphsOrOversizedValues": "Fail visibly without download or silent omission; Chrome path remains available",
+    "nativeWindowsTested": false,
+    "microsoftPrintPassClaimed": false,
+    "ownerExcludedMicrosoftFromSupport": false
+  },
+  "liveVerification": {
+    "status": "PASS within bounded six-read before/after comparison",
+    "baselineProtectedReads": 6,
+    "candidateProtectedReads": 6,
+    "financialWrites": false,
+    "accountsModified": false,
+    "from": "2026-01-01",
+    "asOf": "2026-12-31",
+    "totalProtectedFinancialReads": 12,
+    "balancesAndJournalsUnchanged": true,
+    "deploymentId": "dpl_8CsKMsAqp8rAWz2o6ad2t7PpbeGu"
+  },
+  "supportPolicy": {
+    "stage": "preview",
+    "unapprovedPlatformDefaultsHidden": true,
+    "agencyContactRetained": true,
+    "platformContactsOrHoursInvented": false,
+    "subscriptionGatesPreserved": true,
+    "settingsBillingCta": "Scoped source review and TypeScript; six other support surfaces exercised in browser",
+    "productionSupportApproved": false
+  },
+  "remaining": [
+    "Independent reacceptance of direct PDF, print-only balance sheet and support policy on UAT-47",
+    "N46-01 native Windows Microsoft Print to PDF remains independently FAIL; direct PDF is a new alternative awaiting user acceptance, not Microsoft PASS",
+    "Production support identity, channels, hours and privacy contact approval OPEN",
+    "R01 comparable provider CPU and current quota OPEN",
+    "R02 full applicable SME financial package and qualified accounting review OPEN",
+    "Clean production target and launch approval OPEN"
+  ],
+  "releaseDecision": "NO-GO",
+  "productionDeployed": false,
+  "resourcesCreated": false,
+  "deployment": {
+    "status": "READY",
+    "deploymentId": "dpl_8CsKMsAqp8rAWz2o6ad2t7PpbeGu",
+    "deploymentUrl": "https://masarat-erp-preview-1339-c7nhc6h6u-masarat-projects.vercel.app",
+    "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+    "target": "preview",
+    "sourceCommit": "222fadc46c35daf1f9d73c828d3ea4ae0320cae5",
+    "buildId": "uat47-erp-222fadc4",
+    "sourceMatchedFiles": 1180,
+    "sourceMismatches": 0,
+    "developerAllowlistNamePreserved": true,
+    "privateStorageVerified": true,
+    "storageChecks": [
+      {
+        "event": "private_storage_verified",
+        "environment": "preview",
+        "unsignedHttpStatus": 403,
+        "authenticatedRead": true,
+        "temporaryObjectDeleted": true
+      }
+    ],
+    "databaseHealth": {
+      "ok": true,
+      "db": "connected",
+      "missing": [],
+      "fix": null
+    },
+    "buildIdVerifiedInServedAssets": true,
+    "uatPerformed": false,
+    "configOverrides": [
+      "vercel.json",
+      "apps/web/vercel.json"
+    ],
+    "applicationCodeChanged": true,
+    "schemaChanged": false,
+    "sameOriginPdfFontsVerified": [
+      "Tajawal-Regular.ttf",
+      "Tajawal-Bold.ttf",
+      "Amiri-Regular.ttf",
+      "Amiri-Bold.ttf"
+    ],
+    "excludedNonRuntimeArtifacts": [
+      "docs/evidence/*.zip"
+    ],
+    "productionChanged": false,
+    "stableAlias": "masarat-erp-preview-1339.vercel.app",
+    "aliasVerified": true,
+    "publicBuildIdVerifiedInServedAssets": true,
+    "publicDatabaseHealth": {
+      "ok": true,
+      "db": "connected",
+      "missing": [],
+      "fix": null
+    },
+    "publicInformationRoutesChecked": [
+      "/ar/support",
+      "/en/support"
+    ],
+    "financialWrites": false,
+    "liveABFinancialReadPerformed": true,
+    "liveABProtectedReadsFinal": 6,
+    "liveABFinancialBaselineUnchanged": true,
+    "totalProtectedFinancialReads": 12,
+    "userUatPerformed": false,
+    "verifiedAt": "2026-12-31T12:13:27.355596+00:00"
+  },
+  "evidence": {
+    "file": "evidence/uat-47-synthetic-evidence.zip",
+    "bytes": 4039529,
+    "sha256": "9f734fc8915e31054a979529dff5961aade19c580bc154976531043ea59ae9a4",
+    "syntheticOnly": true
+  }
+}
