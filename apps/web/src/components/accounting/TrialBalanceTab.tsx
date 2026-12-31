@@ -1,4 +1,7 @@
 'use client';
+import { useSubscription } from '@/providers/SubscriptionProvider';
+import { reportHeading } from '@/lib/report-heading';
+import type { PdfPaper, TrialPdfModel } from '@/lib/trial-balance-pdf';
 import { FinancialReportHeader } from '@/components/reports/FinancialReportHeader';
 
 import { ReportTableRegion } from '@/components/ui/ReportTableRegion';
@@ -86,8 +89,12 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
   const issue = reportRangeIssue(from, asOf, true);
   const ready = !issue && !!data && !loading && !err;
   useReportReadiness(ready, onOutputReady);
-  const { downloadCSV } = useReportOutput(standalone ? 'ledger' : 'trial', isAr, asOf + '/' + from, ready);
   const [reportDepth, setDepth] = useState<CoaReportDepth>(() => readReportDepth('trial'));
+  const { downloadCSV,run:runOutput } = useReportOutput(standalone ? 'ledger' : 'trial', isAr, JSON.stringify([asOf,from,reportDepth,locale]), ready);
+  const { agencyName } = useSubscription();
+  const [pdfPaper,setPdfPaper]=useState<PdfPaper>('a4');
+  const [pdfBusy,setPdfBusy]=useState(false);
+  const [pdfError,setPdfError]=useState('');
   function setReportDepth(value: CoaReportDepth) { setDepth(value); writeReportQuery({ trialDepth: String(value) }); }
   const [expanded, setExpanded] = useState<Set<TbRow['type']>>(
     new Set<TbRow['type']>(CATEGORIES)
@@ -181,6 +188,27 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
     ],reportFileName('trial',isAr,`${data.from ? data.from+'-' : ''}${data.asOf}`));
   }
 
+  function savePdf() {
+    if(!ready||!data||pdfBusy)return;
+    const heading=reportHeading('trial',isAr,{kind:'asOf',asOf:data.asOf,from:data.from||undefined});
+    heading.lines.push(`${isAr?'مستوى عرض الحسابات':'Account display depth'}: ${reportDepth==='all'?(isAr?'الكل':'All'):reportDepth}`);
+    heading.lines.push(isAr?'الإجماليات من الحسابات المباشرة؛ الصفوف التجميعية لا تُجمع مرة أخرى.':'Totals use direct accounts; hierarchy summaries are not added again.');
+    if(!data.from)heading.lines.push(isAr?'عرض تراكمي؛ الافتتاحي المسجل بدليل الحسابات':'Cumulative view; recorded account openings');
+    const numbers=(row:TrialBalanceAmounts)=>{const values=trialBalanceColumns(row);return TRIAL_BALANCE_COLUMNS.map(key=>values[key])};
+    const model:TrialPdfModel={isAr,agencyName,title:heading.title,lines:heading.lines,totals:TRIAL_BALANCE_COLUMNS.map(key=>columnTotals[key]),groups:CATEGORIES.flatMap(category=>{
+      const accounts=rows.filter(row=>row.type===category);if(!accounts.length)return [];
+      return [{label:isAr?CATEGORY_META[category].labelAr:CATEGORY_META[category].labelEn,amounts:numbers(sumDirectTrialBalanceColumns(directRows.filter(row=>row.type===category))),rows:accounts.map(row=>({code:row.code,name:isAr?row.nameAr:row.nameEn||row.nameAr,level:row.level,summary:row.isSummary,amounts:numbers(row)}))}];
+    })};
+    const filename=reportFileName('trial',isAr,`${data.from?data.from+'-':''}${data.asOf}`).replace(/\.csv$/,'.pdf');
+    setPdfBusy(true);setPdfError('');
+    void runOutput(async signal=>{
+      const pdf=await import('@/lib/trial-balance-pdf');signal.throwIfAborted();
+      const fonts=await pdf.loadTrialPdfFonts(signal);signal.throwIfAborted();
+      const blob=pdf.createTrialBalancePdf(model,pdfPaper,fonts);
+      return ()=>pdf.downloadPdf(blob,filename);
+    },()=>setPdfError(isAr?'تعذّر حفظ PDF. تحقق من الاتصال وحجم الورق وصلاحية التقرير، أو استخدم حفظ PDF في Chrome.':'Unable to save PDF. Check the connection, paper size and report access, or use Chrome Save as PDF.')).finally(()=>setPdfBusy(false));
+  }
+
   const number = (amount:number,zeroDash=true) => <bdi dir="ltr" data-trial-number className="block text-right tabular-nums">{amount || !zeroDash ? formatCurrency(amount,fmtLocale) : '—'}</bdi>;
   return (
     <div data-trial-output className="space-y-5">
@@ -231,6 +259,10 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
               <option value="all">{isAr ? 'كل المستويات — تفصيلي' : 'All levels — detailed'}</option>
             </select>
           </div>
+          <label className="grid gap-1 text-xs text-content-secondary">{isAr?'حجم ورق PDF':'PDF paper size'}
+            <select aria-label={isAr?'حجم ورق PDF':'PDF paper size'} value={pdfPaper} disabled={pdfBusy} onChange={event=>setPdfPaper(event.target.value as PdfPaper)} className="rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm"><option value="a4">A4</option><option value="letter">Letter</option></select>
+          </label>
+          <button type="button" disabled={!ready||pdfBusy} onClick={savePdf} className="inline-flex items-center gap-2 rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-content-primary disabled:opacity-50">{pdfBusy?<Loader2 size={14} className="animate-spin"/>:<Download size={14}/>} {isAr?'حفظ PDF':'Save PDF'}</button>
           <button
             onClick={handleExport}
             disabled={!ready}
@@ -244,6 +276,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
         </div>
       </Card>
 
+      {pdfError&&<p role="alert" className="rounded-lg border border-red-200 p-3 text-sm text-red-700 print:hidden">{pdfError}</p>}
       <ReportRangeFeedback from={from} to={asOf} optionalFrom isAr={isAr} />
       {err && (
         <div className="flex items-center gap-3 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">

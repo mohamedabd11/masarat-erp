@@ -1,14 +1,13 @@
 'use client';
+import { MASARAT_SUPPORT_POLICY, supportPageHref } from '@/lib/support-policy';
 
 import { useState } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { notifyDataChange } from '@/lib/data-refresh';
 import { useLocale } from 'next-intl';
-import { LockKeyhole, MessageCircle, Mail } from 'lucide-react';
+import { LockKeyhole, MessageCircle } from 'lucide-react';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 
-const WA_NUMBER    = '249969837823';
-const CONTACT_EMAIL = 'mohamed@masarat-erp.com';
 
 export function SubscriptionExpiredOverlay() {
   const locale  = useLocale();
@@ -23,16 +22,6 @@ export function SubscriptionExpiredOverlay() {
     try { await signOut(); } catch { setError(isAr ? 'تعذّر تسجيل الخروج. أعد المحاولة.' : 'Could not sign out. Retry.'); setLeaving(false); }
   }
   const isSuspended = status === 'suspended';
-
-  const waMsg = agencyName
-    ? (isAr
-        ? `مرحباً فريق مسارات، أرغب في تفعيل اشتراك وكالتي (${agencyName}).`
-        : `Hello Masarat team, I'd like to activate my agency subscription (${agencyName}).`)
-    : (isAr
-        ? 'مرحباً فريق مسارات، أرغب في تفعيل الاشتراك.'
-        : 'Hello Masarat team, I would like to activate my subscription.');
-
-  const waLink = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(waMsg)}`;
 
   return (
     <main aria-labelledby="account-status-title" className="min-h-screen flex items-center justify-center bg-slate-950 p-6 text-white" dir={isAr ? 'rtl' : 'ltr'}>
@@ -61,9 +50,7 @@ export function SubscriptionExpiredOverlay() {
                 : (plan === 'trial' ? 'Your free trial period has ended.' : 'Your agency subscription has ended.'))}
         </p>
         <p className="text-slate-300 text-base font-semibold mb-8">
-          {isAr
-            ? 'تواصل مع فريق المبيعات لتفعيل اشتراكك'
-            : 'Contact our sales team to activate your subscription'}
+          {MASARAT_SUPPORT_POLICY.subscriptionNotice[isAr?'ar':'en']}
         </p>
 
         <div className="mb-6 flex flex-wrap justify-center gap-4 text-sm">
@@ -82,26 +69,18 @@ export function SubscriptionExpiredOverlay() {
         {/* CTA buttons */}
         <div className="space-y-3">
           <a
-            href={waLink}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={supportPageHref(locale)}
             className="flex items-center justify-center gap-2.5 w-full py-3.5 bg-emerald-500 hover:bg-emerald-400 text-white font-bold rounded-2xl text-sm transition-colors shadow-lg shadow-emerald-900/30"
           >
             <MessageCircle size={18} />
-            {isAr ? 'تواصل معنا عبر واتساب' : 'Contact Us on WhatsApp'}
+            {MASARAT_SUPPORT_POLICY.subscriptionAction[isAr?'ar':'en']}
           </a>
 
-          <a
-            href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(isAr ? `تفعيل اشتراك - ${agencyName ?? ''}` : `Subscription Activation - ${agencyName ?? ''}`)}`}
-            className="flex items-center justify-center gap-2.5 w-full py-3 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-medium rounded-2xl text-sm transition-colors"
-          >
-            <Mail size={16} />
-            {CONTACT_EMAIL}
-          </a>
+
         </div>
 
         <p className="text-slate-600 text-xs mt-6">
-          {isAr ? 'بياناتك محفوظة وجاهزة عند التفعيل' : 'Your data is safe and ready when you activate'}
+          {MASARAT_SUPPORT_POLICY.notice[isAr?'ar':'en']}
         </p>
       </div>
     </main>

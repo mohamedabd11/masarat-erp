@@ -18,6 +18,8 @@ vi.mock('recharts', () => {
   const Box = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
   return Object.fromEntries(['ResponsiveContainer', 'BarChart', 'Bar', 'CartesianGrid', 'XAxis', 'YAxis', 'Tooltip', 'Legend', 'PieChart', 'Pie', 'Cell', 'LineChart', 'Line', 'AreaChart', 'Area'].map(key => [key, Box]));
 });
+const pdf=vi.hoisted(()=>({fonts:vi.fn(),create:vi.fn(),download:vi.fn()}));
+vi.mock('@/lib/trial-balance-pdf',()=>({loadTrialPdfFonts:(...args:unknown[])=>pdf.fonts(...args),createTrialBalancePdf:(...args:unknown[])=>pdf.create(...args),downloadPdf:(...args:unknown[])=>pdf.download(...args)}));
 let host: HTMLDivElement, root: Root, accessStatus: number,vatNotRegistered:boolean;
 let send: ReturnType<typeof vi.fn<[path: string, options?: RequestInit], Promise<Response>>>;
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
@@ -38,7 +40,7 @@ function dates() { return [...host.querySelectorAll<HTMLInputElement>('#report-p
 beforeEach(() => {
   vi.stubGlobal('React', React); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('alert', vi.fn()); vi.spyOn(window, 'print').mockImplementation(() => {});
-  fixture.locale = 'en'; accessStatus = 200;vatNotRegistered=false; window.history.replaceState(null, '', '/');
+  fixture.locale = 'en'; fixture.user={uid:'synthetic-owner',agencyId:'fixture',claims:{role:'owner'}};fixture.auth.currentUser={uid:'synthetic-owner',getIdToken:async()=> 'synthetic-local'};accessStatus = 200;vatNotRegistered=false;pdf.fonts.mockReset().mockResolvedValue({});pdf.create.mockReset().mockReturnValue(new Blob(['synthetic']));pdf.download.mockReset(); window.history.replaceState(null, '', '/');
   host = document.body.appendChild(document.createElement('div')); root = createRoot(host);
   send = vi.fn(async (path: string, options?: RequestInit) => {
     if (options?.method && options.method !== 'GET') throw Error('No financial writes');
@@ -191,3 +193,18 @@ it.each(['ar','en'])('ties supplier dates and positive denominator to the select
  await settle();expect(calls().length).toBe(count);for(const b of host.querySelectorAll<HTMLButtonElement>('button'))if(/^(Print|طباعة|Export|تصدير)/.test(b.textContent?.trim()||''))expect(b.disabled).toBe(true);
  await date(0,'2026-12-31');expect(calls().at(-1)?.[0]).toContain('from=2026-12-31&to=2026-12-31');expect(host.querySelector('[data-financial-report-header]')).not.toBeNull();expect(host.textContent).toContain('25%');
 });
+
+it.each(['ar','en'])('saves a PDF only after fresh authorization and from the selected account range (%s)',async lang=>{
+ fixture.locale=lang;window.history.replaceState(null,'','/?report=trial&trialFrom=2026-12-31&trialTo=2026-12-31');await mount();
+ await click(lang==='ar'?'حفظ PDF':'Save PDF');await settle();expect(pdf.download).toHaveBeenCalledTimes(1);expect(pdf.create.mock.calls[0][0]).toMatchObject({isAr:lang==='ar',totals:[0,0,0,0,0,0,0,0]});expect(pdf.download.mock.calls[0][1]).toContain('2026-12-31-2026-12-31.pdf');expect(send.mock.calls.some(([p])=>p.includes('/api/reports/access?scope=trial'))).toBe(true);
+ await date(1,'2027-01-01');expect(button(lang==='ar'?'حفظ PDF':'Save PDF').disabled).toBe(true);
+});
+for(const lang of ['ar','en'])for(const change of ['range','depth','identity','denial'])it(`blocks pending ${lang} PDF after ${change}`,async()=>{
+ fixture.locale=lang;window.history.replaceState(null,'','/?report=trial');await mount();let done!:(v:unknown)=>void;pdf.fonts.mockReturnValue(new Promise(r=>{done=r}));await click(lang==='ar'?'حفظ PDF':'Save PDF');expect(pdf.fonts).toHaveBeenCalledTimes(1);
+ if(change==='range')await date(1,'2027-01-01');
+ if(change==='depth')await act(async()=>{const select=host.querySelector<HTMLSelectElement>('#report-panel select')!;select.value='all';select.dispatchEvent(new Event('change',{bubbles:true}));});
+ if(change==='identity'){fixture.user={uid:'other',agencyId:'other',claims:{role:'owner'}};fixture.auth.currentUser={uid:'other',getIdToken:async()=> 'synthetic-other'};await mount();}
+ if(change==='denial')accessStatus=403;
+ await act(async()=>done({}));await settle();expect(pdf.download).not.toHaveBeenCalled();
+});
+it.each(['ar','en'])('reports PDF preparation failure without revealing a server detail (%s)',async lang=>{fixture.locale=lang;window.history.replaceState(null,'','/?report=trial');await mount();pdf.fonts.mockRejectedValue(Error('PRIVATE-FONT-STACK'));await click(lang==='ar'?'حفظ PDF':'Save PDF');expect(pdf.download).not.toHaveBeenCalled();expect(host.textContent).not.toContain('PRIVATE-FONT-STACK');expect(host.querySelector('[role=alert]')?.textContent).toContain(lang==='ar'?'تعذّر حفظ PDF':'Unable to save PDF');});

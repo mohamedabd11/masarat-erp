@@ -988,7 +988,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
       </div>
       <FinancialReportHeader id="bs" isAr={isAr} period={{kind:"asOf",asOf}} details={[`${isAr?'مستوى عرض الحسابات':'Account display depth'}: ${reportDepth==='all'?(isAr?'الكل':'All'):reportDepth}`]} />
       {/* Summary chips */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div data-print-redundant data-balance-sheet-kpis className="grid grid-cols-1 sm:grid-cols-3 gap-4 print:hidden">
         {[
           { labelAr: 'إجمالي الأصول',        labelEn: 'Total Assets',       amount: totalAssets,      bg: 'bg-brand-600', text: 'text-white' },
           { labelAr: 'إجمالي الالتزامات',        labelEn: 'Total Liabilities',  amount: totalLiabilities, bg: 'bg-red-600',   text: 'text-white' },
@@ -1030,7 +1030,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
         <div data-balance-sheet-sections className="space-y-4">
           {/* Assets side */}
           <div className="space-y-4">
-            <Card padding="none">
+            <Card className="balance-sheet-print-section" padding="none">
               <div className="px-5 py-3 border-b bg-brand-50 border-brand-200 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-brand-700">{isAr ? 'الأصول' : 'Assets'}</h3>
                 <span className="text-sm font-extrabold tabular-nums text-brand-700">{formatCurrency(totalAssets, fmtLocale)}</span>
@@ -1045,7 +1045,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
 
           {/* Liabilities + Equity side */}
           <div className="space-y-4">
-            <Card padding="none">
+            <Card className="balance-sheet-print-section" padding="none">
               <div className="px-5 py-3 border-b bg-red-50 border-red-200 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-red-700">{isAr ? 'الالتزامات' : 'Liabilities'}</h3>
                 <span className="text-sm font-extrabold tabular-nums text-red-700">{formatCurrency(totalLiabilities, fmtLocale)}</span>
@@ -1057,7 +1057,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
               )}
             </Card>
 
-            <Card padding="none">
+            <Card className="balance-sheet-print-section" padding="none">
               <div className="px-5 py-3 border-b bg-purple-50 border-purple-200 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-purple-700">{isAr ? 'حقوق الملكية' : 'Equity'}</h3>
                 <span className="text-sm font-extrabold tabular-nums text-purple-700">{formatCurrency(totalEquity + netProfit, fmtLocale)}</span>
@@ -1074,7 +1074,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
               </div>
             </Card>
           </div>
-          <div data-balance-sheet-final-total className="flex items-center justify-between gap-4 rounded-xl border-2 border-surface-border bg-surface-card px-5 py-4 font-bold text-content-primary">
+          <div data-print-keep data-balance-sheet-final-total className="flex items-center justify-between gap-4 rounded-xl border-2 border-surface-border bg-surface-card px-5 py-4 font-bold text-content-primary">
             <span>{isAr?'إجمالي الالتزامات وحقوق الملكية':'Total liabilities and equity'}</span><bdi dir="ltr" className="font-mono tabular-nums">{formatCurrency(totalLiabEquity,fmtLocale)}</bdi>
           </div>
         </div>
@@ -1977,7 +1977,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
             <Printer size={14} />{isAr ? 'طباعة' : 'Print'}</button>}
           {['ar', 'ap', 'cashflow'].includes(activeTab) && <button type="button" onClick={() => printReport({ includeAppendix: true })} disabled={!outputReady} className="rounded-lg border border-surface-border px-3 py-2 text-sm text-content-primary">{isAr ? 'طباعة ملحق المطابقة' : 'Print reconciliation appendix'}</button>}
           {activeTab === 'trial' && <button type="button" disabled={!outputReady} onClick={() => printReport({ landscape: true })} className="inline-flex items-center gap-2 rounded-lg border border-surface-border bg-surface-card px-3 py-2 text-sm text-content-primary"><Printer size={14}/>{isAr ? 'طباعة' : 'Print'}</button>}
-          {activeTab === 'trial' && <MetricInfo isAr={isAr} label={isAr ? 'مساعدة حفظ PDF والطابعة' : 'PDF and printer help'}><p>{isAr ? 'لحفظ PDF أفقي، اختر «حفظ بتنسيق PDF» المدمج في Chrome (Save as PDF)، ثم افحص اتجاه الملف. قد لا يظهر خيار الاتجاه عند الطباعة الأفقية. إذا حفظت Microsoft Print to PDF ملفًا عموديًا رغم المعاينة، استخدم وجهة Chrome؛ إعداد الوجهة قد يختلف ولا يغيّره التطبيق.' : 'For a landscape PDF, choose the built-in Chrome Save as PDF destination and verify the saved file orientation. The Layout option may be absent for landscape printing. If Microsoft Print to PDF saves portrait despite the preview, use the Chrome destination; destination settings can differ and are not changed by this app.'}</p></MetricInfo>}
+          {activeTab === 'trial' && <MetricInfo isAr={isAr} label={isAr ? 'مساعدة حفظ PDF والطابعة' : 'PDF and printer help'}><p>{isAr ? 'لحفظ ملف PDF مباشر بأبعاد ثابتة، استخدم «حفظ PDF» وحدد A4 أو Letter. ويمكن استخدام «حفظ بتنسيق PDF» المدمج في Chrome (Save as PDF). قد لا يظهر خيار الاتجاه عند الطباعة الأفقية. إذا حفظت Microsoft Print to PDF ملفًا عموديًا رغم المعاينة، استخدم وجهة Chrome؛ إعداد الوجهة قد يختلف ولا يغيّره التطبيق.' : 'Use Save PDF and select A4 or Letter for a direct file with fixed dimensions. The built-in Chrome Save as PDF destination is also available. The Layout option may be absent for landscape printing. If Microsoft Print to PDF saves portrait despite the preview, use the Chrome destination; destination settings can differ and are not changed by this app.'}</p></MetricInfo>}
           {['overview', 'profit', 'vat'].includes(activeTab) && <div className="relative">
             <button disabled={!outputReady} onClick={() => setShowExport(v => !v)}
               className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">

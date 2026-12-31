@@ -1,4 +1,5 @@
 'use client';
+import { prepareBalanceSheetPrint } from './balance-sheet-print';
 
 export interface PrintDocumentOptions {
   title: string;
@@ -67,6 +68,9 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       [data-print-compact-report] [data-print-section-heading] { padding: 1.5mm 2mm !important; }
       [data-print-compact-report] [data-print-section-heading] + div > div,
       [data-print-compact-report] > * > p { padding: 1mm 2mm !important; }
+      [data-balance-print-section] {width:100%;border-collapse:collapse;margin-bottom:3mm;}
+      [data-balance-print-section] th {padding:2mm 4mm;border-bottom:1px solid #555;}
+      [data-balance-print-section] td {padding:1.5mm 4mm;border-bottom:1px solid #ddd;}
       [data-print-content] .tabular-nums {white-space:nowrap;} p,td {overflow-wrap:anywhere;} th {overflow-wrap:normal;word-break:normal;hyphens:none;}
       [data-print-content] .tabular-nums {direction:ltr;unicode-bidi:isolate;}
       [data-print-content] summary {list-style:none;}
@@ -92,6 +96,7 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
     content.querySelectorAll('script,iframe,form,label,button,input,select,textarea,nav,[data-document-controls],[data-print-redundant],.print\\:hidden').forEach(node => node.remove());
     if (options.includeAppendix) content.querySelectorAll<HTMLDetailsElement>('details[data-print-appendix]').forEach(node => { node.open = true; });
     else content.querySelectorAll('[data-print-appendix]').forEach(node => node.remove());
+    prepareBalanceSheetPrint(content);
     body.append(content); doc.body.append(shell);
     await new Promise<void>((resolve, reject) => { const timer = setTimeout(() => reject(Error('Print stylesheet timeout')), 8000); Promise.all(styles).then(() => { clearTimeout(timer); resolve(); }, error => { clearTimeout(timer); reject(error); }); });
     await new Promise<void>(resolve => { const timer = setTimeout(resolve, 3000); Promise.resolve(doc.fonts?.ready).then(() => { clearTimeout(timer); resolve(); }, () => { clearTimeout(timer); resolve(); }); });

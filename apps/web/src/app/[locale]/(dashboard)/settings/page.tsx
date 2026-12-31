@@ -1,4 +1,5 @@
 'use client';
+import { MASARAT_SUPPORT_POLICY, supportPageHref } from '@/lib/support-policy';
 
 import { validateAmadeusFields } from '@/lib/provider-fields';
 import { prepareAgencyLogo } from '@/lib/prepare-agency-logo';
@@ -286,7 +287,6 @@ function ToggleSwitch({
 
 // ─── Page component ───────────────────────────────────────────────────────────
 
-const WA_NUMBER = '249969837823';
 
 
 export default function SettingsPage() {
@@ -300,7 +300,7 @@ function AgencySettings() {
   const router = useRouter();
   const { user } = useAuth();
   const agencyId = user?.agencyId ?? null;
-  const { agencyName: subAgencyName, maxUsers, isSuperAdmin } = useSubscription();
+  const { maxUsers, isSuperAdmin } = useSubscription();
 
   // Support ?tab=service_types URL param
   const tabParam = searchParams.get('tab') as Tab | null;
@@ -2271,13 +2271,9 @@ function AgencySettings() {
               }
               if (isLifetime)  return isAr ? 'اشتراك مدى الحياة — لا تنتهي صلاحيته' : 'Lifetime subscription — never expires';
               if (billingStatus === 'active')  return isAr ? 'اشتراك نشط' : 'Active subscription';
-              if (isBlocked)   return isAr ? 'تواصل مع فريق المبيعات لتفعيل اشتراكك' : 'Contact our sales team to activate your subscription';
+              if (isBlocked) return MASARAT_SUPPORT_POLICY.subscriptionNotice[isAr?'ar':'en'];
               return '';
             })();
-
-            const waMsg = subAgencyName
-              ? `مرحباً فريق مسارات، أرغب في تفعيل اشتراك وكالتي (${subAgencyName}).`
-              : 'مرحباً فريق مسارات، أرغب في تفعيل اشتراكي.';
 
             return (
               <div className="space-y-6">
@@ -2339,13 +2335,11 @@ function AgencySettings() {
                   {(isBlocked || isTrial) && (
                     <div className="mt-5 pt-5 border-t border-surface-border">
                       <a
-                        href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(waMsg)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href={supportPageHref(locale)}
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-colors"
                       >
                         <MessageCircle size={16} />
-                        {isAr ? 'تواصل لتفعيل اشتراكك' : 'Activate Your Subscription'}
+                        {MASARAT_SUPPORT_POLICY.subscriptionAction[isAr?'ar':'en']}
                       </a>
                     </div>
                   )}

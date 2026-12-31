@@ -4,14 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
 import { useLocale } from 'next-intl';
-import { MessageCircle, Mail, Clock } from 'lucide-react';
-
-const WHATSAPP_NUMBER = '249969837823';
-const SUPPORT_EMAIL   = 'mohamed@masarat-erp.com';
-
-function whatsappUrl(msgAr: string) {
-  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msgAr)}`;
-}
+import { MasaratSupportDetails } from '@/components/public/MasaratSupportDetails';
 
 export default function HelpPage() {
   const locale = useLocale();
@@ -50,68 +43,7 @@ export default function HelpPage() {
         {ownContact.contactPhone && <p><a className="underline" href={`tel:${ownContact.contactPhone.replace(/[^+0-9]/g, '')}`} dir="ltr">{ownContact.contactPhone}</a></p>}
         {ownContact.contactHours && <p>{ownContact.contactHours}</p>}
       </section>}
-      <section aria-label={isAr ? 'دعم مسارات' : 'Masarat support'} className="space-y-3">
-      <h2 className="font-bold text-content-primary">{isAr ? 'دعم مسارات' : 'Masarat support'}</h2>
-      {/* WhatsApp — primary card */}
-      <a
-        href={whatsappUrl(isAr ? 'مرحباً، أحتاج مساعدة في نظام مسارات' : 'Hello, I need help with Masarat ERP')}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex items-center gap-4 p-6 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 rounded-2xl text-white transition-colors group cursor-pointer"
-      >
-        <div className="p-3 bg-white/20 rounded-xl flex-shrink-0">
-          <MessageCircle size={24} className="text-white" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="font-bold text-lg leading-tight">
-            {isAr ? 'تواصل عبر واتساب' : 'Chat on WhatsApp'}
-          </p>
-          <p className="text-emerald-100 text-sm mt-0.5" dir="ltr">
-            +{WHATSAPP_NUMBER}
-          </p>
-        </div>
-        <div className="text-white/70 group-hover:text-white transition-colors text-2xl">
-          {isAr ? '←' : '→'}
-        </div>
-      </a>
-
-      {/* Info cards row */}
-      <div className="grid gap-3">
-        {/* Hours */}
-        <div className="p-5 bg-white rounded-2xl border border-slate-200 flex gap-3 items-start">
-          <div className="p-2.5 bg-purple-50 rounded-xl flex-shrink-0">
-            <Clock size={18} className="text-purple-600" />
-          </div>
-          <div className="min-w-0">
-            <p className="font-semibold text-slate-900 text-sm">
-              {isAr ? 'أوقات العمل' : 'Hours'}
-            </p>
-            <p className="text-slate-500 text-xs mt-1 leading-snug">
-              {isAr ? 'الأحد – الخميس' : 'Sun – Thu'}
-              {' · '}<bdi dir="ltr">09:00–18:00</bdi>{' · '}{isAr ? 'بتوقيت الرياض' : 'Riyadh time'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Email — secondary */}
-      <a
-        href={`mailto:${SUPPORT_EMAIL}`}
-        className="flex items-center gap-4 p-5 bg-white hover:bg-slate-50 rounded-2xl border border-slate-200 transition-colors group"
-      >
-        <div className="p-2.5 bg-slate-100 rounded-xl flex-shrink-0">
-          <Mail size={18} className="text-slate-500" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="font-semibold text-slate-900 text-sm">
-            {isAr ? 'البريد الإلكتروني' : 'Email'}
-          </p>
-          <p className="text-slate-500 text-sm mt-0.5 truncate" dir="ltr">
-            {SUPPORT_EMAIL}
-          </p>
-        </div>
-      </a>
-      </section>
+      <MasaratSupportDetails locale={locale}/>
 
     </div>
   );

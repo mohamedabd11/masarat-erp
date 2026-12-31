@@ -1,3 +1,4 @@
+import { MASARAT_SUPPORT_POLICY } from '@/lib/support-policy';
 import { TRIAL_DAYS } from '@masarat/accounting';
 import { MasaratLogo } from '@/components/ui/MasaratLogo';
 import { AccessNavigation } from './AccessNavigation';
@@ -20,7 +21,7 @@ export function PreviewInformationPage({locale,kind}:{locale:string;kind:Informa
    [L('طلبات الخصوصية والسياسة النهائية','Privacy requests and final policy'),L('لطلب مراجعة بيانات اختبار أو الإبلاغ عن كشف غير مقصود، تواصل عبر جهة تنسيق اختبار المعاينة التي زودتك بالرابط. لا توجد مدة احتفاظ أو آلية حذف ذاتية معتمدة معلنة في هذه الصفحة. قبل الإنتاج يلزم نشر مسؤول المعالجة ووسيلة التواصل والحقوق ومدد الاحتفاظ والأساس النظامي.','For review of test data or a suspected disclosure, contact the preview test coordinator who supplied your access link. This page does not announce an approved retention period or a self-service deletion process. Before production, the controller, contact channel, rights, retention rules and applicable legal basis must be published.')],
   ]},
   support:{title:L('دعم اختبارات المعاينة','Preview test support'),items:[
-   [L('قناة المتابعة الحالية','Current follow-up channel'),L('أرسل تقرير UAT عبر قناة التواصل نفسها مع منسق الاختبار الذي زودك برابط المعاينة. لا توجد قناة دعم إنتاج أو أوقات استجابة معتمدة معلنة بعد.','Send your UAT report through the same communication channel as the test coordinator who supplied your preview link. A production support channel and response times have not yet been approved and published.')],
+   [L('قناة المتابعة الحالية','Current follow-up channel'),`${MASARAT_SUPPORT_POLICY.instruction[ar?'ar':'en']} ${MASARAT_SUPPORT_POLICY.notice[ar?'ar':'en']}`],
    [L('معلومات تساعد على الإصلاح','Useful report details'),L('اذكر معرّف البناء والصفحة واللغة والدور وخطوات إعادة المشكلة والنتيجة المتوقعة والفعلية. أرفق صورة منقحة عند الحاجة دون كلمات مرور أو رموز جلسات أو بيانات حقيقية.','Include the build ID, page, language, role, reproduction steps and expected and actual results. Attach a redacted screenshot if useful, without passwords, session tokens or real customer data.')],
   ]},
  };

@@ -1,4 +1,5 @@
 'use client';
+import { MASARAT_SUPPORT_POLICY, supportPageHref } from '@/lib/support-policy';
 
 import { useState, useEffect } from 'react';
 import { useLocale } from 'next-intl';
@@ -7,13 +8,12 @@ import { Clock, MessageCircle, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatTrialDaysRemaining } from '@/lib/subscription-copy';
 
-const WA_NUMBER    = '249969837823';
 const DISMISS_KEY  = 'masarat_trial_banner_dismissed_v2';
 
 export function TrialBanner() {
   const locale   = useLocale();
   const isAr     = locale === 'ar';
-  const { status, daysRemaining, agencyName } = useSubscription();
+  const { status, daysRemaining } = useSubscription();
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -26,12 +26,6 @@ export function TrialBanner() {
 
   const urgent  = daysRemaining <= 3;
   const warning = daysRemaining <= 7;
-
-  const waMsg = agencyName
-    ? `مرحباً فريق مسارات، أرغب في تفعيل اشتراك وكالتي (${agencyName}).`
-    : 'مرحباً فريق مسارات، أرغب في تفعيل اشتراكي.';
-
-  const waUrl = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(waMsg)}`;
 
   function handleDismiss() {
     localStorage.setItem(DISMISS_KEY, '1');
@@ -54,9 +48,7 @@ export function TrialBanner() {
 
       <div className="flex items-center gap-2 flex-shrink-0">
         <a
-          href={waUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+          href={supportPageHref(locale)}
           className={cn(
             'flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap',
             urgent  ? 'bg-white text-red-700   hover:bg-red-50' :
@@ -65,7 +57,7 @@ export function TrialBanner() {
           )}
         >
           <MessageCircle size={12} />
-          {isAr ? 'تواصل لتفعيل اشتراكك' : 'Activate Subscription'}
+          {MASARAT_SUPPORT_POLICY.subscriptionAction[isAr?'ar':'en']}
         </a>
 
         <button

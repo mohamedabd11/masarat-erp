@@ -37,7 +37,7 @@ export function useReportOutput(scope: OutputScope, isAr: boolean, view: string 
 
   // Bind both the data request and the final authorization to this view.
   // Even a response delivered after cancellation must not start a download.
-  async function run(prepare: (signal: AbortSignal) => Promise<() => void | Promise<void>>) {
+  async function run(prepare: (signal: AbortSignal) => Promise<() => void | Promise<void>>, onError?:()=>void) {
     const signal = active.current?.signal;
     if (!enabled || !signal || signal.aborted || !reportSubject) return;
     const locationAtStart = window.location.href;
@@ -61,7 +61,8 @@ export function useReportOutput(scope: OutputScope, isAr: boolean, view: string 
       }
       await commit();
     } catch {
-      if (isCurrent()) alert(isAr ? 'تعذّر التحقق من صلاحية التقرير. أعد المحاولة.' : 'Could not verify report access. Please retry.');
+      if(isCurrent() && onError)onError();
+      else if (isCurrent()) alert(isAr ? 'تعذّر التحقق من صلاحية التقرير. أعد المحاولة.' : 'Could not verify report access. Please retry.');
     }
   }
 
