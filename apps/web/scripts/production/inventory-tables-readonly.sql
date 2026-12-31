@@ -5,7 +5,7 @@ SET LOCAL row_security = off;
 SELECT t.table_name AS table,
        ((xpath('/table/row/rows/text()', query_to_xml(
          format('SELECT count(*) AS rows FROM public.%I', t.table_name),
-         false, true, '')))[1]::text)::bigint AS rows,
+         false, false, '')))[1]::text)::bigint AS rows,
        EXISTS (SELECT 1 FROM information_schema.columns c
                WHERE c.table_schema='public' AND c.table_name=t.table_name
                  AND c.column_name='agency_id') AS tenant_owned,

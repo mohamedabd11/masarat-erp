@@ -7,7 +7,16 @@ const forbidden={schemaVersion:1,requiredPublicTables:['agencies','users','booki
 function fixture(){
  const target={schemaVersion:1,environment:'production',dataPolicy:'fresh-empty',sourceCommit:'a'.repeat(40),copyPreviewDatabase:false,copyPreviewIdentities:false,copyPreviewObjects:false,automaticBusinessSeeds:false,resourceIds:{...ids}};
  const observed={schemaVersion:1,capturedAt:new Date(now).toISOString(),environment:'production',sourceCommit:target.sourceCommit,resourceIds:{...ids},provenance:{vercel:'Vercel API snapshot',firebase:'Firebase Admin read-only',neon:'PostgreSQL read-only',blob:'Vercel Blob read-only'},firebase:{authUsers:0,adminProjectId:ids.firebaseProjectId,publicProjectId:ids.firebaseProjectId,unfilteredUserEnumeration:true},blob:{objects:0,access:'private',credentialStoreId:ids.blobStoreId,rootEnumeration:true},build:{automaticBusinessSeeds:false,importsPreviewData:false},database:{unexpectedRelations:[],foreignServerCount:0,readOnly:true,inventoryBypassesRls:true,enumerationComplete:true,tables:['agencies','users','bookings','invoices','payments','journal_entries','journal_lines','documents'].map(table=>({table,rows:0,tenantOwned:table!=='agencies',forcedRls:table!=='agencies'})),runtimeRole:{name:'app_runtime',superuser:false,bypassRls:false,createDb:false,createRole:false,canCreateTables:false,ownsTables:false,privilegedMemberships:false}}};
- return {target,observed};
+ const tenantIsolation = {
+   sourceCommit: target.sourceCommit,
+   runtimeRole: observed.database.runtimeRole.name,
+   evidenceRef: 'Synthetic release candidate isolation report',
+   unscopedAccessDenied: true,
+   crossTenantReadDenied: true,
+   crossTenantWriteDenied: true,
+   authorizedAccessPassed: true,
+ };
+ return {target, observed: {...observed, database: {...observed.database, tenantIsolation}}};
 }
 const check=(f:ReturnType<typeof fixture>)=>assessCleanTarget(f.target,f.observed,forbidden,now);
 function blocked(result:{status:string;deploymentAuthorized:boolean;issues:{code:string}[]},code:string){expect(result.status).toBe('BLOCKED');expect(result.issues.some(x=>x.code===code)).toBe(true);expect(result.deploymentAuthorized).toBe(false)}
@@ -27,6 +36,19 @@ describe('offline evidence gate for a fresh production target',()=>{
  it('requires complete enumeration and each business relation',()=>{const f=fixture();f.observed.database.enumerationComplete=false;f.observed.database.tables=f.observed.database.tables.filter(x=>x.table!=='users');blocked(check(f),'FULL_TABLE_INVENTORY_REQUIRED');blocked(check(f),'REQUIRED_TABLE_NOT_INSPECTED')});
  it('rejects duplicate and malformed table entries',()=>{const f=fixture();f.observed.database.tables.push(f.observed.database.tables[0]!);blocked(check(f),'DUPLICATE_TABLE_EVIDENCE');const raw=JSON.parse(JSON.stringify(f));raw.observed.database.tables.push(null);blocked(check(raw),'INVALID_TABLE_EVIDENCE')});
  it('requires forced RLS on tenant records',()=>{const f=fixture();f.observed.database.tables.find(x=>x.table==='users')!.forcedRls=false;blocked(check(f),'FORCED_TENANT_RLS_REQUIRED')});
+ it.each(['unscopedAccessDenied','crossTenantReadDenied','crossTenantWriteDenied','authorizedAccessPassed'] as const)('requires positive isolation evidence for %s even with forced RLS',key=>{
+  const f=fixture();
+  f.observed.database.tenantIsolation[key]=false;
+  blocked(check(f),'TENANT_ISOLATION_BEHAVIOR_REQUIRED');
+ });
+ it('ties behavior evidence to the pinned source and restricted runtime role',()=>{
+  const f=fixture();
+  f.observed.database.tenantIsolation.runtimeRole='different_role';
+  blocked(check(f),'TENANT_ISOLATION_EVIDENCE_REQUIRED');
+  f.observed.database.tenantIsolation.runtimeRole=f.observed.database.runtimeRole.name;
+  f.observed.database.tenantIsolation.sourceCommit='b'.repeat(40);
+  blocked(check(f),'TENANT_ISOLATION_EVIDENCE_REQUIRED');
+ });
  it.each(['superuser','bypassRls','createDb','createRole','canCreateTables','ownsTables','privilegedMemberships'] as const)('rejects runtime privilege %s',flag=>{const f=fixture();Object.assign(f.observed.database.runtimeRole,{[flag]:true});blocked(check(f),'RESTRICTED_RUNTIME_ROLE_REQUIRED')});
  it('requires fresh identity and object stores',()=>{const f=fixture();f.observed.firebase.authUsers=1;f.observed.blob.objects=1;blocked(check(f),'IDENTITY_TARGET_NOT_EMPTY_OR_UNVERIFIED');blocked(check(f),'OBJECT_TARGET_NOT_EMPTY_OR_UNVERIFIED')});
  it('requires private object storage',()=>{const f=fixture();f.observed.blob.access='public';blocked(check(f),'PRIVATE_OBJECT_STORE_REQUIRED')});

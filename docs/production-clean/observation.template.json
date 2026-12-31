@@ -38,6 +38,15 @@
     "enumerationComplete": null,
     "unexpectedRelations": null,
     "foreignServerCount": null,
+    "tenantIsolation": {
+      "sourceCommit": null,
+      "runtimeRole": null,
+      "evidenceRef": null,
+      "unscopedAccessDenied": null,
+      "crossTenantReadDenied": null,
+      "crossTenantWriteDenied": null,
+      "authorizedAccessPassed": null
+    },
     "tables": [
       {
         "table": "accounting_periods",
@@ -197,6 +206,12 @@
       },
       {
         "table": "exchange_rates",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "financial_statement_reviews",
         "rows": null,
         "tenantOwned": null,
         "forcedRls": null

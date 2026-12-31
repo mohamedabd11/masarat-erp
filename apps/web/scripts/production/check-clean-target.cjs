@@ -93,6 +93,13 @@ function assessCleanTarget(target, observed, forbidden, now = Date.now()) {
     for (const flag of ['superuser', 'bypassRls', 'createDb', 'createRole', 'canCreateTables', 'ownsTables', 'privilegedMemberships']) {
       if (role[flag] !== false) reject('RESTRICTED_RUNTIME_ROLE_REQUIRED', 'observed.database.runtimeRole.' + flag);
     }
+    const isolation = database.tenantIsolation ?? {};
+    if (isolation.sourceCommit !== target?.sourceCommit || isolation.runtimeRole !== role.name || !present(isolation.evidenceRef)) {
+      reject('TENANT_ISOLATION_EVIDENCE_REQUIRED', 'observed.database.tenantIsolation');
+    }
+    for (const property of ['unscopedAccessDenied', 'crossTenantReadDenied', 'crossTenantWriteDenied', 'authorizedAccessPassed']) {
+      if (isolation[property] !== true) reject('TENANT_ISOLATION_BEHAVIOR_REQUIRED', 'observed.database.tenantIsolation.' + property);
+    }
   }
   return {
     status: issues.length ? 'BLOCKED' : 'EVIDENCE_CHECKS_PASSED',

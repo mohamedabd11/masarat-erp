@@ -91,7 +91,7 @@
     "zatca_profiles",
     "financial_statement_reviews"
   ],
-  "schemaReference": "UAT-35 managed schema; UAT-41 delivery retains schemaChanged=false",
-  "sourceApprovalStatus": "BLOCKED: expanded UAT-40 has 9 FAIL and 7 PARTIAL pending independent retest of UAT-41; R01/R02 and clean production gates remain open",
+  "schemaReference": "R02 Integrity source 0b44b678, including financial_statement_reviews",
+  "sourceApprovalStatus": "BLOCKED: R02 technical fixes accepted on Preview; accounting sign-off, R01, independent clean resources and managed recovery remain open",
   "previousUatSource": "4f625d2d058d35c46456eda5632d7224fbaeaec6"
 }
