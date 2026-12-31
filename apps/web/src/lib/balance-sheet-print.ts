@@ -1,4 +1,4 @@
-/** Print-only projection: repeat each section label when its rows span pages. */
+/** Print-only projection. The last section owns the final total so they can stay together. */
 export function prepareBalanceSheetPrint(content:HTMLElement) {
   const doc=content.ownerDocument;
   for(const card of content.querySelectorAll<HTMLElement>('.balance-sheet-print-section')) {
@@ -25,4 +25,68 @@ export function prepareBalanceSheetPrint(content:HTMLElement) {
     }
     card.replaceWith(table);
   }
+  const sections=content.querySelector<HTMLElement>('[data-balance-sheet-sections]');
+  const tables=sections?.querySelectorAll<HTMLTableElement>('table[data-balance-print-section]');
+  const total=sections?.querySelector<HTMLElement>('[data-balance-sheet-final-total]');
+  const last=tables?.[tables.length-1];
+  if(last&&total){
+    const cell=last.tBodies[0].insertRow().insertCell();
+    cell.colSpan=2;
+    cell.dataset.balancePrintTotal='true';
+    cell.append(total);
+  }
+}
+
+/** Fit portrait A4 and Letter using the narrower width and shorter height. */
+export function paginateBalanceSheetPrint(sections:HTMLElement, firstSectionOffset:number, laterMarginMm:number, isAr:boolean) {
+  const tables=[...sections.querySelectorAll<HTMLTableElement>('table[data-balance-print-section]')];
+  if(!tables.length)return;
+  const mm=96/25.4;
+  const firstCapacity=(279.4-24)*mm-firstSectionOffset-8;
+  const laterCapacity=(279.4-12-laterMarginMm)*mm-8;
+  sections.style.width='186mm';
+  const measured=tables.map(table=>({
+    table,
+    headHeight:table.tHead!.getBoundingClientRect().height,
+    rows:[...table.tBodies[0].rows].map(row=>({row,height:row.getBoundingClientRect().height})),
+  }));
+  sections.style.removeProperty('width');
+  const doc=sections.ownerDocument;
+  const pages=[doc.createElement('section')];
+  let page=pages[0],remaining=firstCapacity;
+  const nextPage=()=>{
+    page=doc.createElement('section');
+    page.dataset.balancePrintPageBreak='true';
+    pages.push(page);
+    remaining=laterCapacity;
+  };
+  for(const {table,headHeight,rows} of measured){
+    const start=(continued:boolean)=>{
+      const copy=table.cloneNode(false) as HTMLTableElement;
+      copy.append(table.querySelector('colgroup')!.cloneNode(true));
+      const head=table.tHead!.cloneNode(true) as HTMLTableSectionElement;
+      if(continued){
+        const [label,amount]=Array.from(head.rows[0].cells);
+        label.textContent=table.dataset.balancePrintSection+(isAr?' (تابع)':' (continued)');
+        label.colSpan=2;
+        amount.remove();
+      }
+      copy.append(head);
+      page.append(copy);
+      remaining-=headHeight+2*mm;
+      return copy.createTBody();
+    };
+    const bundle=(index:number)=>rows[index].height+(rows[index+1]?.row.querySelector('[data-balance-print-total]')?rows[index+1].height:0);
+    if(rows.length&&headHeight+2*mm+bundle(0)>remaining&&page.childElementCount)nextPage();
+    let body=start(false);
+    for(const [index,{row,height}] of rows.entries()){
+      if(index>0&&!row.querySelector('[data-balance-print-total]')&&bundle(index)>remaining){
+        nextPage();
+        body=start(true);
+      }
+      body.append(row);
+      remaining-=height;
+    }
+  }
+  sections.replaceChildren(...pages);
 }

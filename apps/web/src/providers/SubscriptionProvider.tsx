@@ -23,11 +23,13 @@ export type SubscriptionStatus =
   | 'loading';
 
 interface FeatureOverride { featureKey: string; overrideType: string; }
+type AgencyNames = { nameAr?: string | null; nameEn?: string | null };
 
 interface SubscriptionContextValue {
   status:        SubscriptionStatus;
   plan:          string;
   agencyName:    string;
+  reportAgencyNames: AgencyNames | null;
   maxUsers:      number;
   subscriptionEndDate: string | null;
   isSuperAdmin: boolean;
@@ -52,6 +54,7 @@ const SubscriptionContext = createContext<SubscriptionContextValue>({
   status:        'loading',
   plan:          '',
   agencyName:    '',
+  reportAgencyNames: null,
   maxUsers:      5,
   subscriptionEndDate: null,
   isSuperAdmin: false,
@@ -89,6 +92,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const [status,        setStatus]        = useState<SubscriptionStatus>('loading');
   const [plan,          setPlan]          = useState('');
   const [agencyName,    setAgencyName]    = useState('');
+  const [reportAgencyNames, setReportAgencyNames] = useState<AgencyNames | null>(null);
   const [subscriptionEndDate, setSubscriptionEndDate] = useState<string | null>(null);
   const [maxUsers,      setMaxUsers]      = useState(5);
   const [daysRemaining, setDaysRemaining] = useState<number | null>(null);
@@ -150,6 +154,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
           : await apiFetch<{ overrides: FeatureOverride[] }>('/api/agencies/my-features', options);
         if (signal.aborted) return;
         setAgencyName(agency.nameAr ?? agency.nameEn ?? '');
+        setReportAgencyNames({ nameAr: agency.nameAr, nameEn: agency.nameEn });
         setPlan(agency.plan ?? '');
         setMaxUsers(agency.maxUsers ?? 5);
         setSubscriptionEndDate(agency.subscriptionStatus === 'trial' ? agency.trialEndDate ?? null : agency.subscriptionEndDate ?? null);
@@ -256,6 +261,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   return (
     <SubscriptionContext.Provider value={{
       status, plan, agencyName, maxUsers, daysRemaining, subscriptionEndDate, isSuperAdmin,
+      reportAgencyNames: financialReportsAvailable && reportIdentity === identity ? reportAgencyNames : null,
       canWrite: feature => canAccess(feature) && (isSuperAdmin || roleCanWrite(userRole)),
       isExpired, isLifetime, isLoading, accountStatusUnavailable, preserveDrafts, financialReportsAvailable, hasSectionPermission, canAccess, moduleEnabled,
       reportSubject: financialReportsAvailable ? identity : null,

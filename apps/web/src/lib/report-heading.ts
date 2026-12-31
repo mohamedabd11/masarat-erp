@@ -2,6 +2,11 @@ import { formatDate } from './utils';
 import { reportTitle, type ReportId } from './report-catalog';
 
 export type ReportHeadingPeriod = { kind: 'asOf'; asOf: string; from?: string } | { kind: 'range'; from: string; to: string };
+export function reportAgencyName(names: { nameAr?: string | null; nameEn?: string | null } | null, isAr: boolean) {
+  const preferred = isAr ? names?.nameAr : names?.nameEn;
+  const fallback = isAr ? names?.nameEn : names?.nameAr;
+  return preferred?.trim() || fallback?.trim() || '';
+}
 export function reportCurrencyLabel(isAr: boolean, currencies: string[] = ['SAR']) {
   const codes = [...new Set(currencies)];
   const value = codes.length === 1 && codes[0] === 'SAR' ? (isAr ? 'ريال سعودي' : 'Saudi riyal') : codes.join(' / ');

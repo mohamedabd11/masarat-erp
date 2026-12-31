@@ -6,17 +6,18 @@ import { getApp } from '@masarat/firebase';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { apiFetch } from '@/lib/api-client';
 import { downloadCSV as saveCSV } from '@/lib/csv-download';
-import { reportCurrencyLabel } from '@/lib/report-heading';
+import { reportAgencyName, reportCurrencyLabel } from '@/lib/report-heading';
 import { printDocument } from '@/lib/isolated-print';
 import { REPORT_DENIED, type OutputScope } from '@/lib/report-session';
 
 interface VerifiedSubject { uid: string; agencyId: string; role: string }
 
 export function useReportOutput(scope: OutputScope, isAr: boolean, view: string = scope, enabled = true) {
-  const { reportSubject, agencyName } = useSubscription();
+  const { reportSubject, reportAgencyNames } = useSubscription();
+  const agencyName = reportAgencyName(reportAgencyNames, isAr);
   const active = useRef<AbortController | null>(null);
   const currentView = useRef('');
-  const key = JSON.stringify([scope, view, reportSubject, enabled]);
+  const key = JSON.stringify([scope, view, reportSubject, agencyName, enabled]);
   currentView.current = key;
 
   useEffect(() => {
@@ -33,7 +34,7 @@ export function useReportOutput(scope: OutputScope, isAr: boolean, view: string 
       controller.abort();
       window.removeEventListener(REPORT_DENIED, deny);
     };
-  }, [reportSubject, scope, view, enabled]);
+  }, [reportSubject, scope, view, agencyName, enabled]);
 
   // Bind both the data request and the final authorization to this view.
   // Even a response delivered after cancellation must not start a download.

@@ -1,5 +1,5 @@
 'use client';
-import { prepareBalanceSheetPrint } from './balance-sheet-print';
+import { paginateBalanceSheetPrint, prepareBalanceSheetPrint } from './balance-sheet-print';
 
 export interface PrintDocumentOptions {
   title: string;
@@ -68,9 +68,12 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       [data-print-compact-report] [data-print-section-heading] { padding: 1.5mm 2mm !important; }
       [data-print-compact-report] [data-print-section-heading] + div > div,
       [data-print-compact-report] > * > p { padding: 1mm 2mm !important; }
-      [data-balance-print-section] {width:100%;border-collapse:collapse;margin-bottom:3mm;}
-      [data-balance-print-section] th {padding:2mm 4mm;border-bottom:1px solid #555;}
-      [data-balance-print-section] td {padding:1.5mm 4mm;border-bottom:1px solid #ddd;}
+      [data-balance-sheet-sections] > * + * {margin-top:0!important;}
+      [data-balance-print-section] {width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 2mm;}
+      [data-balance-print-section] th {padding:1.2mm 3mm;border-bottom:1px solid #555;}
+      [data-balance-print-section] td {padding:1mm 3mm;border-bottom:1px solid #ddd;}
+      [data-balance-print-section] [data-balance-print-total] > div {padding:1.5mm 0!important;border:0!important;}
+      [data-balance-print-page-break] {break-before:page;}
       [data-print-content] .tabular-nums {white-space:nowrap;} p,td {overflow-wrap:anywhere;} th {overflow-wrap:normal;word-break:normal;hyphens:none;}
       [data-print-content] .tabular-nums {direction:ltr;unicode-bidi:isolate;}
       [data-print-content] summary {list-style:none;}
@@ -107,6 +110,13 @@ export async function printDocument(element: HTMLElement, options: PrintDocument
       probe.textContent=identity;doc.body.append(probe);
       const marginMm=Math.ceil(probe.getBoundingClientRect().height*25.4/96+5);probe.remove();
       sheet.textContent+=`@page {margin-top:${marginMm}mm;@top-center {content:${cssPrintText(identity)};white-space:pre-wrap;overflow-wrap:anywhere;font:9.5pt/1.3 Arial,Tahoma,sans-serif;text-align:center;direction:${doc.documentElement.dir};}} @page:first {margin-top:12mm;@top-center {content:none;}}`;
+      const balanceSections=content.querySelector<HTMLElement>('[data-balance-sheet-sections]');
+      if(balanceSections&&!options.landscape){
+        shell.style.width='186mm';
+        const firstSectionOffset=balanceSections.getBoundingClientRect().top-shell.getBoundingClientRect().top;
+        paginateBalanceSheetPrint(balanceSections,firstSectionOffset,marginMm,options.locale==='ar');
+        shell.style.removeProperty('width');
+      }
     }
     await new Promise<void>(resolve => win.requestAnimationFrame(() => win.requestAnimationFrame(() => resolve())));
     if (options.signal?.aborted || !frame.isConnected) { cleanup(); return; }

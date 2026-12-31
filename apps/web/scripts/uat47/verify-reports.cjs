@@ -70,13 +70,21 @@ async function main(){
     const cash=Array.from({length:count},(_,i)=>({code:String(1100+i),nameAr:length==='long'?'نقدية / ROW-'+i:'نقدية اصطناعية',nameEn:length==='long'?'Cash / ROW-'+i:'Synthetic cash',type:'asset',level:3,openDebit:opening,openCredit:0,periodDebit:1234,periodCredit:300,totalDebit:opening+1234,totalCredit:300,balance:opening+934,isDebitNormal:true}));
     const capital=Array.from({length:count},(_,i)=>({code:String(3100+i),nameAr:length==='long'?'حقوق ملكية / ROW-'+(i+count):'رأس مال اصطناعي',nameEn:length==='long'?'Equity / ROW-'+(i+count):'Synthetic capital',type:'equity',level:3,openDebit:0,openCredit:opening,periodDebit:300,periodCredit:1234,totalDebit:300,totalCredit:opening+1234,balance:opening+934,isDebitNormal:false}));
     data.rows=[...cash,...capital];data.grandPeriodDebit=data.grandPeriodCredit=count*1534;data.grandTotalDebit=data.grandTotalCredit=count*(opening+1534);data.isBalanced=true;
+    if(process.env.TRIAL_DEPTH&&length==='long'){
+     const nested=[3,4,5].map((level,i)=>({id:`nested-${level}`,parentId:i?`nested-${level-1}`:null,code:`119${i}`,nameAr:`مستوى ${level}`,nameEn:`Depth ${level}`,type:'asset',level,isActive:true,allowDirectEntry:level===5}));
+     Object.assign(cash.at(-1),nested.at(-1));
+     data.accounts=nested;
+    }
    }
    if(process.env.UAT44==='1'&&p==='/api/reports/supplier-aging')for(const row of data.rows)row.supplierName=(length==='long'?row.supplierName+' / ':'')+'اسم مورد طويل / LONG-SUPPLIER-NAME '.repeat(8);
    await route.fulfill({json:data});
   });
   try{
    const ar=lang==='ar';await page.addInitScript(()=>{const getter=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow').get;Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{get(){const win=getter.call(this);if(win)win.print=()=>{window.printHTML=win.document.documentElement.outerHTML;window.printText=win.document.body.textContent;win.dispatchEvent(new Event('afterprint'));};return win;}});});
-   await page.goto(`http://127.0.0.1:${port}/?lang=${lang}&theme=${theme}&report=${kind}`);await page.locator('[data-ready]').waitFor();
+   const query=new URLSearchParams({lang,theme,report:kind});
+   if(kind==='trial'&&process.env.TRIAL_DEPTH)query.set('trialDepth',process.env.TRIAL_DEPTH);
+   if(kind==='trial'&&process.env.TRIAL_FROM){query.set('trialFrom',process.env.TRIAL_FROM);query.set('trialTo','2026-12-31');}
+   await page.goto(`http://127.0.0.1:${port}/?${query}`);await page.locator('[data-ready]').waitFor();
    const panel=page.getByRole('tabpanel');await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>['Print','طباعة','Landscape print','طباعة أفقية'].includes(x.textContent.trim()));return b&&!b.disabled;});
    assert.equal(await page.getByLabel(ar?'اختر التقرير':'Choose a report',{exact:true}).inputValue(),kind);
    if(layoutOnly&&process.env.UAT44==='1'){
@@ -130,7 +138,10 @@ async function main(){
    }
    await page.getByRole('button',{name:(ar?'طباعة':'Print'),exact:true}).last().click();await page.waitForFunction(()=>!!window.printHTML);
    const printedHeader=page.locator('[data-financial-report-header]');assert.equal(await printedHeader.count(),1);assert.equal(await printedHeader.locator('h2').count(),1);assert.equal(await printedHeader.evaluate(node=>getComputedStyle(node).textAlign),'center');assert.equal(await page.getByLabel(ar?'اختر التقرير':'Choose a report',{exact:true}).evaluate(node=>getComputedStyle(node).fontSize),'16px');
-   const html=await page.evaluate(()=>window.printHTML),text=await page.evaluate(()=>window.printText);assert.ok(text.includes('AGENCY-A'),'authorized registered agency name');assert.ok(!text.includes('العملة: ريال سعودي (SAR)'));assert.ok(html.includes('text-align: center'));assert.ok(text.includes(ar?'العملة: ريال سعودي':'Currency: Saudi riyal'));assert.ok(text.includes(ar?'كما في تاريخ':'As of') || !['trial','bs','ar','ap'].includes(kind));assert.ok(!/<(input|button|select|textarea)\b/.test(html));assert.ok(!text.includes('Choose a report'));assert.ok(!text.includes('Export CSV'));
+   const html=await page.evaluate(()=>window.printHTML),text=await page.evaluate(()=>window.printText);
+   const agency=ar?'AGENCY-A':'Synthetic Agency AGENCY-A';
+   assert.ok((await printedHeader.getAttribute('data-report-agency')).includes(agency));
+   assert.ok(text.includes(agency),'authorized agency name in the selected language');assert.ok(!text.includes('العملة: ريال سعودي (SAR)'));assert.ok(html.includes('text-align: center'));assert.ok(text.includes(ar?'العملة: ريال سعودي':'Currency: Saudi riyal'));assert.ok(text.includes(ar?'كما في تاريخ':'As of') || !['trial','bs','ar','ap'].includes(kind));assert.ok(!/<(input|button|select|textarea)\b/.test(html));assert.ok(!text.includes('Choose a report'));assert.ok(!text.includes('Export CSV'));
    if(landscapeOnly)assert.ok(html.includes('size: landscape;'));
    if(kind==='cashflow'){
     assert.ok(html.includes('data-print-compact-report'));
@@ -138,10 +149,21 @@ async function main(){
     assert.equal((html.match(/<header data-print-heading=/g)||[]).length,1);
    }
    assert.ok(!html.includes('data-print-appendix'),'Default document excludes optional diagnostic details');
-   if(kind==='bs'){assert.equal((html.match(/data-balance-print-section=/g)||[]).length,3);assert.ok(!html.includes('data-balance-sheet-kpis'),'No duplicate KPI cards in print');}
+   if(kind==='bs'){
+    assert.ok((html.match(/data-balance-print-section=/g)||[]).length>=3);
+    assert.equal((html.match(/data-balance-print-total=/g)||[]).length,1);
+    assert.ok(!html.includes('data-balance-sheet-kpis'),'No duplicate KPI cards in print');
+   }
    if(kind==='trial'){
     assert.deepEqual(await panel.locator('th[scope=colgroup]').allTextContents(),ar?['رصيد أول المدة','حركة الفترة','المجاميع','الأرصدة الختامية']:['Opening balances','Period movements','Totals','Closing balances']);
     const csv=fs.readFileSync(out+`/all-${kind}-${lang}-${length}.csv`,'utf8');const first=csv.split(/\r?\n/).find(line=>line.startsWith('"1100",'));assert.ok(first);const fields=[...first.matchAll(/"((?:[^"]|"")*)"/g)].map(m=>m[1]);assert.equal(fields.length,12);const o=length==='long'?4600000000:20000;assert.deepEqual(fields.slice(4).map(v=>Math.round(Number(v)*100)),[o,0,1234,300,o+1234,300,o+934,0]);
+    assert.ok(csv.split(/\r?\n/).some(line=>line.startsWith(ar?'"الوكالة",':'"Agency",')&&line.includes(agency)));
+    if(process.env.TRIAL_FROM)assert.ok(csv.includes(`"${process.env.TRIAL_FROM}"`));
+    if(process.env.TRIAL_DEPTH&&length==='long'){
+     assert.ok(csv.includes('\n"1190",'));
+     assert.equal(csv.includes('\n"1191",'),process.env.TRIAL_DEPTH!=='3');
+     assert.equal(csv.includes('\n"1192",'),process.env.TRIAL_DEPTH==='all');
+    }
     assert.ok(!text.includes(ar?'المدين يساوي الدائن':'Debit = Credit'));assert.equal(text.split(ar?'ميزان المراجعة':'Trial Balance').length-1,1);}
    if(['ap','ar','cashflow'].includes(kind)){
     await page.evaluate(()=>{window.printHTML='';});await page.getByRole('button',{name:ar?'طباعة ملحق المطابقة':'Print reconciliation appendix',exact:true}).click();await page.waitForFunction(()=>!!window.printHTML);

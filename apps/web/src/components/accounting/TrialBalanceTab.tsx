@@ -1,6 +1,6 @@
 'use client';
 import { useSubscription } from '@/providers/SubscriptionProvider';
-import { reportHeading } from '@/lib/report-heading';
+import { reportAgencyName, reportHeading } from '@/lib/report-heading';
 import type { PdfPaper, TrialPdfModel } from '@/lib/trial-balance-pdf';
 import { FinancialReportHeader } from '@/components/reports/FinancialReportHeader';
 
@@ -91,7 +91,8 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
   useReportReadiness(ready, onOutputReady);
   const [reportDepth, setDepth] = useState<CoaReportDepth>(() => readReportDepth('trial'));
   const { downloadCSV,run:runOutput } = useReportOutput(standalone ? 'ledger' : 'trial', isAr, JSON.stringify([asOf,from,reportDepth,locale]), ready);
-  const { agencyName } = useSubscription();
+  const { reportAgencyNames } = useSubscription();
+  const agencyName = reportAgencyName(reportAgencyNames, isAr);
   const [pdfPaper,setPdfPaper]=useState<PdfPaper>('a4');
   const [pdfBusy,setPdfBusy]=useState(false);
   const [pdfError,setPdfError]=useState('');
@@ -159,6 +160,9 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
   const grandTotalDebit = data?.grandTotalDebit  ?? 0;
   const grandTotalCredit= data?.grandTotalCredit ?? 0;
   const isBalanced      = data?.isBalanced       ?? true;
+  const balanceWarning = isBalanced ? undefined : (isAr
+    ? `تحذير: الميزان غير متوازن — الفرق: ${formatCurrency(Math.abs(grandTotalDebit - grandTotalCredit), fmtLocale)}`
+    : `Warning: Unbalanced — Difference: ${formatCurrency(Math.abs(grandTotalDebit - grandTotalCredit), fmtLocale)}`);
   const columnTotals = useMemo(() => sumDirectTrialBalanceColumns(directRows), [directRows]);
   // Keep the four financial pairs equal without clipping long values on narrow screens.
   // rem units follow text zoom; the print stylesheet supplies its own paper width.
@@ -179,6 +183,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
     if (!ready || !data) return;
     downloadCSV([
       [reportTitle('trial', isAr)], [isAr ? 'العرض' : 'Presentation',isAr ? 'بالمجاميع والأرصدة' : 'Totals and balances'],
+      ...(agencyName ? [[isAr ? 'الوكالة' : 'Agency', /^[=+\-@]/.test(agencyName) ? `'${agencyName}` : agencyName]] : []),
       [isAr ? 'كما في تاريخ' : 'As of date',data.asOf], ...(data.from ? [[isAr ? 'من تاريخ' : 'From',data.from]] : [[isAr ? 'نطاق الافتتاحي' : 'Opening scope',isAr ? 'الافتتاحي المسجل؛ الحركة تراكمية دون بداية محددة' : 'Recorded opening; cumulative movements without a selected start date']]),
       [isAr ? 'مستوى عرض الحسابات' : 'Account display depth',reportDepth === 'all' ? (isAr ? 'الكل' : 'All') : reportDepth],
       [isAr ? 'العملة' : 'Currency','SAR'],[isAr?'أساس الإجمالي':'Total basis',isAr?'الحسابات المباشرة فقط؛ الصفوف التجميعية لا تجمع مرة أخرى':'Direct accounts only; hierarchy summaries are not added again'],
@@ -192,10 +197,9 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
     if(!ready||!data||pdfBusy)return;
     const heading=reportHeading('trial',isAr,{kind:'asOf',asOf:data.asOf,from:data.from||undefined});
     heading.lines.push(`${isAr?'مستوى عرض الحسابات':'Account display depth'}: ${reportDepth==='all'?(isAr?'الكل':'All'):reportDepth}`);
-    heading.lines.push(isAr?'الإجماليات من الحسابات المباشرة؛ الصفوف التجميعية لا تُجمع مرة أخرى.':'Totals use direct accounts; hierarchy summaries are not added again.');
     if(!data.from)heading.lines.push(isAr?'عرض تراكمي؛ الافتتاحي المسجل بدليل الحسابات':'Cumulative view; recorded account openings');
     const numbers=(row:TrialBalanceAmounts)=>{const values=trialBalanceColumns(row);return TRIAL_BALANCE_COLUMNS.map(key=>values[key])};
-    const model:TrialPdfModel={isAr,agencyName,title:heading.title,lines:heading.lines,totals:TRIAL_BALANCE_COLUMNS.map(key=>columnTotals[key]),groups:CATEGORIES.flatMap(category=>{
+    const model:TrialPdfModel={isAr,agencyName,title:heading.title,lines:heading.lines,warning:balanceWarning,totals:TRIAL_BALANCE_COLUMNS.map(key=>columnTotals[key]),groups:CATEGORIES.flatMap(category=>{
       const accounts=rows.filter(row=>row.type===category);if(!accounts.length)return [];
       return [{label:isAr?CATEGORY_META[category].labelAr:CATEGORY_META[category].labelEn,amounts:numbers(sumDirectTrialBalanceColumns(directRows.filter(row=>row.type===category))),rows:accounts.map(row=>({code:row.code,name:isAr?row.nameAr:row.nameEn||row.nameAr,level:row.level,summary:row.isSummary,amounts:numbers(row)}))}];
     })};
@@ -303,9 +307,7 @@ export function TrialBalanceTab({ locale, standalone = false, onOutputReady }: {
           {isBalanced ? <CheckCircle2 size={16} className="flex-shrink-0" /> : <AlertCircle size={16} className="flex-shrink-0" />}
           {isBalanced
             ? (isAr ? 'الميزان متوازن — المدين يساوي الدائن' : 'Trial Balance is Balanced — Debit = Credit')
-            : (isAr
-                ? `تحذير: الميزان غير متوازن — الفرق: ${formatCurrency(Math.abs(grandTotalDebit - grandTotalCredit), fmtLocale)}`
-                : `Warning: Unbalanced — Difference: ${formatCurrency(Math.abs(grandTotalDebit - grandTotalCredit), fmtLocale)}`)}
+            : balanceWarning}
         </div>
       )}
 

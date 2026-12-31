@@ -1,12 +1,12 @@
 'use client';
 import { jsPDF } from 'jspdf';
-import autoTable, { type CellDef, type RowInput } from 'jspdf-autotable';
+import autoTable, { __createTable, type CellDef, type RowInput, type UserOptions } from 'jspdf-autotable';
 
 export type PdfPaper = 'a4' | 'letter';
 export type PdfAmounts = readonly number[];
 export interface TrialPdfRow {code:string;name:string;level:number;summary:boolean;amounts:PdfAmounts}
 export interface TrialPdfModel {
-  isAr:boolean;agencyName:string;title:string;lines:string[];
+  isAr:boolean;agencyName:string;title:string;lines:string[];warning?:string;
   groups:{label:string;amounts:PdfAmounts;rows:TrialPdfRow[]}[];
   totals:PdfAmounts;
 }
@@ -39,7 +39,7 @@ export function createTrialBalancePdf(model:TrialPdfModel,paper:PdfPaper,fonts:T
   doc.setFont('Tajawal','normal');doc.setLanguage(model.isAr?'ar-SA':'en-US');
   doc.setProperties({title:model.title,subject:model.lines.join(' · '),author:model.agencyName,creator:'Masarat report exporter'});
   // Reject unavailable glyphs instead of silently omitting part of a registered name.
-  const texts=[model.agencyName,model.title,...model.lines,...model.groups.flatMap(group=>[group.label,...group.rows.flatMap(row=>[row.code,row.name])])];
+  const texts=[model.agencyName,model.title,...model.lines,model.warning??'',...model.groups.flatMap(group=>[group.label,...group.rows.flatMap(row=>[row.code,row.name])])];
   for(const style of ['normal','bold']){
     doc.setFont('PDFText',style);
     const font=doc.getFont().metadata as {characterToGlyph:(point:number)=>number};
@@ -58,29 +58,34 @@ export function createTrialBalancePdf(model:TrialPdfModel,paper:PdfPaper,fonts:T
     const cells:CellDef[]=[{...label,colSpan:2},...numeric(amounts,grand,true)];
     return model.isAr?cells.reverse():cells;
   };
-  const body:RowInput[]=[];
-  for(const group of model.groups){
-    body.push(row({content:group.label,styles:{fontStyle:'bold',fillColor:[241,245,249]}},group.amounts));
-    for(const entry of group.rows){
+  const sections=model.groups.filter(group=>group.rows.length).map(group=>{
+    const style: CellDef['styles'] = {fontStyle:'bold',fillColor:[241,245,249]};
+    const heading=row({content:group.label,styles:style},group.amounts);
+    const continued:RowInput=[{content:group.label+(model.isAr?' — تابع':' (continued)'),colSpan:10,
+      styles:{...style,font:'PDFText',halign:model.isAr?'right':'left'}}];
+    const accounts:RowInput[]=group.rows.map(entry=>{
       const cells:CellDef[]=[{content:entry.code},{content:entry.name,styles:{halign:model.isAr?'right':'left',cellPadding:{top:3,bottom:3,left:model.isAr?3:3+Math.min(6,Math.max(0,entry.level-1))*5,right:model.isAr?3+Math.min(6,Math.max(0,entry.level-1))*5:3}}},...numeric(entry.amounts,false,entry.summary)];
       if(entry.summary)for(const cell of cells)cell.styles={...cell.styles,fontStyle:'bold'};
-      body.push(model.isAr?cells.reverse():cells);
-    }
-  }
-  body.push(row({content:model.isAr?'الإجمالي الكلي':'Grand total',styles:{fontStyle:'bold',fillColor:[226,232,240]}},model.totals,true));
+      return model.isAr?cells.reverse():cells;
+    });
+    return {heading,continued,accounts};
+  });
+  const total=row({content:model.isAr?'الإجمالي الكلي':'Grand total',styles:{fontStyle:'bold',fillColor:[226,232,240]}},model.totals,true);
   doc.setFont('Tajawal','bold');doc.setFontSize(9);let numberWidth=0;
-  for(const amounts of [model.totals,...model.groups.flatMap(group=>[group.amounts,...group.rows.map(entry=>entry.amounts)])])for(const n of amounts)numberWidth=Math.max(numberWidth,doc.getTextWidth(format(n,false))+8);
+  for(const amounts of values)for(const n of amounts)numberWidth=Math.max(numberWidth,doc.getTextWidth(format(n,false))+8);
   const numericWidth=Math.max(54,numberWidth),codeWidth=40,nameWidth=available-8*numericWidth-codeWidth;
   // Never reduce font size or silently clip a financial value to make it fit.
   if(nameWidth<82)throw Error('PDF numeric columns exceed paper capacity');
   const widths=[codeWidth,nameWidth,...Array(8).fill(numericWidth)];if(model.isAr)widths.reverse();
-  const headings=[{text:model.agencyName,bold:false,size:10},{text:model.title,bold:true,size:12},...model.lines.map(text=>({text,bold:false,size:10}))].filter(item=>item.text);
-  const headerLines=headings.map(item=>{doc.setFont('PDFText',item.bold?'bold':'normal');doc.setFontSize(item.size);return {...item,lines:doc.splitTextToSize(item.text,available) as string[]}});
-  const headerHeight=headerLines.reduce((sum,item)=>sum+item.lines.length*(item.size+4)+2,0)+margin+8;
+  const note=model.isAr?'الإجماليات من الحسابات المباشرة؛ الصفوف التجميعية لا تُجمع مرة أخرى.':'Totals use direct accounts; hierarchy summaries are not added again.';
+  const headings=[{text:model.agencyName,bold:false,size:10},{text:model.title,bold:true,size:12},...model.lines.map(text=>({text,bold:false,size:9})),{text:model.warning,bold:true,size:9}].filter(item=>!!item.text);
+  const headerLines=headings.map(item=>{doc.setFont('PDFText',item.bold?'bold':'normal');doc.setFontSize(item.size);return {...item,lines:doc.splitTextToSize(item.text!,available) as string[]}});
+  const headerHeight=headerLines.reduce((sum,item)=>sum+item.lines.length*(item.size+3),0)+margin+5;
   if(headerHeight>pageHeight/2)throw Error('PDF heading exceeds paper capacity');
   const head:RowInput[]=[model.isAr?[...groups.slice().reverse().map(content=>({content,colSpan:2})),{content:'اسم الحساب',rowSpan:2},{content:'الكود',rowSpan:2}]:[{content:'Code',rowSpan:2},{content:'Account name',rowSpan:2},...groups.map(content=>({content,colSpan:2}))],Array.from({length:4},()=>model.isAr?[credit,debit]:[debit,credit]).flat()];
-  autoTable(doc,{
-    head,body,theme:'grid',startY:headerHeight,margin:{top:headerHeight,bottom:30,left:margin,right:margin},
+  const bottom=38;
+  const options:UserOptions={
+    head,theme:'grid',startY:headerHeight,margin:{top:headerHeight,bottom,left:margin,right:margin},
     styles:{font:'PDFText',fontSize:9,cellPadding:3,textColor:20,lineColor:[210,215,220],lineWidth:0.3,overflow:'linebreak',valign:'middle'},
     headStyles:{font:'PDFText',fontStyle:'bold',halign:'center',fillColor:[238,242,247],textColor:20},
     columnStyles:Object.fromEntries(widths.map((width,index)=>[index,{cellWidth:width,font:(model.isAr?index<8:index>=2)?'Tajawal':'PDFText',halign:(model.isAr?index<8:index>=2)?'right':model.isAr?'right':'left'}])),
@@ -89,11 +94,43 @@ export function createTrialBalancePdf(model:TrialPdfModel,paper:PdfPaper,fonts:T
       let y=margin;
       for(const item of headerLines){
         doc.setFont('PDFText',item.bold?'bold':'normal');doc.setFontSize(item.size);
-        for(const line of item.lines){doc.text(line,pageWidth/2,y,{align:'center'});y+=item.size+4;}y+=2;
+        for(const line of item.lines){doc.text(line,pageWidth/2,y,{align:'center'});y+=item.size+3;}
       }
     },
-  });
+  };
+  // Measure wrapped rows with the same fixed widths, fonts and padding used to draw them.
+  const measured=__createTable(doc,{...options,body:[...sections.flatMap(section=>[section.heading,section.continued,...section.accounts]),total]});
+  const capacity=pageHeight-headerHeight-bottom-measured.getHeadHeight(measured.columns)-1;
+  const heights=new Map(measured.body.map(item=>[item.raw as RowInput,item.height]));
+  const height=(item:RowInput)=>heights.get(item)!;
+  const pagesToDraw:RowInput[][]=[[]];
+  let page=pagesToDraw[0], remaining=capacity;
+  const nextPage=()=>{page=[];pagesToDraw.push(page);remaining=capacity;};
+  const add=(item:RowInput)=>{
+    if(height(item)>remaining)throw Error('PDF account row exceeds paper capacity');
+    page.push(item);
+    remaining-=height(item);
+  };
+  for(const [sectionIndex,section] of sections.entries()){
+    const lastSection=sectionIndex===sections.length-1;
+    const bundle=(index:number)=>height(section.accounts[index])+(lastSection&&index===section.accounts.length-1?height(total):0);
+    if(page.length&&height(section.heading)+bundle(0)>remaining)nextPage();
+    add(section.heading);
+    for(const [index,account] of section.accounts.entries()){
+      if(index>0&&bundle(index)>remaining){nextPage();add(section.continued);}
+      add(account);
+    }
+  }
+  if(height(total)>remaining)nextPage();
+  add(total);
+  for(const [index,body] of pagesToDraw.entries()){
+    if(index>0)doc.addPage(paper,'landscape');
+    autoTable(doc,{...options,body});
+  }
   const pages=doc.getNumberOfPages();
+  if(pages!==pagesToDraw.length)throw Error('PDF pagination differs from the measured layout');
+  doc.setFont('PDFText','normal');doc.setFontSize(9);
+  doc.text(note,pageWidth/2,pageHeight-27,{align:'center'});
   for(let page=1;page<=pages;page++){doc.setPage(page);doc.setFont('Tajawal','normal');doc.setFontSize(9);doc.text(`${page} / ${pages}`,pageWidth/2,pageHeight-14,{align:'center'});}
   return doc.output('blob');
 }

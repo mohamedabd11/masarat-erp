@@ -1,11 +1,12 @@
 'use client';
 import { useSubscription } from '@/providers/SubscriptionProvider';
-import { reportHeading, type ReportHeadingPeriod } from '@/lib/report-heading';
+import { reportAgencyName, reportHeading, type ReportHeadingPeriod } from '@/lib/report-heading';
 import type { ReportId } from '@/lib/report-catalog';
 
 /** Same text model supplies the screen and the repeating report print header. */
 export function FinancialReportHeader({ id, isAr, period, currencies, details = [] }: { id: ReportId; isAr: boolean; period?: ReportHeadingPeriod; currencies?: string[]; details?: string[] }) {
-  const { agencyName, reportSubject } = useSubscription();
+  const { reportSubject, reportAgencyNames } = useSubscription();
+  const agencyName = reportAgencyName(reportAgencyNames, isAr);
   if (!reportSubject) return null;
   const heading = reportHeading(id, isAr, period, currencies);
   heading.lines.push(...details);
