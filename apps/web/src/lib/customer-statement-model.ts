@@ -45,8 +45,8 @@ export function customerStatementEntries(source: CustomerStatementSource): Custo
             date:      issueDate,
             createdAt: inv.createdAt,
             type:      creditNote ? 'adjustment' : 'invoice',
-            descAr:    creditNote ? `إشعار دائن — ${invNumber}` : `فاتورة — ${invNumber}`,
-            descEn:    creditNote ? `Credit Note — ${invNumber}` : `Invoice — ${invNumber}`,
+            descAr:    creditNote ? 'إشعار دائن' : 'فاتورة',
+            descEn:    creditNote ? 'Credit note' : 'Invoice',
             reference: invNumber,
             debitH:    creditNote ? 0 : Math.max(0, signedTotal),
             creditH:   creditNote ? Math.abs(signedTotal) : 0,
@@ -68,11 +68,11 @@ export function customerStatementEntries(source: CustomerStatementSource): Custo
             createdAt: pay.createdAt,
             type:     isRefund ? 'refund' : 'payment',
             descAr:   isRefund
-              ? `استرداد — ${receiptNumber}`
-              : `${pay.unapplied ? 'سند قبض غير مخصص' : 'دفعة'} — ${methodAr} — ${receiptNumber}`,
+              ? 'استرداد دفعة'
+              : `${pay.unapplied ? 'سند قبض غير مخصص' : 'دفعة'} — ${methodAr}`,
             descEn:   isRefund
-              ? `Refund — ${receiptNumber}`
-              : `${pay.unapplied ? 'Unapplied receipt' : 'Payment'} — ${method} — ${receiptNumber}`,
+              ? 'Payment refund'
+              : `${pay.unapplied ? 'Unapplied receipt' : 'Payment'} — ${method}`,
             reference: receiptNumber,
             debitH:   isRefund ? amountAbs : 0,
             creditH:  isRefund ? 0 : amountAbs,

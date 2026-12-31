@@ -150,7 +150,7 @@ export function PaymentsClient({ locale }: PaymentsClientProps) {
 
       <div>
         <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'المدفوعات والتحصيل' : 'Payments & Collections'}</h1>
-        <p className="text-slate-500 text-sm mt-0.5">{isAr ? 'متابعة المدفوعات والمستحقات وتقرير التقادم' : 'Track payments, outstanding balances, and aging report'}</p>
+        <p className="text-slate-500 text-sm mt-0.5">{isAr ? 'متابعة المدفوعات والمستحقات وأعمار الذمم المدينة للفواتير المفتوحة' : 'Track payments, outstanding balances, and aging report'}</p>
         {canAccess('invoices') && <Link href={`/${locale}/invoices`} className="mt-2 inline-block text-sm text-brand-700 underline">{isAr ? 'عرض الفواتير وتسجيل تحصيل' : 'View invoices and record collection'}</Link>}
       </div>
 

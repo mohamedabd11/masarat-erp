@@ -1,4 +1,5 @@
 'use client';
+import { FinancialReportHeader } from '@/components/reports/FinancialReportHeader';
 
 import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { readReportRange, writeReportRange } from '@/lib/report-location';
@@ -48,7 +49,7 @@ export function EquityMovementTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
   }
   function table(title: string, period: Report['period'], report: Movement) {
     return <section className="space-y-3">
-      <h3 className="font-bold text-content-primary">{title} · <bdi><time dateTime={period.from}>{formatDate(period.from, fmtLocale)}</time> — <time dateTime={period.to}>{formatDate(period.to, fmtLocale)}</time></bdi> · SAR</h3>
+      <h3 className="font-bold text-content-primary">{title} · <bdi><time dateTime={period.from}>{formatDate(period.from, fmtLocale)}</time> — <time dateTime={period.to}>{formatDate(period.to, fmtLocale)}</time></bdi></h3>
       <div className="overflow-x-auto rounded-xl border border-surface-border">
         <table className="min-w-full text-sm">
           <thead className="bg-surface-elevated text-content-secondary"><tr>{header.map(label => <th key={label} className="px-4 py-3 text-start">{label}</th>)}</tr></thead>
@@ -69,6 +70,7 @@ export function EquityMovementTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
     </section>;
   }
   return <div className="space-y-6">
+    {ready && data && <FinancialReportHeader id="equity" isAr={isAr} period={{kind:"range",...data.period}} />}
     <div className="flex flex-wrap items-end gap-3 print:hidden">
       <label className="text-sm text-content-secondary">{isAr ? 'من' : 'From'}<input type="date" lang={isAr ? 'ar' : 'en'} dir="ltr" aria-invalid={!!issue} className="ms-2 rounded-lg border bg-surface-card p-2 text-content-primary" value={range.from} onChange={event => changeRange({ ...range, from: event.target.value })} /></label>
       <label className="text-sm text-content-secondary">{isAr ? 'إلى' : 'To'}<input type="date" lang={isAr ? 'ar' : 'en'} dir="ltr" aria-invalid={!!issue} className="ms-2 rounded-lg border bg-surface-card p-2 text-content-primary" value={range.to} onChange={event => changeRange({ ...range, to: event.target.value })} /></label>

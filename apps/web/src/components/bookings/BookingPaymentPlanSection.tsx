@@ -404,8 +404,8 @@ export function BookingPaymentPlanSection({
   return (
     <>
       <Card padding={!pending && !error && !plan ? 'sm' : 'md'}>
-        <CardHeader className={!plan ? 'mb-2' : undefined}>
-          <CardTitle>
+        <CardHeader className={!plan ? 'mb-1' : undefined}>
+          <CardTitle className={!plan ? 'text-sm' : undefined}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <CalendarDays size={16} className="text-brand-600" />
@@ -426,10 +426,10 @@ export function BookingPaymentPlanSection({
           </CardTitle>
         </CardHeader>
 
-        {!pending && !error && <p className="mb-3 text-xs text-slate-600">{isAr ? 'صافي المحصل النقدي للفاتورة: ' : 'Net cash collected on invoice: '}{formatCurrency(plan?.invoicePaidHalalas ?? paidHalalas, isAr ? 'ar-SA' : 'en-SA')}
+        {!pending && !error && plan && <p className="mb-3 text-xs text-slate-600">{isAr ? 'صافي المحصل النقدي للفاتورة: ' : 'Net cash collected on invoice: '}{formatCurrency(plan?.invoicePaidHalalas ?? paidHalalas, isAr ? 'ar-SA' : 'en-SA')}
           {!!plan?.invoiceCreditedHalalas && <>{' · '}{isAr ? 'تسوية بإشعارات دائنة: ' : 'Credit-note settlement: '}{formatCurrency(plan.invoiceCreditedHalalas, isAr ? 'ar-SA' : 'en-SA')}</>}
           </p>}
-        {!pending && !error && <MetricInfo isAr={isAr}><p>{isAr ? 'الخطة الجديدة توزّع الرصيد المتبقي فقط؛ الدفعات السابقة لا تتحول إلى أقساط مؤرخة بأثر رجعي.' : 'A new plan schedules only the remaining balance; previous payments are not converted into historical installments.'}</p></MetricInfo>}
+        {!pending && !error && <MetricInfo isAr={isAr}>{!plan&&<p>{isAr ? 'صافي المحصل النقدي للفاتورة: ' : 'Net cash collected on invoice: '}{formatCurrency(paidHalalas,isAr?'ar-SA':'en-SA')}</p>}<p>{isAr ? 'الخطة الجديدة توزّع الرصيد المتبقي فقط؛ الدفعات السابقة لا تتحول إلى أقساط مؤرخة بأثر رجعي.' : 'A new plan schedules only the remaining balance; previous payments are not converted into historical installments.'}</p></MetricInfo>}
 
         {!!plan?.settlementGapHalalas && <p role="alert" className="mb-3 text-sm text-amber-800">
           {isAr ? 'عُكست تسوية سابقة بعد دفع قسط. المتبقي الصحيح ظاهر أدناه؛ راجع الفاتورة وسدده منها مباشرة.' : 'A previous settlement was reversed after an installment was paid. The current balance is shown below; review and settle it on the invoice.'}

@@ -1,4 +1,6 @@
 'use client';
+import { FinancialReportHeader } from '@/components/reports/FinancialReportHeader';
+import { reportCount } from '@/lib/report-count';
 import { supplierDifferencePercent } from '@/lib/supplier-cash-report';
 import { MobileList, MobileListItem } from '@/components/ui/MobileList';
 import { ReportTableRegion } from '@/components/ui/ReportTableRegion';
@@ -23,7 +25,7 @@ import { readReportTab, readReportRange, writeReportRange, writeReportQuery, rea
 import { ReportTabs } from '@/components/reports/ReportTabs';
 import { ReportRangeFeedback } from '@/components/reports/ReportRangeFeedback';
 import { useReportReadiness, type ReportReadyChange } from '@/hooks/useReportReadiness';
-import { REPORT_CATALOG, REPORT_CATEGORY, reportTitle, reportFileName, type ReportId } from '@/lib/report-catalog';
+import { reportTitle, reportFileName, type ReportId } from '@/lib/report-catalog';
 import { EquityMovementTab } from '@/components/reports/EquityMovementTab';
 import { useIncomeStatement } from '@/hooks/useIncomeStatement';
 import { ArAgingTab } from '@/components/reports/ArAgingTab';
@@ -202,7 +204,8 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
   if (error) return <ReportLoadError isAr={isAr} />;
   return (
     <div className="space-y-6">
-      {period && <p className="text-xs text-content-secondary"><bdi>{formatDate(period.from, fmtLocale)} — {formatDate(period.to, fmtLocale)}</bdi></p>}
+      {period && <FinancialReportHeader id="overview" isAr={isAr} period={{kind:"range",...period}} />}
+
       {period && <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">
         {isAr ? `الفترة حتى ${formatDate(period.to, fmtLocale)} · عدد الحجوزات يشمل الملغى وبتوقيت الرياض، والفواتير بتاريخ إصدارها، والربح بتاريخ القيد`
           : `Through ${formatDate(period.to, fmtLocale)} · booking creation, invoice issue, and journal dates`}
@@ -210,7 +213,7 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard icon={<TrendingUp size={20} />} iconBg="bg-brand-50" iconColor="text-brand-600"
           label={isAr ? 'صافي الفواتير قبل الضريبة' : 'Net Invoices excl. VAT'} value={formatCurrency(totalRev, fmtLocale)}
-          sub={isAr ? `${formatCount(totalDocs, fmtLocale)} مستند بعد الإشعارات` : `${formatCount(totalDocs, fmtLocale)} documents after notes`} />
+          sub={`${reportCount(totalDocs, 'document', isAr)} ${isAr ? 'بعد الإشعارات' : 'after notes'}`} />
         <KpiCard icon={<BarChart3 size={20} />} iconBg="bg-sky-50" iconColor="text-sky-600"
           label={isAr ? 'الحجوزات (تشمل الملغاة)' : 'Bookings (including cancelled)'} value={formatCount(totalBook, fmtLocale)}
           sub={isAr ? 'عمليات الحجز وليست مستندات الفوترة' : 'Booking records, not invoice documents'} />
@@ -236,7 +239,7 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
                 <div className="flex-1 bg-slate-100 rounded-full h-7 overflow-hidden relative">
                   <div className={cn('h-full rounded-full flex items-center justify-end pe-3 transition-all duration-700',
                     m.rev < 0 ? 'bg-red-500' : 'bg-brand-500')} style={{ width: `${widthPct}%` }}>
-                    {widthPct > 18 && <span className="text-xs font-semibold text-white whitespace-nowrap">{m.documents} {isAr ? 'مستند' : 'docs'}</span>}
+                    {widthPct > 18 && <span className="text-xs font-semibold text-white whitespace-nowrap">{reportCount(m.documents, 'document', isAr)}</span>}
                   </div>
                 </div>
                 <div className="w-32 flex-shrink-0 text-end">
@@ -259,7 +262,7 @@ function OverviewTab({ monthly, typeMix, loading, error, period, year, setYear, 
               <div className="w-full bg-slate-100 rounded-full h-2"><div className={cn('h-2 rounded-full', t.color)} style={{ width: `${t.pct}%` }} /></div>
             </div>)}</div>}
           <div className="mt-5 pt-4 border-t border-surface-border flex justify-between text-sm font-bold">
-            <span>{isAr ? 'الإجمالي' : 'Total'}</span><span className="text-brand-700">{formatCount(totalBook, fmtLocale)} {isAr ? 'حجز' : 'bookings'}</span>
+            <span>{isAr ? 'الإجمالي' : 'Total'}</span><span className="text-brand-700">{reportCount(totalBook, 'booking', isAr)}</span>
           </div>
         </Card>
       </div>
@@ -380,6 +383,7 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale, onOutputReady }: { acco
 
   return (
     <div className="space-y-5">
+      {ready && <FinancialReportHeader id="pl" isAr={isAr} period={{kind:"range",...period}} details={[`${isAr?'مستوى عرض الحسابات':'Account display depth'}: ${reportDepth==='all'?(isAr?'الكل':'All'):reportDepth}`]} />}
 
       {/* Period selector */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 print:hidden">
@@ -449,13 +453,9 @@ function IncomeStatementTab({ accounts, isAr, fmtLocale, onOutputReady }: { acco
       <Card padding="none">
         <div className="px-6 py-4 border-b border-surface-border flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h2 className="text-base font-bold text-slate-900">
-              {reportTitle('pl', isAr)}
-            </h2>
-            <p className="text-xs text-slate-600 mt-0.5 print:hidden">{isAr ? `من القيود المحاسبية · ${periodLabel}` : `From journal entries · ${periodLabel}`}</p>
-            <p className="hidden text-xs text-slate-700 print:block">
-              {isAr ? 'الفترة من ' : 'Period from '}<bdi>{formatDate(period.from, fmtLocale)}</bdi>{isAr ? ' إلى ' : ' to '}<bdi>{formatDate(period.to, fmtLocale)}</bdi>
-            </p>
+
+            <p className="text-xs text-slate-600 mt-0.5 print:hidden">{isAr ? 'من القيود المحاسبية المرحلة' : 'From posted accounting journals'}</p>
+
           </div>
           <div className="flex gap-2 print:hidden">
             <button onClick={handleExport}
@@ -739,7 +739,7 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
       <div className="flex items-center gap-2 text-brand-700">
         <Stamp size={20} />
         <div>
-          <h2 data-print-redundant className="font-black text-base">{reportTitle('vat', isAr)}</h2>
+
           <p className="text-xs text-brand-600">{isAr ? 'مسودة — للمراجعة؛ اعتماد المحاسب قبل التقديم' : 'Draft — review and accountant approval before filing'}</p>
         </div>
       </div>
@@ -784,6 +784,7 @@ function VATReturnTab({ isAr, fmtLocale, vatRange, onVatRangeChange, onOutputRea
 
   return (
     <div className="space-y-6">
+      {ready && <FinancialReportHeader id="vat" isAr={isAr} period={{kind:"range",...vatRange}} />}
       {data.summary.unclassifiedCount > 0 && <p role="alert" className="text-amber-800 bg-amber-50 rounded-lg p-3">
         {isAr ? 'مستندات تحتاج مراجعة التصنيف الضريبي قبل اعتماد الإقرار' : 'Documents needing tax classification review before filing'}
         {' · '}{data.summary.unclassifiedCount}{' · '}{formatCurrency(data.summary.unclassifiedSales, fmtLocale)}
@@ -984,7 +985,7 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
           <Download size={13} />{isAr ? 'تصدير CSV' : 'Export CSV'}
         </button>
       </div>
-      <h2 data-print-redundant className="text-lg font-bold text-content-primary">{reportTitle('bs', isAr)}</h2>
+      <FinancialReportHeader id="bs" isAr={isAr} period={{kind:"asOf",asOf}} details={[`${isAr?'مستوى عرض الحسابات':'Account display depth'}: ${reportDepth==='all'?(isAr?'الكل':'All'):reportDepth}`]} />
       {/* Summary chips */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
@@ -1083,9 +1084,9 @@ function BalanceSheetTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fm
 
 // ─── Booking Profitability Tab ────────────────────────────────────────────────
 
-function ProfitabilityTab({ monthly, typeMix, loading, error, isAr, fmtLocale }: {
+function ProfitabilityTab({ monthly, typeMix, loading, error, period, isAr, fmtLocale }: {
   monthly: MonthlyRow[]; typeMix: TypeMixRow[]; loading: boolean; error: boolean;
-  isAr: boolean; fmtLocale: string;
+  period: ReportPeriod | null; isAr: boolean; fmtLocale: string;
 }) {
   const totalRev = monthly.reduce((s, m) => s + m.rev, 0);
   const totalVat = monthly.reduce((s, m) => s + m.vat, 0);
@@ -1097,6 +1098,7 @@ function ProfitabilityTab({ monthly, typeMix, loading, error, isAr, fmtLocale }:
   if (error) return <ReportLoadError isAr={isAr} />;
   return (
     <div className="space-y-6">
+      {period && <FinancialReportHeader id="profit" isAr={isAr} period={{kind:"range",...period}} />}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard icon={<TrendingUp size={20} />} iconBg="bg-brand-50" iconColor="text-brand-600"
           label={isAr ? 'صافي الفواتير قبل الضريبة' : 'Net Invoices excl. VAT'} value={formatCurrency(totalRev, fmtLocale)} />
@@ -1119,7 +1121,7 @@ function ProfitabilityTab({ monthly, typeMix, loading, error, isAr, fmtLocale }:
               return <div key={t.type}>
                 <div className="flex items-center justify-between mb-1">
                   <span className="flex items-center gap-2 text-sm font-semibold"><span className={cn('w-2.5 h-2.5 rounded-full', t.dot)} />{isAr ? t.nameAr : t.nameEn}</span>
-                  <span className="text-sm font-bold">{formatCount(t.count, fmtLocale)} {isAr ? 'حجز' : 'bk'} · {t.pct}%</span>
+                  <span className="text-sm font-bold">{reportCount(t.count, 'booking', isAr)} · {t.pct}%</span>
                 </div>
                 <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className={cn('h-full rounded-full', t.color)} style={{ width: `${Math.round(t.count / maxCount * 100)}%` }} /></div>
               </div>;
@@ -1219,6 +1221,7 @@ function BookingProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: boo
 
   return (
     <div className="space-y-5">
+      {ready && period && <FinancialReportHeader id="booking-profit" isAr={isAr} period={{kind:"range",...period}} />}
       {period && ready && <p className="text-sm text-content-secondary">{formatDate(period.from, fmtLocale)} — {formatDate(period.to, fmtLocale)}</p>}
       <button className="print:hidden rounded-lg border p-2" disabled={!ready} onClick={exportCsv}>{isAr ? 'تصدير CSV' : 'Export CSV'}</button>
       {!loading && !err && basis && (
@@ -1351,15 +1354,17 @@ interface SupplierProfitRow {
 type SupplierCashTotals = Omit<ProfitTotals, 'marginPct'> & {marginPct?: number | null};
 
 function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLocale: string; onOutputReady?: ReportReadyChange }) {
+  const [period,setPeriod] = useState<ReportPeriod | null>(null);
   const [rows,    setRows]    = useState<SupplierProfitRow[]>([]);
   const [totals,  setTotals]  = useState<SupplierCashTotals | null>(null);
   const [loading, setLoading] = useState(true);
   const [err,     setErr]     = useState('');
 
   useEffect(() => {
-    apiFetch<{ rows: SupplierProfitRow[]; totals: SupplierCashTotals }>('/api/reports/supplier-profitability')
+    apiFetch<{ rows: SupplierProfitRow[]; totals: SupplierCashTotals; from: string; to: string }>('/api/reports/supplier-profitability')
       .then((d) => {
         setRows(d.rows ?? []);
+        setPeriod(d.from && d.to ? {from:d.from,to:d.to} : null);
         setTotals(d.totals ?? null);
       })
       .catch(() => setErr(isAr ? 'تعذّر تحميل البيانات' : 'Failed to load data'))
@@ -1384,6 +1389,7 @@ function SupplierProfitabilityTab({ isAr, fmtLocale, onOutputReady }: { isAr: bo
   ], reportFileName('supplier-profit', isAr, todayIsoDate())); }
   return (
     <div className="space-y-5">
+      {ready && <FinancialReportHeader id="supplier-profit" isAr={isAr} period={period ? {kind:"range",...period} : undefined} />}
       <button className="print:hidden rounded-lg border p-2" disabled={!ready} onClick={exportCsv}>{isAr ? 'تصدير CSV' : 'Export CSV'}</button>
       {loading ? (
         <LoadingPane />
@@ -1555,7 +1561,7 @@ function CashFlowTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; fmtLoc
       </Card>
 
       <ReportRangeFeedback from={from} to={to} isAr={isAr} unapplied={from !== query.from || to !== query.to} />
-      {ready && <p data-print-redundant className="text-sm text-content-secondary"><time dateTime={from}>{formatDate(from, fmtLocale)}</time> — <time dateTime={to}>{formatDate(to, fmtLocale)}</time></p>}
+      {ready && <FinancialReportHeader id="cashflow" isAr={isAr} period={{kind:"range",from,to}} />}
       {err && <Card><p className="text-red-600 text-sm py-4 text-center">{err}</p></Card>}
       {loading && <LoadingPane />}
 
@@ -1699,6 +1705,7 @@ function SupplierAgingTab({ isAr, fmtLocale, onOutputReady }: { isAr: boolean; f
 
   return (
     <div className="space-y-5">
+      {ready && <FinancialReportHeader id="ap" isAr={isAr} period={{kind:"asOf",asOf:loadedDate}} />}
       <Card padding="sm" className="print:hidden">
         <div data-ap-controls className="grid min-w-0 grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
           <div className="col-span-2 min-w-0 sm:w-44">
@@ -1952,13 +1959,12 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
           </p>
         </div>
         {!['pl', 'equity'].includes(activeTab) && <div className="flex flex-wrap items-center gap-2 relative">
-          <button onClick={() => printReport()} disabled={!outputReady}
+          {activeTab !== 'trial' && <button onClick={() => printReport()} disabled={!outputReady}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
-            <Printer size={14} />{isAr ? 'طباعة' : 'Print'}
-          </button>
+            <Printer size={14} />{isAr ? 'طباعة' : 'Print'}</button>}
           {['ar', 'ap', 'cashflow'].includes(activeTab) && <button type="button" onClick={() => printReport({ includeAppendix: true })} disabled={!outputReady} className="rounded-lg border border-surface-border px-3 py-2 text-sm text-content-primary">{isAr ? 'طباعة ملحق المطابقة' : 'Print reconciliation appendix'}</button>}
           {activeTab === 'trial' && <button type="button" disabled={!outputReady} onClick={() => printReport({ landscape: true })} className="rounded-lg border px-3 py-2 text-sm">{isAr ? 'طباعة أفقية' : 'Landscape print'}</button>}
-          {activeTab === 'trial' && <MetricInfo isAr={isAr} label={isAr ? 'مساعدة حفظ PDF والطابعة' : 'PDF and printer help'}><p>{isAr ? 'لحفظ ملف أفقي، اختر Save as PDF في Chrome. عند استخدام Microsoft Print to PDF راجع اتجاه Landscape وحجم A4 أو Letter في إعدادات الوجهة، ثم تحقق من اتجاه الملف المحفوظ. إعداد الطابعة قد يختلف عن معاينة المتصفح.' : 'For a landscape file, choose Chrome Save as PDF. With Microsoft Print to PDF, check Landscape and A4 or Letter in the destination settings, then verify the saved file orientation. Printer settings can differ from the browser preview.'}</p></MetricInfo>}
+          {activeTab === 'trial' && <MetricInfo isAr={isAr} label={isAr ? 'مساعدة حفظ PDF والطابعة' : 'PDF and printer help'}><p>{isAr ? 'لحفظ PDF أفقي، اختر «حفظ بتنسيق PDF» المدمج في Chrome (Save as PDF)، ثم افحص اتجاه الملف. قد لا يظهر خيار الاتجاه عند الطباعة الأفقية. إذا حفظت Microsoft Print to PDF ملفًا عموديًا رغم المعاينة، استخدم وجهة Chrome؛ إعداد الوجهة قد يختلف ولا يغيّره التطبيق.' : 'For a landscape PDF, choose the built-in Chrome Save as PDF destination and verify the saved file orientation. The Layout option may be absent for landscape printing. If Microsoft Print to PDF saves portrait despite the preview, use the Chrome destination; destination settings can differ and are not changed by this app.'}</p></MetricInfo>}
           {['overview', 'profit', 'vat'].includes(activeTab) && <div className="relative">
             <button disabled={!outputReady} onClick={() => setShowExport(v => !v)}
               className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
@@ -1998,8 +2004,6 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
 
       <ReportTabs items={visibleTabs} active={activeTab} onChange={setActiveTab} isAr={isAr} />
       <section id="report-panel" role="tabpanel" aria-label={reportTitle(activeTab, isAr)}>
-        <p className="mb-3 text-sm text-content-secondary print:hidden">{REPORT_CATEGORY[REPORT_CATALOG[activeTab].category][isAr ? 'ar' : 'en']}</p>
-        {!['pl', 'bs', 'vat', 'trial'].includes(activeTab) && <h2 data-print-redundant className="mb-4 text-lg font-bold text-content-primary">{reportTitle(activeTab, isAr)}</h2>}
         {activeTab === 'overview' && (
           <OverviewTab monthly={monthly} typeMix={typeMix} loading={loadingReports}
             error={reportsError} period={reportsPeriod} year={year} setYear={setYear} isAr={isAr} fmtLocale={fmtLocale} />
@@ -2018,7 +2022,7 @@ function ReportsContent({ canUseAccounting, canManage }: { canUseAccounting: boo
           <BalanceSheetTab key={agencyId} isAr={isAr} fmtLocale={fmtLocale} onOutputReady={readyHandlers.bs} />
         )}
         {activeTab === 'profit' && (
-          <ProfitabilityTab monthly={monthly} typeMix={typeMix} loading={loadingReports} error={reportsError} isAr={isAr} fmtLocale={fmtLocale} />
+          <ProfitabilityTab monthly={monthly} typeMix={typeMix} loading={loadingReports} error={reportsError} period={reportsPeriod} isAr={isAr} fmtLocale={fmtLocale} />
         )}
         {activeTab === 'booking-profit' && (
           <BookingProfitabilityTab isAr={isAr} fmtLocale={fmtLocale} onOutputReady={readyHandlers['booking-profit']} />

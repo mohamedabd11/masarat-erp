@@ -18,6 +18,7 @@ import { apiFetch, ApiError } from '@/lib/api-client';
 import { customerStatementEntries, type CustomerStatementSource } from '@/lib/customer-statement-model';
 import { useDocumentPrint } from '@/hooks/useDocumentPrint';
 import { makePrintTable } from '@/lib/print-table';
+import { reportCurrencyLabel } from '@/lib/report-heading';
 import { todayIsoDate } from '@/lib/report-dates';
 import { NationalAddressInputs } from '@/components/customers/NationalAddressInputs';
 import { BUYER_ADDRESS_ERROR_AR, BUYER_ADDRESS_ERROR_EN, buyerAddressFromForm, buyerAddressText, readBuyerAddress, type BuyerAddress } from '@/lib/buyer-address';
@@ -75,13 +76,6 @@ const TIER_META: Record<string, { ar: string; en: string; icon: typeof Users; bg
   silver:   { ar: 'فضي',     en: 'Silver',   icon: Star,   bg: 'bg-slate-200',  text: 'text-slate-700' },
   gold:     { ar: 'ذهبي',    en: 'Gold',     icon: Award,  bg: 'bg-amber-100',  text: 'text-amber-700' },
   platinum: { ar: 'بلاتيني', en: 'Platinum', icon: Crown,  bg: 'bg-purple-100', text: 'text-purple-700' },
-};
-
-const ENTRY_META: Record<EntryType, { ar: string; en: string; color: string }> = {
-  invoice:    { ar: 'فاتورة',  en: 'Invoice',    color: 'text-red-600' },
-  payment:    { ar: 'دفعة',    en: 'Payment',    color: 'text-emerald-600' },
-  refund:     { ar: 'استرداد', en: 'Refund',     color: 'text-sky-600' },
-  adjustment: { ar: 'تسوية',   en: 'Adjustment', color: 'text-amber-600' },
 };
 
 // ─── API response types ────────────────────────────────────────────────────────
@@ -303,7 +297,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
         rows: rows.map(row => { balance += row.debitH - row.creditH; return [row.date.getTime() ? formatDate(row.date, fmtLoc) : '—', isAr ? row.descAr : row.descEn, row.reference, money(row.debitH), money(row.creditH), source.statementTruncated ? '—' : money(balance)]; }),
         totals: [[isAr ? 'صافي الفوترة' : 'Net invoiced', money(source.statement.totalInvoiced)], [isAr ? 'صافي المحصل' : 'Net collected', money(source.statement.totalPaid)], [isAr ? 'الرصيد' : 'Balance', money(source.statement.netBalanceHalalas)]],
         notes: source.statementTruncated ? [isAr ? 'الحركات الأخيرة فقط. الأرصدة تشمل كامل السجل؛ الرصيد الجاري غير معروض.' : 'Recent entries only. Balances cover all activity; running balance is not shown.'] : [],
-      }), options: { title: isAr ? 'كشف حساب العميل' : 'Customer Account Statement', agencyName: isAr ? agency.nameAr : agency.nameEn || agency.nameAr, subtitle: `${formatDate(todayIsoDate(), fmtLoc)} · SAR` } };
+      }), options: { title: isAr ? 'كشف حساب العميل' : 'Customer Account Statement', agencyName: isAr ? agency.nameAr : agency.nameEn || agency.nameAr, subtitleLines: [`${isAr?'تاريخ الاستخراج':'Generated on'}: ${formatDate(todayIsoDate(), fmtLoc)}`, reportCurrencyLabel(isAr)], centerHeading: true } };
     });
   }
 
@@ -435,10 +429,10 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
       <div className="space-y-6">
 
         {/* Profile and metrics share the available width above the statement. */}
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
-          <Card>
-            <div className="flex flex-col items-center text-center pb-4 border-b border-surface-border mb-4">
-              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-brand-400 to-brand-700 flex items-center justify-center text-2xl font-bold text-white mb-3 shadow-sm">
+        <div className="space-y-3">
+          <Card className="sm:grid sm:grid-cols-2 sm:items-center sm:gap-4" padding="sm">
+            <div className="flex flex-wrap items-center gap-3 border-b border-surface-border pb-3 mb-3 sm:border-0 sm:pb-0 sm:mb-0">
+              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-brand-400 to-brand-700 flex items-center justify-center text-2xl font-bold text-white shadow-sm">
                 {customer.nameAr[0] ?? '؟'}
               </div>
               <h2 className="text-base font-bold text-slate-900">
@@ -481,7 +475,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           </Card>
 
           {/* KPIs */}
-          <div className="space-y-3 lg:col-span-2">
+          <div className="space-y-3">
             {canReadStatement && <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">{isAr
               ? 'صافي الفواتير يشمل تخفيض الإشعارات الدائنة ويستبعد المسودات والملغاة؛ يختلف عن قيمة الحجوزات غير الملغاة في القائمة وعن المحصّل النقدي.'
               : 'Net invoices deduct credit notes and exclude drafts and cancelled invoices; this differs from non-cancelled booking value in the directory and from cash collected.'}</p></MetricInfo>}
@@ -634,7 +628,6 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                   </thead>
                   <tbody className="divide-y divide-surface-border">
                     {displayedEntries.map(entry => {
-                      const m = ENTRY_META[entry.type];
                       return (
                         <tr
                           key={entry.id}
@@ -651,12 +644,10 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                             <p className="text-sm font-medium text-slate-800">
                               {isAr ? entry.descAr : entry.descEn}
                             </p>
-                            <span className={cn('text-[11px] font-semibold', m.color)}>
-                              {isAr ? m.ar : m.en}
-                            </span>
+
                           </td>
-                          <td className="px-3 py-3.5 hidden md:table-cell">
-                            <span className="text-xs font-mono text-slate-400">{entry.reference}</span>
+                          <td className="px-3 py-3.5">
+                            {entry.id.startsWith('inv-') && canReadStatement ? <Link className="text-xs font-mono text-brand-700 underline" href={`/${locale}/invoices/${encodeURIComponent(entry.id.slice(4))}`}><bdi>{entry.reference}</bdi></Link> : <bdi className="text-xs font-mono text-content-secondary">{entry.reference}</bdi>}
                           </td>
                           <td className="px-3 py-3.5 text-end">
                             {entry.debitH > 0 ? (

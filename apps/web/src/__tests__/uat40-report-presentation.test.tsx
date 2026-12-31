@@ -171,3 +171,7 @@ for (const locale of ['ar','en']) for (const scenario of ['explained','differenc
     expect(send.mock.calls.every(([,options])=>!options?.method||options.method==='GET')).toBe(true);
   });
 }
+
+it.each(['ar','en'])('uses the count-aware document caption in the actual %s overview',async lang=>{
+ fixture.locale=lang;await mount();expect(host.textContent).toContain(lang==='ar'?'مستند واحد بعد الإشعارات':'1 document after notes');
+});

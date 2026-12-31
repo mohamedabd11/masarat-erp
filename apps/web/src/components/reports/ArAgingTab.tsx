@@ -1,4 +1,5 @@
 'use client';
+import { FinancialReportHeader } from '@/components/reports/FinancialReportHeader';
 
 import { ReconciliationDetails } from '@/components/ui/ReportDisclosure';
 import { useReportReadiness, type ReportReadyChange } from '@/hooks/useReportReadiness';
@@ -83,6 +84,7 @@ export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChang
 
   return (
     <div className="space-y-5">
+      {ready && <FinancialReportHeader id="ar" isAr={isAr} period={{kind:"asOf",asOf}} />}
       <Card padding="sm">
         <div className="flex flex-wrap items-end gap-3">
           <div>
@@ -96,7 +98,7 @@ export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChang
           </button>
           <button type="button" onClick={exportCsv} disabled={!ready}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-medium hover:bg-slate-50 disabled:opacity-50">
-            <Download size={14} />CSV
+            <Download size={14} />{isAr ? 'تصدير CSV' : 'Export CSV'}
           </button>
         </div>
       </Card>

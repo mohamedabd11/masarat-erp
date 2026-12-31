@@ -3,6 +3,7 @@
 export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@masarat/firebase';
 import { Spinner } from '@/components/ui/Spinner';
 import { PrintableInvoice } from '@/components/invoices/PrintableInvoice';
@@ -19,6 +20,8 @@ export default function PrintInvoicePage({
   params: { locale: string; id: string };
 }) {
   const { user } = useAuth();
+  const subject = JSON.stringify([user?.uid,user?.agencyId,user?.claims.role,params.id,params.locale]);
+  const [loadedSubject,setLoadedSubject] = useState('');
   const [invoice, setInvoice] = useState<PrintableInvoiceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -26,6 +29,7 @@ export default function PrintInvoicePage({
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
+    setLoading(true);setError('');setInvoice(null);setLoadedSubject(subject);
 
     async function load() {
       try {
@@ -131,7 +135,7 @@ export default function PrintInvoicePage({
           zatcaStatus: 'not_submitted',
         };
 
-        setInvoice(mapped);
+        if (!cancelled) setInvoice(mapped);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : (params.locale === 'ar' ? 'تعذّر تحميل المستند' : 'Unable to load document'));
       } finally {
@@ -141,9 +145,9 @@ export default function PrintInvoicePage({
 
     void load();
     return () => { cancelled = true; };
-  }, [params.id, params.locale, user]);
+  }, [params.id, params.locale, user, subject]);
 
-  if (loading) {
+  if (loading || !user || loadedSubject !== subject) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center">
         <Spinner size="lg" />
@@ -153,8 +157,9 @@ export default function PrintInvoicePage({
 
   if (error || !invoice) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center">
-        <p className="text-slate-500">{error || (params.locale === 'ar' ? 'المستند غير متاح لهذا الحساب.' : 'This document is unavailable for this account.')}</p>
+      <div className="min-h-screen bg-slate-100 flex flex-col gap-4 items-center justify-center">
+        <p role="status" className="text-slate-500">{error || (params.locale === 'ar' ? 'المستند غير متاح لهذا الحساب.' : 'This document is unavailable for this account.')}</p>
+        <Link href={`/${params.locale}/invoices`} className="rounded-lg border px-4 py-2 text-brand-700">{params.locale === 'ar' ? 'العودة إلى الفواتير' : 'Back to invoices'}</Link>
       </div>
     );
   }

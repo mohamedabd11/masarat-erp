@@ -311,12 +311,7 @@ function InvoiceDetailView({ locale, invoiceId, data, setData, refreshPlan }: In
         </div>
       </div>
       {!!invoice.bookingId && !isCreditNote && <InvoiceSupplier key={invoice.id} invoiceId={invoiceId} locale={locale} />}
-      {!isCreditNote && <BookingPaymentPlanSection invoiceId={invoiceId} bookingId={invoice.bookingId || undefined}
-        bookingNumber={invoice.bookingNumber ?? invoice.invoiceNumber} locale={locale} hasInvoice
-        invoiceStatus={invoice.status}
-        isCancelled={['cancelled', 'refunded', 'credit_noted', 'draft'].includes(invoice.status)}
-        totalHalalas={invoice.totalHalalas} paidHalalas={invoice.paidHalalas} outstandingHalalas={amountDue}
-        onChanged={refreshPlan} />}
+
 
       {isCreditNote && <Card>
         <h2 className="font-bold text-slate-900">{isAr ? 'بيانات الإشعار الدائن' : 'Credit note details'}</h2>
@@ -715,6 +710,13 @@ function InvoiceDetailView({ locale, invoiceId, data, setData, refreshPlan }: In
       )}
 
       {/* ── Payment modal ──────────────────────────────────────────────────────── */}
+      {!isCreditNote && <BookingPaymentPlanSection invoiceId={invoiceId} bookingId={invoice.bookingId || undefined}
+        bookingNumber={invoice.bookingNumber ?? invoice.invoiceNumber} locale={locale} hasInvoice
+        invoiceStatus={invoice.status}
+        isCancelled={['cancelled', 'refunded', 'credit_noted', 'draft'].includes(invoice.status)}
+        totalHalalas={invoice.totalHalalas} paidHalalas={invoice.paidHalalas} outstandingHalalas={amountDue}
+        onChanged={refreshPlan} />}
+
       {showPayment && invoice && (
         <ProcessPaymentModal
           bookingId={invoice.bookingId ?? undefined}

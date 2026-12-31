@@ -6,7 +6,7 @@ import { getApp } from '@masarat/firebase';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { apiFetch } from '@/lib/api-client';
 import { downloadCSV as saveCSV } from '@/lib/csv-download';
-import { formatDate } from '@/lib/utils';
+import { reportCurrencyLabel } from '@/lib/report-heading';
 import { printDocument } from '@/lib/isolated-print';
 import { REPORT_DENIED, type OutputScope } from '@/lib/report-session';
 
@@ -71,11 +71,11 @@ export function useReportOutput(scope: OutputScope, isAr: boolean, view: string 
     printReport: (options?: { includeAppendix?: boolean; landscape?: boolean } | React.MouseEvent) => void run(async signal => {
       const source = document.querySelector<HTMLElement>('[data-report-output] [role="tabpanel"], [data-trial-output]');
       if (!source) throw Error('Report document unavailable');
-      const periods = [...source.querySelectorAll<HTMLInputElement>('input[type="date"]')].filter(input => input.value)
-        .map(input => `${input.getAttribute('aria-label') || input.closest('label')?.textContent?.trim() || (isAr ? 'الفترة' : 'Period')}: ${formatDate(input.value, isAr ? 'ar-SA' : 'en-SA')}`);
+      const header = source.querySelector<HTMLElement>('[data-financial-report-header]');
+      const lines: string[] = header ? JSON.parse(header.dataset.reportLines || '[]') : [reportCurrencyLabel(isAr)];
       const content = source.cloneNode(true) as HTMLElement;
       return () => printDocument(content, { title: source.getAttribute('aria-label') || (isAr ? 'ميزان المراجعة' : 'Trial Balance'),
-        agencyName, subtitle: [...periods, isAr ? 'العملة: ريال سعودي (SAR)' : 'Currency: Saudi riyal (SAR)'].join(' · '), locale: isAr ? 'ar' : 'en', includeAppendix: options && 'includeAppendix' in options ? options.includeAppendix : false, landscape: options && 'landscape' in options ? options.landscape : false, signal });
+        agencyName, subtitleLines: lines, centerHeading: true, locale: isAr ? 'ar' : 'en', includeAppendix: options && 'includeAppendix' in options ? options.includeAppendix : false, landscape: options && 'landscape' in options ? options.landscape : !!source.querySelector('[data-trial-balance-table]'), signal });
     }),
   };
 }

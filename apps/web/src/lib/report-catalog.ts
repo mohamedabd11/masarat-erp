@@ -22,3 +22,10 @@ export function reportTitle(id: ReportId, isAr: boolean) { return REPORT_CATALOG
 export function reportFileName(id: ReportId, isAr: boolean, suffix: string) {
   return `${REPORT_CATALOG[id][isAr ? 'fileAr' : 'fileEn']}-${suffix}.csv`;
 }
+
+/** Group labels describe collections; a draft is a report status, not a category. */
+export const REPORT_GROUP_LABEL = {
+  statement: { ar: 'القوائم المالية', en: 'Financial statements' },
+  supporting: { ar: 'التقارير المساندة', en: 'Supporting reports' },
+  vat: { ar: 'الإقرارات الضريبية', en: 'Tax returns' },
+} as const;
