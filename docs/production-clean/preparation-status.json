@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-30T17:39:26.136670+00:00",
+  "updatedAt": "2026-12-31T05:31:59.863769+00:00",
   "report": {
     "fileName": "MASARAT_UAT36_REGRESSION_AR.md",
     "sha256": "2bf6079bf741053987be2c620c3f6b4354a7e0cfdf9b38600fdb5e065cbdff98",
@@ -148,7 +148,7 @@
     }
   ],
   "remaining": [
-    "Independent reacceptance of updated UAT-42 UI findings on uat43-erp-7c07c3b8; prior independent result remains 25 PASS / 3 PARTIAL / 0 FAIL out of 28",
+    "Independent reacceptance on uat44-erp-ca6d42f7: prior UAT-43 remains 11 PASS / 4 FAIL / 10 PARTIAL / 1 NOT RUN out of 26 aggregated items; Windows PDF destination and live A booking-scope reconciliation remain pending",
     "R01: comparable provider CPU and current quota unverified",
     "R02: qualified accounting review and complete applicable IFRS for SMEs package pending",
     "Clean production resources, verified separation, approved genuine opening data and release approval pending"
@@ -160,7 +160,7 @@
     "agency-supplied logo quality"
   ],
   "previewReadOnlyVerification": {
-    "deploymentId": "dpl_GhEUxLrh7qCCeJoSYpxaPp42iWCM",
+    "deploymentId": "dpl_CbGxaNYc82siP4mKRpNwcdxxH1UK",
     "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
     "stableAlias": "masarat-erp-preview-1339.vercel.app",
     "publicDatabaseHealth": {
@@ -170,17 +170,22 @@
       "fix": null
     },
     "liveABFinancialBaselineUnchanged": true,
-    "totalProtectedFinancialReads": 12
+    "totalProtectedFinancialReads": 18,
+    "currentComparisonProtectedFinancialReads": 12,
+    "priorSessionProtectedFinancialReads": 6
   },
-  "supersededForCurrentUatBy": "../uat-43-consolidated-followup.md",
+  "supersededForCurrentUatBy": "../uat-44-consolidated-followup.md",
   "currentUserUat": {
-    "report": "UAT-42",
-    "testedBuild": "uat42-erp-40105f16",
-    "cases": 28,
-    "PASS": 25,
-    "confirmedFAIL": 0,
-    "PARTIAL": 3,
-    "additionalDesignItemsNotCases": 26,
+    "id": "UAT-43",
+    "report": "MASARAT_UAT43_REGRESSION_ARن.md",
+    "sha256": "d222cf60296d4efa6d7002d9f5afd833acf8b0200b3c20d4c843a339c08d7ed0",
+    "testedBuild": "uat43-erp-7c07c3b8",
+    "aggregatedItems": 26,
+    "PASS": 11,
+    "FAIL": 4,
+    "PARTIAL": 10,
+    "NOT_RUN": 1,
+    "inheritedFindingsNotAddedTo26": true,
     "R01": "OPEN/UNVERIFIED",
     "R02": "OPEN"
   },
@@ -198,8 +203,8 @@
       "pages": 44
     }
   },
-  "previewBuild": "uat43-erp-7c07c3b8",
-  "runtimeVerificationRef": "../uat-43-verification.json",
+  "previewBuild": "uat44-erp-ca6d42f7",
+  "runtimeVerificationRef": "../uat-44-verification.json",
   "existingProjectSettingsModified": false,
   "existingPreviewAliasUpdated": true,
   "historicalRemainingBeforeUat43": [
@@ -208,5 +213,16 @@
     "R01: comparable before/after provider CPU and current monthly quota remain unverified; latest Functions screenshot is operational only",
     "Complete SME package and independent accounting review remain pending",
     "Actual clean production inventory and accepted source, capacity, identity recovery and periodic backups remain pending"
-  ]
+  ],
+  "historicalUserUatBeforeUat44": {
+    "report": "UAT-42",
+    "testedBuild": "uat42-erp-40105f16",
+    "cases": 28,
+    "PASS": 25,
+    "confirmedFAIL": 0,
+    "PARTIAL": 3,
+    "additionalDesignItemsNotCases": 26,
+    "R01": "OPEN/UNVERIFIED",
+    "R02": "OPEN"
+  }
 }

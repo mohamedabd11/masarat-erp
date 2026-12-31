@@ -1,0 +1,60 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_CbGxaNYc82siP4mKRpNwcdxxH1UK",
+  "deploymentUrl": "https://masarat-erp-preview-1339-k388mlmvg-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "ca6d42f79577ae774d0863b4b345cb61ceec35ce",
+  "buildId": "uat44-erp-ca6d42f7",
+  "sourceMatchedFiles": 1124,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "applicationCodeChanged": true,
+  "schemaChanged": false,
+  "excludedNonRuntimeArtifacts": [
+    "docs/evidence/*.zip"
+  ],
+  "productionChanged": false,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicBuildIdVerifiedInServedAssets": true,
+  "publicDatabaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "publicRoutesChecked": [
+    "/ar/reports"
+  ],
+  "financialWrites": false,
+  "liveABFinancialReadPerformed": true,
+  "liveABProtectedReadsFinal": 6,
+  "liveABFinancialBaselineUnchanged": true,
+  "totalProtectedFinancialReads": 18,
+  "currentComparisonProtectedFinancialReads": 12,
+  "priorSessionProtectedFinancialReads": 6,
+  "userUatPerformed": false
+}
