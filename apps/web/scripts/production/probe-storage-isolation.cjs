@@ -19,7 +19,7 @@ async function denied(url){validate(url);try{const data=await get(url,{access:'p
   if(phase==='target-create') {const foreign=process.env.OTHER_STORAGE_PROBE_URL;assert(foreign);assert.notEqual(validate(object.url).hostname,validate(foreign).hostname);result.foreignRead=await denied(foreign);result.credentialsIndependent=true;}
   result.temporaryFixtureRetained=true;
  } else {
-  assert(['source-final','target-cleanup'].includes(phase));assert.equal(process.env.VERCEL_PROJECT_ID,allowed[phase==='source-final'?0:1]);
+  assert(['source-final','source-cleanup','target-cleanup'].includes(phase));assert.equal(process.env.VERCEL_PROJECT_ID,allowed[phase==='target-cleanup'?1:0]);
   const mine=process.env.OWN_STORAGE_PROBE_URL;assert(mine);assert.equal(hash(await own(mine)),process.env.OWN_STORAGE_PROBE_SHA256);
   if(phase==='source-final'){const other=process.env.OTHER_STORAGE_PROBE_URL;assert(other);assert.notEqual(validate(mine).hostname,validate(other).hostname);result.foreignRead=await denied(other);result.credentialsIndependent=true;}
   await del(mine);result.temporaryFixtureDeleted=true;

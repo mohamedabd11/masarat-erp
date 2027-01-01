@@ -1,3 +1,5 @@
+> **آخر متابعة، 1 يناير 2027: NO-GO.** إصلاح العزل منشور على `readiness-560aa814`. [النتائج الحالية وحدودها](2027-01-01-security-rollout.md). السجل السابق أدناه محفوظ بتاريخ فحوصه.
+
 # بوابات إطلاق مسارات بعد R02 Integrity
 
 **القرار NO‑GO.** قُبلت إصلاحات R02 التقنية في الفحص المستقل، وبقي الاعتماد المحاسبي. راجعت صلاحية النشر القائم من Vercel. يشير رابط المعاينة إلى `r02-integrity-0b44b678`، والنشر `dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs` في حالة Ready وهدفه Preview. بقي PR #26 مسودة. [القبول المستقل](../r02-historical-integrity-followup.md) · [المعاينة](https://masarat-erp-preview-1339.vercel.app/ar/reports/financial-statements) · [PR #26](https://github.com/mohamedabd11/masarat-erp/pull/26)

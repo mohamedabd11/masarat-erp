@@ -37,11 +37,12 @@ vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({
 
 const suffix = crypto.randomUUID().replaceAll('-', '');
 const name = 'strict_' + suffix, role = 'runtime_' + suffix;
+const runtimePassword = crypto.randomUUID();
 const a = 'agency-a', b = 'agency-b';
 let admin: Pool, restricted: Pool, master: Pool, server: Server, origin: string;
 let db: typeof import('@/lib/db').db;
 const req = (token: string, path = '/api/customers') => new Request('http://local' + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
-const ownUrl = (user: string) => { const url = new URL(process.env.TEST_DATABASE_URL!); url.pathname = '/' + name; url.username = user; url.password = ''; return url.href; };
+const ownUrl = (user: string) => { const url = new URL(process.env.TEST_DATABASE_URL!); url.pathname = '/' + name; url.username = user; if (user === role) url.password = runtimePassword; return url.href; };
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('strict runtime: real database, API continuations and connection reuse', () => {
   beforeAll(async () => {
@@ -51,7 +52,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('strict runtime: real database, 
     await master.query(`CREATE DATABASE ${name}`);
     admin = new Pool({ connectionString: ownUrl(new URL(process.env.TEST_DATABASE_URL!).username) });
     await migrate(drizzle(admin), { migrationsFolder: './drizzle' });
-    await admin.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOINHERIT NOBYPASSRLS; GRANT USAGE ON SCHEMA public TO ${role}; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO ${role}`);
+    await admin.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOINHERIT NOBYPASSRLS PASSWORD '${runtimePassword}'; GRANT USAGE ON SCHEMA public TO ${role}; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO ${role}`);
     restricted = new Pool({ connectionString: ownUrl(role), max: 1 });
     process.env.DATABASE_URL = ownUrl(role); process.env.ADMIN_DATABASE_URL = ownUrl(new URL(process.env.TEST_DATABASE_URL!).username);
     process.env.SUPER_ADMIN_EMAIL = 'root@example.invalid'; process.env.CRON_SECRET = 'synthetic-cron-secret';
@@ -191,6 +192,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('strict runtime: real database, 
     identity.disabled=true;expect((await activate(req('root'))).status).toBe(403);identity.disabled=false;
     const response=await activate(new Request('http://local/api/admin/tenant-isolation',{method:'POST',headers:{Authorization:'Bearer root','content-type':'application/json'},body:JSON.stringify({action:'activate-strict-tenant-rls-v1',expectedBuild:'incorrect'})}));
     expect(response.status).toBe(409);
+  });
+  it('posts one balanced journal and replays it once under the restricted role; wrong or missing scope cannot post', async () => {
+    const {postOnce}=await import('@/lib/post-once');
+    const body={idempotencyKey:'strict-posting-replay'};
+    const post=vi.fn(async (tx: import('@/lib/db').Tx)=>{
+      await tx.insert(journalEntries).values({id:'scoped-post',agencyId:a,entryNumber:'JE-SCOPED',date:'2027-01-01',isPosted:true,totalDebitHalalas:125,totalCreditHalalas:125});
+      await tx.insert(journalLines).values([{id:'scoped-post-dr',agencyId:a,entryId:'scoped-post',accountCode:'1100',debitHalalas:125},{id:'scoped-post-cr',agencyId:a,entryId:'scoped-post',accountCode:'3100',creditHalalas:125}]);
+      return {journalEntryId:'scoped-post'};
+    });
+    const first=await runWithTenant(a,()=>postOnce(a,'processPayment',body,post));
+    const replay=await runWithTenant(a,()=>postOnce(a,'processPayment',body,post));
+    expect(first.replayed).toBe(false);expect(replay.replayed).toBe(true);expect(replay.result).toEqual(first.result);expect(post).toHaveBeenCalledTimes(1);
+    const total=await admin.query('SELECT sum(debit_halalas)::int debit,sum(credit_halalas)::int credit FROM journal_lines WHERE entry_id=$1',['scoped-post']);expect(total.rows[0]).toEqual({debit:125,credit:125});
+    await expect(runWithTenant(b,()=>postOnce(a,'processPayment',{idempotencyKey:'cross-post'},post))).rejects.toMatchObject({cause:{code:'42501'}});
+    beginRequestScope();await expect(postOnce(a,'processPayment',{idempotencyKey:'unbound-post'},post)).rejects.toThrow('Missing agency context');expect(post).toHaveBeenCalledTimes(1);
   });
   it('keeps authorized public registration atomic under strict agencies/users/account policies', async () => {
     const {POST: register} = await import('@/app/api/auth/register/route');

@@ -1,0 +1,349 @@
+{
+  "capturedAt": "2027-01-01T12:19:30.834Z",
+  "decision": "NO-GO",
+  "runtime": {
+    "buildId": "readiness-560aa814",
+    "sourceCommit": "560aa8145d5c443c15c2183caa5fb9df5387f051",
+    "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc",
+    "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+    "url": "https://masarat-erp-preview-1339.vercel.app",
+    "environment": "preview",
+    "sourceMatchedFiles": 849,
+    "sourceMismatches": 0
+  },
+  "gates": {
+    "tenantIsolation": "PASS",
+    "cleanIndependentProduction": "PARTIAL",
+    "managedPeriodicBackupAndRecovery": "PARTIAL",
+    "r01": "PARTIAL",
+    "r02": "PARTIAL"
+  },
+  "tenantIsolation": {
+    "capturedAt": "2027-01-01T12:09:58.741Z",
+    "runtimeRestricted": true,
+    "runtimeOwnsBusinessTables": false,
+    "runtimeCanTruncate": false,
+    "businessTables": 59,
+    "allForcedAndRestrictive": true,
+    "unboundRows": 0,
+    "scopes": [
+      {
+        "label": "A",
+        "positiveOwnAgency": true,
+        "positiveOwnUsers": true,
+        "positiveOwnInvoices": true,
+        "foreignRowsAllZero": true,
+        "wrongContextEmpty": null,
+        "PASS": true
+      },
+      {
+        "label": "B",
+        "positiveOwnAgency": true,
+        "positiveOwnUsers": true,
+        "positiveOwnInvoices": true,
+        "foreignRowsAllZero": true,
+        "wrongContextEmpty": null,
+        "PASS": true
+      },
+      {
+        "label": "wrong",
+        "positiveOwnAgency": false,
+        "positiveOwnUsers": false,
+        "positiveOwnInvoices": false,
+        "foreignRowsAllZero": true,
+        "wrongContextEmpty": true,
+        "PASS": true
+      }
+    ],
+    "ui": {
+      "buildId": "readiness-560aa814",
+      "scope": "Technical live UI smoke with valid existing Firebase sessions; account-bootstrap POST suppressed, all business GETs live; no final independent UAT claim",
+      "results": [
+        {
+          "identity": "A",
+          "ownInvoiceStatus": 200,
+          "foreignInvoiceStatus": 404,
+          "ownInvoiceNumberVisible": true,
+          "foreignNotFoundVisible": true,
+          "buildVerified": true,
+          "bootstrapSuppressed": 2,
+          "unexpectedMutationAttempts": 0,
+          "PASS": true
+        },
+        {
+          "identity": "B",
+          "ownInvoiceStatus": 200,
+          "foreignInvoiceStatus": 404,
+          "ownInvoiceNumberVisible": true,
+          "foreignNotFoundVisible": true,
+          "buildVerified": true,
+          "bootstrapSuppressed": 2,
+          "unexpectedMutationAttempts": 0,
+          "PASS": true
+        },
+        {
+          "identity": "B bookings",
+          "bookingsStatus": 200,
+          "financialApiStatus": 403,
+          "bootstrapSuppressed": 1,
+          "unexpectedMutationAttempts": 0,
+          "PASS": true
+        }
+      ],
+      "financialWrites": false,
+      "accountsChanged": false
+    },
+    "authorizedPlatformReadStatus": 200,
+    "financialSnapshotsUnchangedDuringRollout": true,
+    "accountRolesPlansAndCredentialsChanged": false
+  },
+  "validation": {
+    "initialFullSuite": {
+      "filesPassed": 157,
+      "filesFailed": 5,
+      "testsPassed": 1748,
+      "testsFailed": 25,
+      "testsSkipped": 1
+    },
+    "failedFilesRerun": {
+      "files": 5,
+      "testsPassed": 106,
+      "testsFailed": 0
+    },
+    "expandedRestrictedRuntimeSuite": {
+      "testsPassed": 12,
+      "testsFailed": 0,
+      "includesBalancedPostingAndReplay": true,
+      "includesWrongAndMissingScopePostingDenial": true
+    },
+    "typeScript": "PASS",
+    "independentFinalUat": "PENDING"
+  },
+  "production": {
+    "status": "PARTIAL",
+    "vercelProject": {
+      "id": "prj_gSsMujVrVG7qR1irzbuVLbIYvQAd",
+      "name": "masarat-erp-production-ready",
+      "deployments": 0
+    },
+    "neon": {
+      "projectId": "purple-frost-73503353",
+      "storeId": "store_hpWE7IotLLLixg9l",
+      "plan": "free_v3",
+      "paymentMethodRequired": false,
+      "credentialsSensitive": true,
+      "boundOnlyToNewProject": true,
+      "schemaAndRuntimeRoleInitialized": false,
+      "businessInventoryVerified": false
+    },
+    "blob": {
+      "storeId": "store_jSFScZpGXVpsDeET",
+      "access": "private",
+      "credentialsSensitive": true,
+      "boundOnlyToNewProject": true,
+      "providerCreationObjectCount": 0,
+      "crossEnvironmentCredentialProof": "NOT_RUN"
+    },
+    "firebase": {
+      "independentProjectCreated": false,
+      "ownerCliAuthorization": "FAILED_TWICE",
+      "reportedErrors": [
+        "invalid_request: Unable to verify client",
+        "An OAuth error occurred during sign in"
+      ]
+    },
+    "initializationBlocker": "Vercel CLI refused first Preview deployment for a project with no deployments; no Production deployment was authorized or created",
+    "importsFromAB": false
+  },
+  "recovery": {
+    "scope": "local synthetic PostgreSQL, Firebase Auth emulator and private filesystem exercise",
+    "cleanTables": 60,
+    "cleanBusinessRows": 0,
+    "referenceRows": 7,
+    "unboundBusinessTablesChecked": 59,
+    "forcedBusinessTables": 59,
+    "forcedTenantTables": 57,
+    "tenantTablesWithoutForcedRls": [],
+    "restoredTableDigests": 60,
+    "restoredNonEmptyTables": 7,
+    "restoredAttachments": 2,
+    "restoredFreshSignIns": 2,
+    "scopedTenantSeparationPassed": true,
+    "missingContextReadableTables": [],
+    "capturedAt": "2027-01-01T08:10:21.499Z",
+    "observedPostCheckpointWriteAt": "2027-01-01T08:10:28.674Z",
+    "lastCheckpointWriteRestored": true,
+    "postCheckpointWriteExcluded": true,
+    "localRestoreAndVerificationSeconds": 13.835,
+    "status": "PASS_LOCAL_ONLY",
+    "managedRecovery": "NOT_RUN",
+    "managedPeriodicSchedule": "NOT_PROVEN",
+    "managedRtoRpo": "NOT_PROVEN",
+    "localPostCheckpointWriteWasIntentionallyExcluded": true
+  },
+  "r01": {
+    "status": "PARTIAL",
+    "billing": {
+      "plan": "hobby",
+      "period": {
+        "from": "2026-12-02T12:05:04.549Z",
+        "to": "2027-01-01T12:05:04.550Z"
+      },
+      "usedHours": 3.4139127777777776,
+      "includedHours": 4,
+      "percentUsed": 85.34781944444444,
+      "remainingSeconds": 2109.9140000000007,
+      "overage": "blocked"
+    },
+    "comparison": {
+      "scope": "12 serial settings requests per deployment; three warmups excluded from warm comparison; same account, payloads, routes and region; not a load/capacity test",
+      "samples": {
+        "before": {
+          "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+          "region": "iad1",
+          "warmSamples": 9,
+          "cpuTotalMs": 174,
+          "cpuMeanMs": 19.333333333333332,
+          "cpuMedianMs": 19,
+          "providerDurationMeanMs": 36.111111111111114,
+          "clientMeanMs": 202.56818411111115,
+          "allRequestsCpuMs": 1052,
+          "warmupRequests": 3,
+          "perView": {
+            "context": {
+              "count": 3,
+              "cpuMeanMs": 18.666666666666668
+            },
+            "document": {
+              "count": 3,
+              "cpuMeanMs": 19.666666666666668
+            },
+            "vat": {
+              "count": 3,
+              "cpuMeanMs": 19.666666666666668
+            }
+          }
+        },
+        "after": {
+          "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc",
+          "region": "iad1",
+          "warmSamples": 9,
+          "cpuTotalMs": 142,
+          "cpuMeanMs": 15.777777777777779,
+          "cpuMedianMs": 14,
+          "providerDurationMeanMs": 36.22222222222222,
+          "clientMeanMs": 237.98871188888884,
+          "allRequestsCpuMs": 251,
+          "warmupRequests": 3,
+          "perView": {
+            "context": {
+              "count": 3,
+              "cpuMeanMs": 13
+            },
+            "document": {
+              "count": 3,
+              "cpuMeanMs": 19.666666666666668
+            },
+            "vat": {
+              "count": 3,
+              "cpuMeanMs": 14.666666666666666
+            }
+          }
+        }
+      },
+      "warmCpuMeanChangePercent": -18.390804597701138
+    },
+    "coldStartsCompared": false,
+    "capacityCertified": false,
+    "stressOnSharedPreview": false,
+    "recentRouteObservation": {
+      "timeRange": {
+        "start": "2027-01-01T12:00:07.556Z",
+        "end": "2027-01-01T12:20:07.556Z"
+      },
+      "scope": "Recent approved Preview traffic including technical verification; not representative production load",
+      "rows": [
+        {
+          "dimensions": {
+            "route": "/[locale]/invoices/[id]",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 1473,
+            "invocations": 4,
+            "duration": 1801
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/api/invoices/[id]",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 1116,
+            "invocations": 6,
+            "duration": 1982
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/api/settings",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 264,
+            "invocations": 5,
+            "duration": 194
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/api/notifications",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 193,
+            "invocations": 5,
+            "duration": 472
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/[locale]/dashboard",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 184,
+            "invocations": 5,
+            "duration": 76
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/api/invoices/[id]/payment-plan",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 106,
+            "invocations": 2,
+            "duration": 211
+          }
+        }
+      ]
+    }
+  },
+  "r02": {
+    "technicalAcceptancePreserved": true,
+    "accountingFramework": "IFRS for SMEs",
+    "independentAccountantSignoff": "PENDING",
+    "layoutsAndFinancialCalculationsChanged": false
+  },
+  "cleanup": {
+    "syntheticBlobFixtureDeleted": true,
+    "localEvidenceRetained": true,
+    "unusedBootstrapParametersRetired": true
+  },
+  "productionDeploymentCreated": false,
+  "paidPlanChanges": false,
+  "mergePerformed": false
+}

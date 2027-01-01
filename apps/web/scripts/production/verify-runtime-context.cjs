@@ -34,5 +34,5 @@ const { neon } = require('@neondatabase/serverless');
   }
   const [unbound]=await runtime.query('SELECT (SELECT count(*)::int FROM agencies)+(SELECT count(*)::int FROM users)+(SELECT count(*)::int FROM invoices)+(SELECT count(*)::int FROM idempotency_keys) AS n');
   assert.equal(unbound.n,0);
-  console.log(JSON.stringify({event:'runtime_context_verified',capturedAt:new Date().toISOString(),proofs,unboundRows:0,readOnly:true,financialWrites:false}));
+  console.log(JSON.stringify({event:'runtime_context_verified',capturedAt:new Date().toISOString(),proofs,unboundRows:0,readOnly:true,financialWrites:false,databaseAddress:{hostname:new URL(process.env.DATABASE_URL).hostname,database:decodeURIComponent(new URL(process.env.DATABASE_URL).pathname.slice(1))}}));
 })().catch(error=>{console.error(JSON.stringify({event:'runtime_context_verification_failed',errorType:error.name,code:error.code??null}));process.exitCode=1});

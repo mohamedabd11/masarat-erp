@@ -1,32 +1,90 @@
-# Readiness follow-up — 2027-01-01
+# متابعة الجاهزية والأمان — 1 يناير 2027
 
-Decision: **NO-GO**. R02 technical acceptance remains in place; independent accounting sign-off remains open. No Production deployment, paid upgrade or merge is authorized.
+**قرار الإطلاق: NO-GO.** نُشر إصلاح الأمان على المعاينة المعتمدة. لا يوجد نشر Production جديد أو دمج أو ترقية مدفوعة. [الأدلة المنقّحة](2027-01-01-security-verification.json) · [PR #26](https://github.com/mohamedabd11/masarat-erp/pull/26).
 
-## Security change and rollout order
+| البوابة | النتيجة | الدليل وحدود النتيجة |
+| --- | --- | --- |
+| عزل الوكالات على المعاينة المعتمدة | PASS | دور تشغيل محدود، 59 جدول أعمال بسياسات إجبارية تقييدية، صفر صفوف بلا سياق، ونجاح القراءة الصحيحة ورفض الأجنبية والخاطئة في DB وAPI والواجهة. |
+| الإنتاج النظيف المستقل | PARTIAL | أُنشئت موارد مجانية مستقلة وحُفظت مفاتيحها حساسة؛ تهيئة قاعدة الإنتاج وجردها والهوية وإثبات استقلال بيانات الاتصال والمرفقات فعليًا معلّقة. |
+| النسخ الدوري والتعافي المداران | PARTIAL | نجحت إعادة الاستعادة المحلية بعد إصلاح انتظار استيراد الهوية؛ لا يوجد إثبات حديث لجدول دوري كامل واستعادة مدارة مستقلة تشمل DB والمرفقات والهوية. |
+| R01 | PARTIAL | مقارنة فعلية محدودة متكافئة للطلبات الدافئة؛ لا اعتماد للسعة أو تحسن البداية الباردة، والحصة ما زالت محدودة. |
+| R02 | PARTIAL | القبول التقني السابق محفوظ؛ الاعتماد المحاسبي النهائي للمختص معلق. لم تتغير القوائم أو الحسابات المالية. |
 
-- Every ordinary Drizzle statement now requires an authenticated agency scope and binds its connection with transaction-local `app.current_agency_id`. Explicit transactions bind once. Failed statements roll back before releasing the connection.
-- Authentication creates an empty request-local lease synchronously before its first await. It grants the tenant only after identity, membership, subscription and feature checks pass. No cross-request authorization cache is introduced. Lazy query builders execute inside their explicit scope.
-- Global platform and scheduled work require separate explicit authorization, then use `ADMIN_DATABASE_URL`; ordinary missing context never selects that connection. Platform authorization checks the current Firebase user, including disabled/deleted accounts. Public registration bootstraps only its newly generated agency through the restricted role.
-- Custom migration **0017** applies forced restrictive policies to all 59 business tables: direct tenant columns, the agency's own ID, and ticket coupons through their parent ticket. Nullable legacy idempotency keys are service-only. The seven shared GOSI reference rows are readable; runtime writes are denied. Unknown public tables abort activation for classification.
-- The trusted DDL role is the only global policy exception, captured as an actual PostgreSQL role, never a client-settable bypass flag. Runtime must not own tables or inherit that role. Activation also revokes runtime TRUNCATE/REFERENCES/TRIGGER and public-schema CREATE.
-- **Do not run 0017 against an existing serving environment before the context-aware runtime is deployed and verified.** Fresh empty targets apply the complete migration chain before receiving traffic. Existing Preview activation is a fixed-operation endpoint, requiring a fresh platform identity and the exact approved Preview project, Firebase project and build ID. It never accepts SQL or changes financial rows.
-- Activate only after the approved alias serves this runtime. Then verify the runtime role, all restrictive policies, missing/wrong context, A/B APIs and UI, valid administration/onboarding/jobs, and unchanged financial snapshots. An older boot cannot override the new restrictive policies by reinstalling its permissive policy.
-- After activation, rollback may only use a context-aware runtime. Never restore the previous fail-open policy to make an old deployment work.
+## النسخة المتاحة للاختبار
 
-## Validation recorded so far
+- الرابط: https://masarat-erp-preview-1339.vercel.app
+- معرّف البناء: `readiness-560aa814`.
+- مصدر التطبيق: `560aa8145d5c443c15c2183caa5fb9df5387f051`.
+- نشر التطبيق: `dpl_GYRMyB9AkGNcTL84kboX1pt96vJc`، على المشروع `prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW`، ببيئة Preview.
+- طابقت 849 ملف مصدر في النشر الفعلي مع المصدر المثبت، بلا اختلاف، وفُحص معرّف البناء داخل الأصول المخدومة. نجح البناء وفحصا التخزين الخاص ومخزن مراجعة القوائم.
+- جرى التأكد مجددًا من بقاء الرابط المعتمد على هذا النشر بعد مهام الفحص الثابتة. تلك المهام ليست نسخًا من التطبيق للإطلاق.
 
-- Isolated PostgreSQL tests exercise the actual Drizzle Neon adapter using local PostgreSQL transport, a distinct non-owner/NOBYPASSRLS runtime role and a single reused connection. All 59 business tables deny unbound reads; positive A/B rows test tenant reads, cross-tenant write rejection, idempotency, and parent-owned coupons. HTTP continuations and concurrent requests test context separation. Explicit service scopes, failed authentication and onboarding are covered.
-- Initial full regression: 157 files passed; five files had 25 failures. Six failures were outdated platform identity mocks; sixteen were an obsolete context mock. Three UI test failures were reproduced on unchanged HEAD: two fixed dates became equal to the default at the new year; one assertion used an old aging heading. Only the test fixtures/assertions changed. The five files subsequently passed all 106 tests. The expanded strict runtime suite passed 11 tests.
-- Settings support/VAT/quote/document views now select only their response fields in SQL, without fetching SMTP/ZATCA secret columns. Context authorization and role checks remain uncached. Live performance must be assessed from the saved matched samples, not inferred from source changes.
-- Live baseline: eight read-only financial requests across existing A/B accounts, and twelve serial settings requests (context/document/VAT, same account). No financial or account writes. Provider metrics are retained separately for actual comparison after rollout.
+## إصلاح العزل والتحقق منه
 
-## Resource progress and remaining evidence
+أنشأت المصادقة نطاقًا فارغًا خاصًا بكل طلب قبل أول انتظار غير متزامن، ومنحت سياق الوكالة بعد اكتمال التحقق من الهوية والعضوية والاشتراك والصلاحيات. أصبح كل استعلام عادي مرتبطًا باتصال ومعاملة تضبط `app.current_agency_id` محليًا؛ ويُرفض الاستعلام بلا سياق. تُنفّذ الاستعلامات المؤجلة داخل النطاق أيضًا. لا توجد نتيجة تخويل مخبّأة بين الطلبات.
 
-- Created empty Vercel project `masarat-erp-production-ready` (`prj_gSsMujVrVG7qR1irzbuVLbIYvQAd`), with no Git link or deployment.
-- Created independent Neon `purple-frost-73503353` / Vercel store `store_hpWE7IotLLLixg9l`, verified `free_v3` / Free / no payment method required. Connected only to the new project, as sensitive ADMIN-prefixed variables for Preview and Production. No business data copied. Schema/runtime-role initialization and inventory are still pending; resource creation alone is not a clean-production PASS.
-- Created independent private Blob store `store_jSFScZpGXVpsDeET`. Empty provider inventory; application binding and credential isolation still pending.
-- Firebase CLI has no owner session. A fresh official authorization session was requested; the first link failed `invalid_request: Unable to verify client`, and a new session was generated. Independent production/restore identities remain unproved.
-- Managed periodic backup and full managed recovery remain OPEN. The previously recorded 9.919-second local/emulator rehearsal remains local evidence only, not managed recovery acceptance. A feature-branch workflow cannot prove a periodic default-branch schedule while PR #26 must remain unmerged.
-- Latest pre-test Hobby CPU: 3.4040025 / 4 hours (85.1000625%), 35m45.591s remaining, rolling window 2026-12-02 06:44:09.671 UTC through 2027-01-01 06:44:09.672 UTC. No load test is authorized on the shared Preview.
+أصبحت إدارة المنصة والمهام المجدولة تحتاجان غرضًا صريحًا مصادقًا عليه قبل استخدام اتصال الإدارة. يتحقق مدير المنصة من سجل Firebase الحي، بما فيه التعطيل والحذف. التسجيل العام يهيئ الوكالة الجديدة بسياقها وحده. اتصال المستخدم العادي لا يتحول إلى اتصال إدارة عند غياب السياق.
 
-All live security activation, independent identity, managed periodic/recovery and final accounting gates remain open until actual evidence is attached. Keep PR #26 draft and preserve A/B data.
+أضافت migration **0017** سياسات تقييدية إجبارية للجداول الـ59، بما فيها `agencies` و`idempotency_keys` و`ticket_coupons` عبر التذكرة الأم. صفوف إعادة الطلب القديمة بلا وكالة متاحة للخدمة المصرح بها فقط. بيانات GOSI التأسيسية المشتركة قابلة للقراءة، وتُمنع كتابتها بدور التشغيل. الجدول العام غير المصنف يوقف التفعيل حتى تصنيفه.
+
+الاستثناء العام في السياسة مرتبط بدور PostgreSQL الإداري الحقيقي، وليس بعلم يمكن للعميل ضبطه. فُحص أن دور التشغيل لا يملك الجداول، ولا يرث الإدارة، ولا يملك BYPASSRLS أو CREATEROLE أو CREATEDB. سُحبت منه صلاحية TRUNCATE وما لا يحتاجه من صلاحيات الجداول وإنشاء مخطط public.
+
+نُشر الربط بالسياق أولًا، ثم حُوّل الرابط إلى المرشح المتحقق منه، ثم فُعلت السياسات عبر عملية ثابتة محمية بهوية المدير الحية ومعرّف المشروع وFirebase والبناء. لم يُعدّل التفعيل صفوف الأعمال.
+
+أدلة التنفيذ:
+
+- فحص حي لكل جداول الأعمال: تفعيل RLS وFORCE والسياسة التقييدية وفاعلية RLS على الدور، و**صفر صفوف بلا سياق في الجداول الـ59**.
+- فحص DB مباشر للوكالتين: سجلات المستخدمين والفواتير الخاصة موجودة لكل منهما، وجميع القراءات الأجنبية المفحوصة صفر؛ والسياق غير الموجود يعيد صفرًا. نُفذ بفحص قراءة فقط داخل Vercel، دون إخراج بيانات الاتصال.
+- 18 قراءة API على المرشح، ثم ثماني قراءات مالية بعد التفعيل: تطابقت الفواتير والمجاميع والأرصدة وأعداد القيود مع لقطة التبديل. نجحت أيضًا قراءة إدارة الوكالات المصرح بها بعد التفعيل.
+- فحص واجهة حي بثلاث هويات قائمة: ظهور رقم الفاتورة الخاصة لـA وB، وظهور «الفاتورة غير موجودة» للمستند الأجنبي؛ ونجاح صفحة حجوزات الموظف مع رفض API المالية بـ403. استُخدمت جلسات Firebase صالحة، وجميع قراءات الأعمال حية. عُطّل POST مزامنة الحساب داخل الفحص لمنع كتابة ملفات الحسابات، ولم تُجرَ كتابة مالية. هذا فحص تقني وليس اعتماد UAT مستقلًا نهائيًا أو اختبار طابعة أصلية.
+- نجحت 12 حالة على PostgreSQL معزولة باستخدام محول Drizzle الفعلي ونقل محلي، ودور محدود واتصال واحد معاد الاستخدام: سياق مفقود وخاطئ، تزامن A/B، الصلاحيات والهوية المعطلة، الجداول التابعة، التسجيل الجديد، استمرار الترحيل المتزن وإعادة طلبه بقيد واحد، ورفض الترحيل بلا سياق أو بسياق مخالف.
+- الجولة الواسعة الأولى: 157 ملفًا ناجحًا وخمسة ملفات بها 25 إخفاقًا. عولجت محاكاة سياق قديمة ومحاكاة بريد المدير الحي، وثلاثة إخفاقات اختبارات واجهة أُعيد إنتاجها على المصدر السابق غير المعدّل: تاريخ ثابت صار مساويًا للتاريخ الافتراضي مع السنة الجديدة، وعنوان تقادم قديم. لم تتغير واجهة R02. نجحت إعادة الملفات الخمسة، **106 اختبارات**. ونجح TypeScript.
+
+**قيد التشغيل والرجوع:** بعد التفعيل يُستخدم كود يدعم السياق فقط. لا تُستعد سياسة القراءة المفتوحة لتشغيل نسخة قديمة. قد تُرفض الاتصالات أو النسخ القديمة غير المرتبطة بالسياق؛ يلزم جرد المستهلكين القدامى قبل أي إطلاق. إثبات PASS هنا يخص المعاينة المعتمدة ودور تشغيلها، ولا يعتمد مشاريع الاختبار القديمة كإنتاج.
+
+## الموارد المستقلة والتوقف الآمن
+
+- مشروع Vercel فارغ: `masarat-erp-production-ready` / `prj_gSsMujVrVG7qR1irzbuVLbIYvQAd`، بلا ربط Git وبلا نشر؛ أُثبت أن قائمة نشره فارغة.
+- Neon مستقل: `purple-frost-73503353` / `store_hpWE7IotLLLixg9l`، بخطة `free_v3` / Free، دون وسيلة دفع مطلوبة. رُبط بالمشروع الجديد فقط بمفاتيح ADMIN حساسة لـPreview وProduction. لم تنفذ تهيئة المخطط أو دور التشغيل؛ لذلك لا يوجد اعتماد لجرد نظافة قاعدة الإنتاج.
+- Blob خاص مستقل: `store_jSFScZpGXVpsDeET`، رُبط بالمشروع الجديد فقط بمفتاح حساس. أعاد المورد صفر ملفات عند إنشائه. لم يُعتمد إثبات ثنائي الاتجاه للمفاتيح أو اتصال التطبيق بالمخزن الجديد.
+- Firebase المستقل لم يُجهز: فشل اعتماد CLI الرسمي مرتين، برسالة `invalid_request: Unable to verify client` ثم خطأ OAuth. لم تُنقل هوية staging إلى الإنتاج.
+- رفض Vercel CLI تشغيل أول نشر كـPreview للمشروع الجديد، وأفاد بأن أول نشر يخصص لـProduction. لم نتبع اقتراح `--prod` لأن المستخدم يمنع نشر Production. لهذا توقفت مهمة التهيئة قبل تنفيذ SQL. أزيل متغيرا التهيئة المؤقتان غير المستخدمين من Preview المشروع الجديد، وبقيت مفاتيح Neon وBlob الأساسية حساسة.
+- أُعدت أدوات تهيئة هدف فارغ وفحص حدود الاتصال، لكنها لا تمنح PASS دون تشغيلها وأدلتها. لم تُنقل أرصدة أو معاملات A/B، ولم تُحذف أو تُعدل في المعاينة.
+- فحص مخزن المعاينة أنشأ ملفًا هندسيًا مؤقتًا وتحقق من قراءته المصرح بها ورفض غير الموقعة بـ403. بعد توقف الوجهة الجديدة، أُزيل الملف نفسه بعد مطابقة المسار وبصمة المحتوى. لم يُحذف مرفق أعمال.
+
+المطلوب لإكمال هذه البوابة هو وصول إداري مباشر صالح إلى Neon لتهيئة المورد دون نشر Production، واستعادة تفويض Google صالح لإنشاء هوية Firebase مستقلة، ثم جرد فعلي كامل وإثبات الاتصال والمفاتيح والمرفقات بين البيئتين. لا تُستخدم قيم أسرار staging أو بيانات A/B كتأسيس للإنتاج.
+
+## النسخ والتعافي
+
+أُصلح انتظار محاكي الهوية: فتح المنفذ أو قراءة الإعدادات لا يثبت اكتمال استيراد الحسابات. ينتظر الفحص عدد الحسابات الفعلي في التصدير، ويحتسب اكتمال الاستيراد ضمن زمن التعافي.
+
+نجحت الإعادة على PostgreSQL 17 وعميل `pg_dump/pg_restore` 17.12 ومحاكي Firebase Auth 16.0.1، مع قاعدتين ومثيلين جديدين وبيانات اصطناعية فقط:
+
+- 60 جدولًا وسبعة جداول غير فارغة، وتطابق جميع بصمات البيانات.
+- مرفقان متطابقان، ونجاح دخول هويتين مستعادتين.
+- فحص الجداول الـ59 بلا سياق: لا جدول قابل للقراءة؛ ونجاح العزل بعد الاستعادة.
+- آخر كتابة داخل اللقطة موجودة. الكتابة اللاحقة للّقطة مستبعدة عمدًا؛ لا يُدّعى RPO صفر.
+- تهيئة وجهة الاستعادة والتحقق استغرقت **13.835 ثانية محليًا**. لا يُنقل الرقم إلى RTO مدار.
+
+**التعافي المدار والنسخ الدوري الكامل غير مثبتين.** نتائج UAT‑35 القديمة شملت DB وBlob بهوية مشتركة، فلا تعوّض الاستقلال المطلوب. الـworkflow الموجود مكوّن قاعدة بيانات فقط، ويتخطى غياب السر، ولا يثبت حزمة كاملة للمرفقات والهويات أو تشغيلًا دوريًا حديثًا. لا تُضبط له أسرار إنتاج أو تُرفع نسخة إنتاج نصية قبل تجهيز مسار نسخ مشفر وإثبات صلاحية جرد غير محجوب بـRLS. الجدول المجدول على GitHub يعمل من الفرع الافتراضي؛ لم يُدمج PR #26 أو يُفعّل بديل غير معتمد.
+
+عند طوارئ المعاينة: أوقف الكتابة حسب إجراء التشغيل المعتمد، واحتفظ بنقطة الاستعادة والسجلات، واستعد في وجهة معزولة؛ أعد جرد الجداول والبصمات والمرفقات والهويات والأرصدة والسياسات والصلاحيات، ثم تحقق من آخر كتابة قبل تحويل أي رابط. لا يُعتمد إجراء إطلاق أو SLO مدار حتى تنفيذ التمرين المدار كاملًا واعتماد RTO/RPO وفترة النسخ.
+
+## R01 وR02
+
+قراءة الحصة قبل فحوص الاستئناف: **85.3478%**، مستخدم `3.41391278 / 4` ساعات، والمتبقي نحو **35 دقيقة و10 ثوانٍ**. نافذة القياس من 2 ديسمبر 2026 12:05:04.549 UTC إلى 1 يناير 2027 12:05:04.550 UTC، خطة Hobby مع منع تجاوز الحصة.
+
+اختير `/api/settings` من المسارات الأعلى استهلاكًا. أصبحت عروض support/VAT/quote/document تسقط الحقول المطلوبة في SQL دون تحميل أسرار SMTP وZATCA. أُجريت مقارنة فعلية: 12 طلبًا متتابعًا لكل نسخة، بالحساب نفسه والمحتوى نفسه والمنطقة `iad1` والعروض نفسها، مع استبعاد ثلاث طلبات إحماء ومقارنة تسعة طلبات دافئة:
+
+| القياس | قبل | بعد |
+| --- | ---: | ---: |
+| متوسط CPU الفعلي من Vercel | 19.33 ms | 15.78 ms |
+| وسيط CPU | 19 ms | 14 ms |
+| متوسط مدة الدالة لدى Vercel | 36.11 ms | 36.22 ms |
+| متوسط زمن العميل | 202.57 ms | 237.99 ms |
+
+وفي نافذة القياس الحديثة المحتوية على الفحص التقني، تصدّر عرض تفاصيل الفاتورة بـ1473 ms CPU لأربع استدعاءات، ثم API التفاصيل بـ1116 ms لستة، ثم `/api/settings` بـ264 ms لخمسة. هذه مجاميع لم تفصل البدايات الباردة عن الدافئة، ولا تُعامل كحمل إنتاج أو كعينة المقارنة الدافئة. بقيت تلك المسارات مرشحة لمتابعة البدايات الباردة دون إعادة تصميم القوائم المقبولة.
+
+انخفض متوسط CPU في هذه العينة **18.39%**. لا يعني ذلك تحسن كل أزمنة الاستجابة؛ لم تتحسن مدة الدالة، وازداد زمن العميل. لا تصلح طلبات البداية الباردة للمقارنة هنا، ولا توجد شهادة سعة من هذه العينة الصغيرة. لم يُنفذ ضغط على المعاينة المشتركة أو تُشترَ ترقية. بقيت متابعة المسارات الأعلى والبدايات الباردة ضمن R01، دون إعادة تصميم R02 المقبول.
+
+إطار R02 المعتمد للتطوير هو **IFRS للمنشآت الصغيرة والمتوسطة**. بقي القبول التقني السابق محفوظًا؛ لم تُعدّل الحسابات أو تصميم القوائم. يبقى اعتماد المختص المحاسبي وإعادة قبول المستخدم مستقليْن، ولا يُعلن امتثال أو إطلاق نهائي قبل استيفاء البوابات الحرجة.

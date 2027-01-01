@@ -1,3 +1,5 @@
+> **آخر متابعة، 1 يناير 2027: NO-GO.** إصلاح العزل منشور على `readiness-560aa814`. [النتائج الحالية وحدودها](production-clean/2027-01-01-security-rollout.md). السجل السابق أدناه محفوظ بتاريخ فحوصه.
+
 # Masarat ERP — Production Readiness Report
 
 > متابعة الجاهزية الحالية: [UAT-40](uat-40-consolidated-followup.md). أحدث قبول مستخدم UAT-39: 14 PASS وحالة PARTIAL واحدة من 15؛ R01 وR02 مفتوحتان وقرار الإطلاق NO-GO. السجل التاريخي أدناه لا يعتمد مصدرًا للإنتاج.

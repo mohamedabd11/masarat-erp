@@ -92,7 +92,7 @@ async function startAuth(name, dump) {
     hub: { host: '127.0.0.1', port: await loopbackPort() },
     logging: { host: '127.0.0.1', port: await loopbackPort() }, singleProjectMode: true,
   } }));
-  const env = { PATH: process.env.PATH, HOME: root, XDG_CONFIG_HOME: root, CI: '1', NO_UPDATE_NOTIFIER: '1' };
+  const env = { PATH: process.env.PATH, XDG_CONFIG_HOME: root, CI: '1', NO_UPDATE_NOTIFIER: '1' };
   const base = ['--project', project, '--config', config, '--non-interactive'];
   const args = ['emulators:start', '--only', 'auth', ...base];
   if (dump) args.push('--import', dump);
@@ -120,8 +120,22 @@ async function startAuth(name, dump) {
   process.env.FIREBASE_AUTH_EMULATOR_HOST = host;
   const app = initializeApp({ projectId: project }, name);
   cleanups.push(() => deleteApp(app));
+  const auth = getAuth(app);
+  if (dump) {
+    // The listening socket/config endpoint can be ready before account import.
+    // Count the actual exported users; include import completion in recovery time.
+    const metadata = JSON.parse(await fs.readFile(path.join(dump, 'firebase-export-metadata.json'), 'utf8'));
+    const accounts = JSON.parse(await fs.readFile(path.join(dump, metadata.auth.path, 'accounts.json'), 'utf8'));
+    let count = -1;
+    for (let attempt = 0; attempt < 80; attempt++) {
+      count = (await auth.listUsers()).users.length;
+      if (count >= accounts.users.length) break;
+      await delay(250);
+    }
+    assert.equal(count, accounts.users.length, 'Restored Auth import did not finish');
+  }
   return {
-    auth: getAuth(app),
+    auth,
     exportTo: target => run(firebaseBin, ['emulators:export', target, ...base], { cwd: root, env }),
     stop,
     async signIn(user) {
