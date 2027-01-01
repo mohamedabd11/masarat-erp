@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "environment": "production",
   "dataPolicy": "fresh-empty",
-  "sourceCommit": null,
+  "sourceCommit": "560aa8145d5c443c15c2183caa5fb9df5387f051",
   "copyPreviewDatabase": false,
   "copyPreviewIdentities": false,
   "copyPreviewObjects": false,
   "automaticBusinessSeeds": false,
   "resourceIds": {
-    "vercelProjectId": null,
-    "firebaseProjectId": null,
-    "neonProjectId": null,
+    "vercelProjectId": "prj_gSsMujVrVG7qR1irzbuVLbIYvQAd",
+    "firebaseProjectId": "masarat-erp-production",
+    "neonProjectId": "purple-frost-73503353",
     "neonEndpointId": null,
-    "blobStoreId": null
+    "blobStoreId": "store_jSFScZpGXVpsDeET"
   }
 }

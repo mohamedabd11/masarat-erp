@@ -145,12 +145,16 @@
       "crossEnvironmentCredentialProof": "NOT_RUN"
     },
     "firebase": {
-      "independentProjectCreated": false,
-      "ownerCliAuthorization": "FAILED_TWICE",
+      "independentProjectCreated": true,
+      "ownerCliAuthorization": "NOT_AUTHENTICATED",
       "reportedErrors": [
         "invalid_request: Unable to verify client",
         "An OAuth error occurred during sign in"
-      ]
+      ],
+      "projectId": "masarat-erp-production",
+      "creationEvidenceSource": "Owner report; remote project verification pending",
+      "liveProjectVerified": false,
+      "publicProjectIdBoundOnlyToIndependentVercelTarget": true
     },
     "initializationBlocker": "Vercel CLI refused first Preview deployment for a project with no deployments; no Production deployment was authorized or created",
     "importsFromAB": false
@@ -469,5 +473,46 @@
     "productionDeployment": false,
     "paidServices": false,
     "decision": "NO-GO"
+  },
+  "firebaseProductionSetup": {
+    "capturedAt": "2027-01-01T14:04:40.624003+00:00",
+    "projectId": "prj_gSsMujVrVG7qR1irzbuVLbIYvQAd",
+    "projectName": "masarat-erp-production-ready",
+    "firebaseProjectId": "masarat-erp-production",
+    "firebaseCreationEvidence": "OWNER_REPORT_ONLY",
+    "firebaseManagementAuthorization": "MISSING",
+    "firebaseServerCredentialConfigured": false,
+    "publicProjectIdSaved": true,
+    "otherExistingVariablesUnchanged": true,
+    "deploymentCount": 0,
+    "fullSdkConfiguration": "PENDING",
+    "managedAuthInventory": "NOT_RUN",
+    "previewAccountsOrKeysCopied": false,
+    "previewModified": false,
+    "releaseDecision": "NO-GO",
+    "negativeGuardChecks": [
+      {
+        "case": "missing-credential",
+        "deniedBeforeSdkInitialization": true,
+        "status": "PASS_GUARD_ONLY"
+      },
+      {
+        "case": "staging-credential",
+        "deniedBeforeSdkInitialization": true,
+        "status": "PASS_GUARD_ONLY"
+      },
+      {
+        "case": "emulator",
+        "deniedBeforeSdkInitialization": true,
+        "status": "PASS_GUARD_ONLY"
+      }
+    ],
+    "browserAttempt": {
+      "status": "TOOL_TIMEOUT",
+      "usablePageObserved": false,
+      "signInStateObserved": false,
+      "credentialsEntered": false,
+      "firebaseSettingsChanged": false
+    }
   }
 }
