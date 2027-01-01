@@ -189,10 +189,13 @@ async function verifyRestored(destination, restoredAuth, files) {
   const missingContext = [];
   try {
     // The exact treatment of an absent scope is recorded, independently of the app's guards.
-    for (const table of ['users', 'documents', 'journal_entries', 'financial_statement_reviews']) {
+    const business = (await inventory(destination.pool)).filter(row => row.table !== 'gosi_rate_periods');
+    assert.equal(business.length, 59);
+    for (const { table } of business) {
       const { rows } = await tx.query(`SELECT count(*)::int AS count FROM ${table}`);
       if (rows[0].count > 0) missingContext.push(table);
     }
+    assert.deepEqual(missingContext, [], 'Restored runtime must deny every unbound business read');
     for (const fixture of fixtures) {
       const identity = await restoredAuth.signIn(fixture);
       await tx.query('BEGIN');
@@ -277,6 +280,8 @@ async function main() {
     cleanTables: clean.length,
     cleanBusinessRows: 0,
     referenceRows: Number(referenceRows[0]?.rows ?? 0),
+    unboundBusinessTablesChecked: 59,
+    forcedBusinessTables: clean.filter(row => row.table !== 'gosi_rate_periods' && row.forced_rls).length,
     forcedTenantTables: clean.filter(row => row.tenant_owned && row.forced_rls).length,
     tenantTablesWithoutForcedRls: clean.filter(row => row.tenant_owned && !row.forced_rls).map(row => row.table),
     restoredTableDigests: Object.keys(before).length,
