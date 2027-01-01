@@ -345,5 +345,129 @@
   },
   "productionDeploymentCreated": false,
   "paidPlanChanges": false,
-  "mergePerformed": false
+  "mergePerformed": false,
+  "followup": {
+    "capturedAt": "2027-01-01T13:40:28.211697+00:00",
+    "basedOnUserReport": {
+      "buildId": "readiness-560aa814",
+      "previousCommit": "20c9794",
+      "accountantBOwnInvoices": "PASS",
+      "priorBalancesMatched": "PASS",
+      "platformAdminDenied403": "PASS",
+      "independentABIsolation": "PARTIAL",
+      "reason": "Laptop unavailable; independent A/B test not repeated"
+    },
+    "directInitialization": {
+      "status": "BLOCKED",
+      "reason": "NEON_OWNER_API_AUTHORIZATION_MISSING",
+      "resolverUnitTestsPassed": 5,
+      "livePreflight": {
+        "status": "BLOCKED",
+        "reason": "NEON_OWNER_API_AUTHORIZATION_MISSING",
+        "guardExitCode": 1,
+        "runtimeCredentialFileCreated": false,
+        "managedSqlExecuted": false,
+        "deploymentCreated": false
+      },
+      "resourceVerifiedByVercelStorageApi": true
+    },
+    "firebase": {
+      "ownerAuthorizationAvailable": false,
+      "newOauthLinkAttempted": false,
+      "independentProjectCreated": false,
+      "manualSetupGuide": "2027-01-01-owner-setup.md"
+    },
+    "billing": {
+      "plan": "hobby",
+      "period": {
+        "from": "2026-12-02T13:30:07.571Z",
+        "to": "2027-01-01T13:30:07.571Z"
+      },
+      "usedHours": 3.42902,
+      "includedHours": 4,
+      "percentUsed": 85.7255,
+      "remainingSeconds": 2055.5280000000002,
+      "overage": "blocked"
+    },
+    "observability": {
+      "timeRange": {
+        "start": "2027-01-01T13:12:40.000Z",
+        "end": "2027-01-01T13:32:40.000Z"
+      },
+      "scope": "Provider observation only; no additional application workload generated; mixed live traffic, not a new matched before/after sample",
+      "topRoutes": [
+        {
+          "dimensions": {
+            "route": "/api/auth/sync",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 2128,
+            "invocations": 10,
+            "duration": 13474
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/[locale]/dashboard",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 1464,
+            "invocations": 8,
+            "duration": 4423
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/api/settings",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 1345,
+            "invocations": 11,
+            "duration": 2486
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/[locale]/invoices/[id]",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 1054,
+            "invocations": 29,
+            "duration": 2759
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/[locale]/reports/financial-statements",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 1031,
+            "invocations": 2,
+            "duration": 4170
+          }
+        },
+        {
+          "dimensions": {
+            "route": "/[locale]/admin",
+            "deploymentId": "dpl_GYRMyB9AkGNcTL84kboX1pt96vJc"
+          },
+          "values": {
+            "cpu": 1023,
+            "invocations": 2,
+            "duration": 4332
+          }
+        }
+      ]
+    },
+    "runtimeApplicationChanged": false,
+    "newApplicationDeployment": false,
+    "productionDeployment": false,
+    "paidServices": false,
+    "decision": "NO-GO"
+  }
 }

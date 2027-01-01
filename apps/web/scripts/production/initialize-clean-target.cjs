@@ -1,8 +1,9 @@
-// One-off empty-target initialization. Credentials stay in Vercel sensitive env.
-// No application/Production deployment and no import path exist in this script.
+// One-off empty-target initialization. No application deployment or import path.
+// --direct resolves the approved Neon target via its API without a Vercel build.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { Pool } = require('pg');
 const { drizzle } = require('drizzle-orm/node-postgres');
 const { migrate } = require('drizzle-orm/node-postgres/migrator');
@@ -15,16 +16,36 @@ async function inventory(pool) {
   return rows;
 }
 (async()=>{
-  assert.equal(process.env.VERCEL_ENV,'preview');
-  assert.equal(process.env.VERCEL_PROJECT_ID,'prj_gSsMujVrVG7qR1irzbuVLbIYvQAd');
-  assert.equal(process.env.ADMIN_NEON_PROJECT_ID,'purple-frost-73503353');
+  const direct=process.argv.includes('--direct');
   assert.equal(process.env.MASARAT_INITIALIZE_EMPTY_TARGET,'2027-01-01-production-clean');
-  const password=process.env.BOOTSTRAP_RUNTIME_PASSWORD;assert.match(password??'',/^[a-f0-9]{64}$/);
-  const url=new URL(process.env.ADMIN_DATABASE_URL_UNPOOLED||process.env.ADMIN_DATABASE_URL);
+  let resolved, password, credentialPath;
+  if(direct) {
+    assert(!process.env.VERCEL_ENV, 'Direct initialization must run outside a deployment');
+    resolved=await require('./resolve-clean-neon.cjs').resolveCleanNeon(process.env.NEON_API_KEY);
+    credentialPath=process.env.CLEAN_TARGET_CREDENTIALS_FILE;
+    assert(credentialPath&&path.isAbsolute(credentialPath),'An absolute private credential-file path is required');
+    const parent=await fs.stat(path.dirname(credentialPath));
+    assert.equal(parent.mode&0o077,0,'Credential directory must be private (0700)');
+    password=crypto.randomBytes(32).toString('hex');
+  } else {
+    assert.equal(process.env.VERCEL_ENV,'preview');
+    assert.equal(process.env.VERCEL_PROJECT_ID,'prj_gSsMujVrVG7qR1irzbuVLbIYvQAd');
+    assert.equal(process.env.ADMIN_NEON_PROJECT_ID,'purple-frost-73503353');
+    password=process.env.BOOTSTRAP_RUNTIME_PASSWORD;
+  }
+  assert.match(password??'',/^[a-f0-9]{64}$/);
+  const url=new URL(direct?resolved.adminUrl:(process.env.ADMIN_DATABASE_URL_UNPOOLED||process.env.ADMIN_DATABASE_URL));
   url.searchParams.set('sslmode','verify-full');
   admin=new Pool({connectionString:url.href,max:1});
   const before=await inventory(admin);
   assert(before.every(row=>row.table==='gosi_rate_periods'||row.rows===0),'Target must contain no business data BEFORE initialization');
+  if(direct) {
+    // Write once before migration/role creation. A partial failure retains the only
+    // copy of the new runtime password; never overwrite an existing credential.
+    assert.equal((await admin.query('SELECT 1 FROM pg_roles WHERE rolname=$1',[runtimeRole])).rowCount,0,'Runtime role already exists; inspect before resuming');
+    const runtimeUrl=new URL(url.href);runtimeUrl.username=runtimeRole;runtimeUrl.password=password;
+    await fs.writeFile(credentialPath,JSON.stringify({neonProjectId:resolved.projectId,endpointId:resolved.endpointId,runtimeRole,databaseUrl:runtimeUrl.href}),{mode:0o600,flag:'wx'});
+  }
   await migrate(drizzle(admin),{migrationsFolder:path.join(__dirname,'../../drizzle')});
   const [owner]=(await admin.query('SELECT current_user AS name')).rows;
   assert.notEqual(owner.name,runtimeRole);
@@ -63,8 +84,8 @@ async function inventory(pool) {
   } finally {await probe.query('ROLLBACK');probe.release();}
   const after=await inventory(admin);assert.equal(after.length,60);
   assert(after.every(row=>row.table==='gosi_rate_periods'?row.rows===7:row.rows===0),'Privileged final inventory must be clean');
-  console.log(JSON.stringify({event:'clean_target_initialized',capturedAt:new Date().toISOString(),vercelProjectId:process.env.VERCEL_PROJECT_ID,neonProjectId:process.env.ADMIN_NEON_PROJECT_ID,
+  console.log(JSON.stringify({event:'clean_target_initialized',capturedAt:new Date().toISOString(),execution:direct?'direct-no-deployment':'preview-build',vercelProjectId:'prj_gSsMujVrVG7qR1irzbuVLbIYvQAd',neonProjectId:direct?resolved.projectId:process.env.ADMIN_NEON_PROJECT_ID,
     businessRows:0,referenceRows:7,publicTables:60,forcedRestrictedBusinessTables:59,runtimeRestricted:true,rollbackOnlyTenantProof:proof,importsPreviewData:false,
     connectionTemplate:{hostname:url.hostname,port:url.port||'5432',database:decodeURIComponent(url.pathname.slice(1)),username:runtimeRole,sslmode:'verify-full'},tables:after}));
-  await fs.mkdir('public',{recursive:true});await fs.writeFile('public/index.html','<!doctype html><html lang="en"><title>Initialization evidence</title><p>Resource preparation only. No application or Production deployment.</p></html>');
+  if(!direct) {await fs.mkdir('public',{recursive:true});await fs.writeFile('public/index.html','<!doctype html><html lang="en"><title>Initialization evidence</title><p>Resource preparation only. No application or Production deployment.</p></html>');}
 })().catch(error=>{console.error(JSON.stringify({event:'clean_target_initialization_failed',errorType:error.name,code:error.code??null}));process.exitCode=1}).finally(async()=>{await runtime?.end();await admin?.end();});
