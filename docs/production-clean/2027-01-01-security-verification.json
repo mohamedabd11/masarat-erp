@@ -154,7 +154,10 @@
       "projectId": "masarat-erp-production",
       "creationEvidenceSource": "Owner report; remote project verification pending",
       "liveProjectVerified": false,
-      "publicProjectIdBoundOnlyToIndependentVercelTarget": true
+      "publicProjectIdBoundOnlyToIndependentVercelTarget": true,
+      "publicWebSdkConfigBoundOnlyToIndependentVercelTarget": true,
+      "publicAuthProjectBindingVerified": true,
+      "serverCredentialConfigured": false
     },
     "initializationBlocker": "Vercel CLI refused first Preview deployment for a project with no deployments; no Production deployment was authorized or created",
     "importsFromAB": false
@@ -514,5 +517,49 @@
       "credentialsEntered": false,
       "firebaseSettingsChanged": false
     }
+  },
+  "firebaseWebSdkBinding": {
+    "capturedAt": "2027-01-01T14:35:14.813357+00:00",
+    "status": "PASS_CLIENT_CONFIGURATION_ONLY",
+    "firebaseProjectId": "masarat-erp-production",
+    "webAppId": "1:437181979120:web:77daf88d7ccd7f38602535",
+    "webAppRegistrationEvidence": "OWNER_REPORT; app ID format and sender number consistent",
+    "vercelProjectId": "prj_gSsMujVrVG7qR1irzbuVLbIYvQAd",
+    "vercelProjectName": "masarat-erp-production-ready",
+    "targets": [
+      "preview",
+      "production"
+    ],
+    "clientConfigFields": [
+      "NEXT_PUBLIC_FIREBASE_API_KEY",
+      "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+      "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+      "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET",
+      "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
+      "NEXT_PUBLIC_FIREBASE_APP_ID"
+    ],
+    "allSixClientFieldsMatched": true,
+    "managedOnlyEmulatorFlag": "false",
+    "publicAuthProjectRead": {
+      "httpStatus": 200,
+      "projectNumberMatchesSdkSender": true,
+      "declaredAuthDomainPresent": true,
+      "readOnly": true
+    },
+    "priorTargetVariablesUnchanged": true,
+    "primaryPreviewEnvironmentMetadataUnchanged": true,
+    "targetDeploymentCount": 0,
+    "serverCredentialConfigured": false,
+    "managedUserInventory": "NOT_RUN",
+    "clientLogin": "NOT_RUN",
+    "crossProjectTokenRejection": "NOT_RUN",
+    "databaseSqlExecuted": false,
+    "testDataImported": false,
+    "productionDeployment": false,
+    "applicationSourceChanged": false,
+    "releaseDecision": "NO-GO",
+    "sensitiveResourceVariableMetadataUnchanged": true,
+    "privateResourceSecretValuesRead": false,
+    "existingVariableComparisonScope": "IDs, names, types, targets, configuration IDs, branches and creation/update timestamps; sensitive credential values were not read"
   }
 }
