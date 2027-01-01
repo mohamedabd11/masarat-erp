@@ -1,10 +1,13 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
+import { reservePaymentReference } from '@/lib/payment-reference';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { receiptVouchers, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
 import { getNextReceiptNumber, getNextJournalNumber } from '@/lib/invoice-counter';
 import { assertPeriodOpen } from '@/lib/period-lock';
-import { logAudit } from '@/lib/audit';
+import { auditLog } from '@/lib/schema';
 import { checkRateLimit, getClientIp, rateLimitHeaders } from '@/lib/rate-limit';
 import { postOnce } from '@/lib/post-once';
 import { collect, lockReceivable } from '@/lib/collection';
@@ -64,10 +67,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'طريقة الدفع غير صالحة' }, { status: 400 });
     }
 
-    const { result, replayed } = await postOnce(agencyId, 'createReceipt', body, async tx => {
+    const { result } = await postOnce(agencyId, 'createReceipt', body, async tx => {
+      const reference = await reservePaymentReference(tx, agencyId, paymentMethod, body.reference);
       const now   = new Date();
-      const year  = now.getFullYear();
-      const today = now.toISOString().split('T')[0]!;
+      const year  = Number(todayIsoDate(now).slice(0, 4));
+      const today = todayIsoDate(now);
 
       await assertPeriodOpen(agencyId, today, tx);
 
@@ -107,6 +111,7 @@ export async function POST(request: Request) {
         descriptionAr:      `سند قبض ${voucherNumber} — ${receiptCustomerName}`,
         source:             'receipt',
         sourceId:           voucherId,
+        reference,
         isPosted:           true,
         totalDebitHalalas:  amountHalalas,
         totalCreditHalalas: amountHalalas,
@@ -118,14 +123,13 @@ export async function POST(request: Request) {
         { id: crypto.randomUUID(), entryId: jeId, agencyId, accountCode: creditAc.code, accountNameAr: creditAc.ar, accountNameEn: creditAc.en, debitHalalas: 0, creditHalalas: amountHalalas, sortOrder: 2 },
       ]);
 
+      await tx.insert(auditLog).values({ id: crypto.randomUUID(), agencyId, userId: uid, action: 'create', resource: 'receipt_voucher', resourceId: voucherId,
+        after: { voucherNumber, amountHalalas, paymentMethod, customerNameAr, reference }, metadata: { voucherNumber, reference },
+      });
       return { id: voucherId, voucherNumber };
     });
 
-    if (!replayed) await logAudit({
-      agencyId, userId: uid, action: 'create', resource: 'receipt_voucher',
-      resourceId: result.id,
-      after: { voucherNumber: result.voucherNumber, amountHalalas, paymentMethod, customerNameAr },
-    });
+;
 
     return NextResponse.json({ success: true, ...result });
   } catch (err) {

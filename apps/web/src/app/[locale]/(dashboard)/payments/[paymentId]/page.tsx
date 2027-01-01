@@ -2,6 +2,8 @@
 
 export const dynamic = 'force-dynamic';
 
+import { useDocumentPrint } from '@/hooks/useDocumentPrint';
+import { apiFetch as printFetch } from '@/lib/api-client';
 import { useState, useEffect } from 'react';
 import { useLocale } from 'next-intl';
 import { useAuth } from '@masarat/firebase';
@@ -11,6 +13,8 @@ import { PrintableReceiptVoucher } from '@/components/payments/PrintableReceiptV
 import type { ReceiptVoucherData } from '@/components/payments/PrintableReceiptVoucher';
 import { Printer, ArrowRight, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import { useSubscription } from '@/providers/SubscriptionProvider';
+import { useSearchParams } from 'next/navigation';
 
 export default function ReceiptVoucherPage({
   params,
@@ -20,9 +24,16 @@ export default function ReceiptVoucherPage({
   const locale = useLocale();
   const isAr = locale === 'ar';
   const { user } = useAuth();
+  const documentPrint = useDocumentPrint(['payments'], locale, params.paymentId);
+  const [printSnapshot, setPrintSnapshot] = useState('');
   const [data, setData] = useState<ReceiptVoucherData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const { canAccess } = useSubscription();
+  const searchParams = useSearchParams();
+  const requested = searchParams.get('from');
+  const backSection = requested === 'receipt-vouchers' && canAccess('payments') ? 'receipt-vouchers' : requested === 'bookings' && canAccess('bookings') ? 'bookings' : canAccess('payments') ? 'payments' : 'dashboard';
 
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
@@ -119,6 +130,7 @@ export default function ReceiptVoucherPage({
           },
         };
 
+        setPrintSnapshot(JSON.stringify(pay));
         setData(receipt);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'حدث خطأ');
@@ -130,6 +142,16 @@ export default function ReceiptVoucherPage({
     void load();
     return () => { cancelled = true; };
   }, [params.paymentId, isAr, user]);
+
+  function printVoucher() {
+    if (!data) return;
+    void documentPrint.print(async signal => {
+      const fresh = await printFetch<{ payment: { id: string; amountHalalas: number; voucherNumber?: string } }>(`/api/payments/${params.paymentId}`, { signal, cache: 'no-store' });
+      if (fresh.payment.id !== params.paymentId || JSON.stringify(fresh.payment) !== printSnapshot) throw Error('Voucher changed; reload');
+      const element = document.getElementById('receipt-voucher'); if (!element) throw Error('Voucher unavailable');
+      return { element, options: { title: isAr ? (data.isRefund ? 'سند استرداد' : 'سند قبض') : (data.isRefund ? 'Refund Voucher' : 'Receipt Voucher'), agencyName: isAr ? data.agency.nameAr : data.agency.nameEn || data.agency.nameAr, subtitle: `${data.voucherNumber} · SAR` } };
+    });
+  }
 
   if (loading) {
     return (
@@ -143,7 +165,7 @@ export default function ReceiptVoucherPage({
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center flex-col gap-4">
         <p className="text-slate-500">{error || (isAr ? 'السند غير موجود' : 'Voucher not found')}</p>
-        <Link href={`/${locale}/bookings`}>
+        <Link href={`/${locale}/${backSection}`}>
           <Button variant="outline" size="sm">
             <BackIcon size={14} />
             {isAr ? 'العودة' : 'Back'}
@@ -155,16 +177,17 @@ export default function ReceiptVoucherPage({
 
   return (
     <div className="min-h-screen bg-slate-100 py-6">
+      {documentPrint.error && <p role="alert" className="print:hidden text-center text-red-700">{documentPrint.error}</p>}
       {/* Print toolbar — hidden when printing */}
       <div className="print:hidden flex items-center justify-center gap-3 mb-6">
         <Button
-          onClick={() => window.print()}
+          onClick={printVoucher} disabled={documentPrint.busy}
           className="gap-2"
         >
           <Printer size={16} />
           {isAr ? 'طباعة السند' : 'Print Voucher'}
         </Button>
-        <Link href={`/${locale}/bookings`}>
+        <Link href={`/${locale}/${backSection}`}>
           <Button variant="outline" size="sm">
             <BackIcon size={14} />
             {isAr ? 'العودة' : 'Back'}

@@ -1,0 +1,100 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_8bDJoPedZepV76AY9WpK3BRpjRAs",
+  "deploymentUrl": "https://masarat-erp-preview-1339-pqpf6nn3w-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "9592d350b9724b9b55d1f1258871672bfba4b352",
+  "buildId": "uat27-erp-9592d350",
+  "sourceMatchedFiles": 931,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "webTestsPassed": 1349,
+  "webTestFilesPassed": 123,
+  "fullSuiteTestsPassed": 1347,
+  "fullSuiteFilesPassed": 122,
+  "additionalUiTestsPassed": 2,
+  "browserFixtureChecksPassed": 78,
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "settingsHttpStatus": 200,
+  "developerAccessUnauthenticatedStatus": 401,
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "applicationCodeChanged": true,
+  "schemaChanged": false,
+  "productionChanged": false,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicChecks": [
+    {
+      "path": "/api/health",
+      "status": 200
+    },
+    {
+      "path": "/ar/payments",
+      "status": 200
+    },
+    {
+      "path": "/ar/settings?tab=zatca",
+      "status": 200
+    },
+    {
+      "path": "/ar/bookings",
+      "status": 200
+    },
+    {
+      "path": "/ar/help",
+      "status": 200
+    },
+    {
+      "path": "/en/bookings",
+      "status": 200
+    }
+  ],
+  "accessVerification": {
+    "superAdminAccessStatus": 200,
+    "ordinaryAdminAccessStatus": 403,
+    "unauthenticatedAccessStatus": 403,
+    "registrationClosedStatus": 403,
+    "frontendIdentityConfigured": true,
+    "configurationScope": "preview only",
+    "productionChanged": false,
+    "existingUsersChanged": false,
+    "financialOperationsPerformed": false
+  },
+  "readonlyApiVerification": {
+    "ordinaryContextStatus": 200,
+    "ownAccountStatus": 200,
+    "accountStatusMetadataOnly": true,
+    "accountStatusIgnoresForeignSelector": true,
+    "paginatedBookingsStatus": 200,
+    "paginatedBookingShapeVerified": true,
+    "missingBuyerStatus": 404,
+    "missingSupplierPreviewStatus": 404,
+    "financialWritesPerformed": false,
+    "existingUsersChanged": false
+  },
+  "eslint": {
+    "errors": 0,
+    "warnings": 3
+  }
+}

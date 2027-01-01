@@ -2,6 +2,8 @@
 
 export const dynamic = 'force-dynamic';
 
+import { useDocumentPrint } from '@/hooks/useDocumentPrint';
+import { apiFetch as printFetch } from '@/lib/api-client';
 import { useState, useEffect } from 'react';
 import { useLocale } from 'next-intl';
 import { useAuth } from '@masarat/firebase';
@@ -29,6 +31,8 @@ export default function SupplierPaymentVoucherPage({
   const locale = useLocale();
   const isAr   = locale === 'ar';
   const { user } = useAuth();
+  const documentPrint = useDocumentPrint(['supplier_payments'], locale, params.id);
+  const [printSnapshot, setPrintSnapshot] = useState('');
   const [data, setData]       = useState<PaymentVoucherData | null>(null);
   const [journal, setJournal] = useState<VoucherJournal | null>(null);
   const [loading, setLoading] = useState(true);
@@ -50,7 +54,7 @@ export default function SupplierPaymentVoucherPage({
         // ── 1. Load supplier payment record ────────────────────────────────
         const result = await apiFetch<{
           payment: Record<string, unknown>; journal: VoucherJournal | null;
-          correction: typeof correction; eligibleForCorrection: boolean;
+          correction: typeof correction; eligibleForCorrection: boolean; originalPayment: PaymentVoucherData['originalPayment'];
         }>(`/api/supplier-payments/${params.id}`);
         const rec = result.payment;
 
@@ -62,13 +66,16 @@ export default function SupplierPaymentVoucherPage({
 
         // ── 3. Build voucher number ────────────────────────────────────────
         const voucherNumber = (rec['voucherNumber'] as string | undefined)
-          ?? `PV-${new Date().getFullYear()}-${params.id.slice(-6).toUpperCase()}`;
+          ?? '—';
 
         const createdAtVal = rec['createdAt'] as string | undefined;
         const voucher: PaymentVoucherData = {
           voucherNumber,
+          isRefund: rec['isRefund'] === 'true' || !!rec['originalPaymentId'],
+          originalPayment: result.originalPayment,
+          status: String(rec['status'] ?? ''),
           recordId:        params.id,
-          issuedDate:      createdAtVal ? new Date(createdAtVal) : new Date(),
+          issuedDate:      rec['date'] ? new Date(String(rec['date']) + 'T12:00:00Z') : createdAtVal ? new Date(createdAtVal) : new Date(),
           amountHalalas:   (rec['amountHalalas'] as number | undefined) ?? 0,
           paymentMethod:   (rec['method'] as string | undefined) ?? (rec['paymentMethod'] as string | undefined) ?? 'cash',
           reference:       (rec['reference'] as string | undefined) || undefined,
@@ -89,6 +96,7 @@ export default function SupplierPaymentVoucherPage({
           },
         };
 
+        setPrintSnapshot(JSON.stringify([result.payment, result.originalPayment]));
         setData(voucher);
         setJournal(result.journal);
         setCorrection(result.correction);
@@ -121,6 +129,16 @@ export default function SupplierPaymentVoucherPage({
     } finally { setBusy(false); }
   }
 
+  function printVoucher() {
+    if (!data) return;
+    void documentPrint.print(async signal => {
+      const fresh = await printFetch<{ payment: { id: string; amountHalalas: number }; originalPayment: PaymentVoucherData['originalPayment'] }>(`/api/supplier-payments/${params.id}`, { signal, cache: 'no-store' });
+      if (fresh.payment.id !== params.id || JSON.stringify([fresh.payment, fresh.originalPayment]) !== printSnapshot) throw Error('Voucher changed; reload');
+      const element = document.getElementById('payment-voucher'); if (!element) throw Error('Voucher unavailable');
+      return { element, options: { title: isAr ? (data.isRefund ? 'سند استرداد مبلغ مصروف' : 'سند صرف') : (data.isRefund ? 'Payment Refund Voucher' : 'Payment Voucher'), useContentHeading: true } };
+    });
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center">
@@ -133,7 +151,7 @@ export default function SupplierPaymentVoucherPage({
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center flex-col gap-4">
         <p className="text-slate-500">{error || (isAr ? 'السند غير موجود' : 'Voucher not found')}</p>
-        <Link href={`/${locale}/bookings`}>
+        <Link href={`/${locale}/supplier-payments`}>
           <Button variant="outline" size="sm">
             <BackIcon size={14} />
             {isAr ? 'العودة' : 'Back'}
@@ -145,13 +163,14 @@ export default function SupplierPaymentVoucherPage({
 
   return (
     <div className="min-h-screen bg-slate-100 py-6">
+      {documentPrint.error && <p role="alert" className="print:hidden text-center text-red-700">{documentPrint.error}</p>}
       {/* Print toolbar */}
       <div className="print:hidden flex items-center justify-center gap-3 mb-6">
-        <Button onClick={() => window.print()} className="gap-2">
+        <Button onClick={printVoucher} disabled={documentPrint.busy} className="gap-2">
           <Printer size={16} />
-          {isAr ? 'طباعة سند الصرف' : 'Print Payment Voucher'}
+          {isAr ? (data.isRefund ? 'طباعة سند الاسترداد' : 'طباعة سند الصرف') : (data.isRefund ? 'Print Payment Refund' : 'Print Payment Voucher')}
         </Button>
-        <Link href={`/${locale}/bookings`}>
+        <Link href={`/${locale}/supplier-payments`}>
           <Button variant="outline" size="sm">
             <BackIcon size={14} />
             {isAr ? 'العودة' : 'Back'}

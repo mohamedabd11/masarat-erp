@@ -1,0 +1,725 @@
+{
+  "teamId": "team_c4TrdGnWLAqAGuT9scWsdfUQ",
+  "plan": "hobby",
+  "paidUpgrade": false,
+  "costPolicy": "free resources only; no paid subscription or automatic upgrade",
+  "loadOrRestoreExecuted": true,
+  "syntheticOnly": true,
+  "existingAgencyDataCopied": false,
+  "newDeploymentsCreated": true,
+  "resources": {
+    "load": {
+      "projectName": "masarat-uat35-isolated",
+      "projectId": "prj_NRQBp5qMOaFqsC57Rt8H0gsm2ivT",
+      "privateBlobStoreId": "store_ECsZFB774kjUmLOp",
+      "blobAccess": "private",
+      "environment": "preview",
+      "gitConnected": false,
+      "database": {
+        "projectId": "fragrant-dew-51640886",
+        "endpointId": "ep-proud-art-bmb632vl",
+        "connectionVerified": true,
+        "publicTables": 59,
+        "plan": "Free",
+        "available": true,
+        "marketplaceResourceId": "store_gCuUT6DdswWZsqIX",
+        "environment": "preview",
+        "schemaInitialized": true,
+        "dataCopied": false,
+        "authProviderReplaced": false,
+        "runtimeRole": "masarat_uat35_runtime",
+        "runtimeSuperuser": false,
+        "runtimeBypassRls": false,
+        "forcedRlsTables": 55,
+        "businessRowsEmpty": false,
+        "syntheticCustomers": 1000,
+        "paymentRows": 1,
+        "postedJournalEntries": 3
+      },
+      "firebaseProject": "masarat-staging",
+      "applicationDeployed": true,
+      "firebaseScope": "shared test authentication explicitly accepted by user; previous A/B users untouched",
+      "firebaseServerCredentialConfigured": true,
+      "buildId": "uat35-load-1cb142bb",
+      "deploymentId": "dpl_6ZV3acdDqhpAYXBDF8ipVVhqoXUY",
+      "deploymentUrl": "https://masarat-uat35-isolated-c5bmwdfd9-masarat-projects.vercel.app"
+    },
+    "restore": {
+      "projectName": "masarat-uat35-restore",
+      "projectId": "prj_S7RhGbf9Phprj41PHYPjrSl55y5t",
+      "privateBlobStoreId": "store_kaDmXEeD6abJW4bF",
+      "blobAccess": "private",
+      "environment": "preview",
+      "gitConnected": false,
+      "database": {
+        "projectId": "billowing-field-76377737",
+        "endpointId": "ep-odd-sun-bmk4y1m2",
+        "connectionVerified": true,
+        "publicTables": 59,
+        "plan": "Free",
+        "available": true,
+        "marketplaceResourceId": "store_gYaGaNVULof1LrD6",
+        "environment": "preview",
+        "schemaInitialized": true,
+        "dataCopied": true,
+        "authProviderReplaced": false,
+        "runtimeRole": "masarat_uat35_runtime",
+        "runtimeSuperuser": false,
+        "runtimeBypassRls": false,
+        "businessRowsEmpty": false,
+        "syntheticCustomers": 1000,
+        "paymentRows": 1,
+        "postedJournalEntries": 3
+      },
+      "firebaseProject": "masarat-staging",
+      "applicationDeployed": true,
+      "firebaseScope": "shared test authentication explicitly accepted by user; previous A/B users untouched",
+      "firebaseServerCredentialConfigured": true,
+      "buildId": "uat35-restore-1cb142bb",
+      "deploymentId": "dpl_2vGMhUQiNQufoDHVGJ4x68QbKXpK",
+      "deploymentUrl": "https://masarat-uat35-restore-4acrlmy8e-masarat-projects.vercel.app"
+    }
+  },
+  "remaining": [],
+  "projectSettings": {
+    "framework": "nextjs",
+    "rootDirectory": "apps/web",
+    "nodeVersion": "24.x",
+    "sourceFilesOutsideRootDirectory": true
+  },
+  "acceptanceLimits": {
+    "maxConcurrency": 8,
+    "measuredRequests": 120,
+    "financialWrites": 20,
+    "loadMinutes": 10,
+    "maxSyntheticCustomers": 1000,
+    "stopAtFirstError": true
+  },
+  "neonCreationExplicitlyApprovedByUser": true,
+  "initialDatabaseVerification": {
+    "checkedAt": "2026-12-28T20:52:25.812Z",
+    "queriesReadOnly": true,
+    "distinctProjects": true,
+    "distinctEndpoints": true,
+    "separateFromSharedProjectAndEndpoint": true,
+    "bothEmpty": true,
+    "bothPlansFree": true,
+    "previewOnlyDatabaseAndBlobKeys": true
+  },
+  "latestPreparation": {
+    "checkedAt": "2026-12-28T21:41:42.953Z",
+    "targets": {
+      "load": {
+        "all59TableHashesMatchSnapshot": true,
+        "tables": [
+          {
+            "table": "accounting_periods",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "agencies",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "agency_counters",
+            "rows": 8,
+            "match": true
+          },
+          {
+            "table": "agency_features",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "appointments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "attendance_records",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "audit_log",
+            "rows": 4,
+            "match": true
+          },
+          {
+            "table": "bank_accounts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bank_transactions",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "booking_lines",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "booking_passengers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bookings",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bsp_adjustments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bsp_billings",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "chart_of_accounts",
+            "rows": 96,
+            "match": true
+          },
+          {
+            "table": "cheques",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "cost_centers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "customer_messages",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "customers",
+            "rows": 1000,
+            "match": true
+          },
+          {
+            "table": "departments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "documents",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "employee_contracts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "employee_terminations",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "employees",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "eosb_accruals",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "eosb_employee_provisions",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "exchange_rates",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "gosi_rate_periods",
+            "rows": 7,
+            "match": true
+          },
+          {
+            "table": "group_trip_members",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "group_trips",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "idempotency_keys",
+            "rows": 6,
+            "match": true
+          },
+          {
+            "table": "invoices",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "journal_entries",
+            "rows": 3,
+            "match": true
+          },
+          {
+            "table": "journal_lines",
+            "rows": 6,
+            "match": true
+          },
+          {
+            "table": "leave_balances",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "leave_requests",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payment_plan_installments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payment_plans",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payments",
+            "rows": 1,
+            "match": true
+          },
+          {
+            "table": "payslips",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "pnr_records",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "provider_credentials",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "provider_sync_log",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "quotes",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "receipt_vouchers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "recurring_invoices",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_advance_installments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_advances",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_payments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "service_types",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "shifts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "supplier_payments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "suppliers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "ticket_coupons",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "tickets",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "travel_events",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "users",
+            "rows": 4,
+            "match": true
+          },
+          {
+            "table": "zatca_developer_documents",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "zatca_profiles",
+            "rows": 0,
+            "match": true
+          }
+        ],
+        "paymentRows": 1
+      },
+      "restore": {
+        "all59TableHashesMatchSnapshot": true,
+        "tables": [
+          {
+            "table": "accounting_periods",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "agencies",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "agency_counters",
+            "rows": 8,
+            "match": true
+          },
+          {
+            "table": "agency_features",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "appointments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "attendance_records",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "audit_log",
+            "rows": 4,
+            "match": true
+          },
+          {
+            "table": "bank_accounts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bank_transactions",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "booking_lines",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "booking_passengers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bookings",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bsp_adjustments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "bsp_billings",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "chart_of_accounts",
+            "rows": 96,
+            "match": true
+          },
+          {
+            "table": "cheques",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "cost_centers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "customer_messages",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "customers",
+            "rows": 1000,
+            "match": true
+          },
+          {
+            "table": "departments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "documents",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "employee_contracts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "employee_terminations",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "employees",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "eosb_accruals",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "eosb_employee_provisions",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "exchange_rates",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "gosi_rate_periods",
+            "rows": 7,
+            "match": true
+          },
+          {
+            "table": "group_trip_members",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "group_trips",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "idempotency_keys",
+            "rows": 6,
+            "match": true
+          },
+          {
+            "table": "invoices",
+            "rows": 2,
+            "match": true
+          },
+          {
+            "table": "journal_entries",
+            "rows": 3,
+            "match": true
+          },
+          {
+            "table": "journal_lines",
+            "rows": 6,
+            "match": true
+          },
+          {
+            "table": "leave_balances",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "leave_requests",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payment_plan_installments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payment_plans",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "payments",
+            "rows": 1,
+            "match": true
+          },
+          {
+            "table": "payslips",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "pnr_records",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "provider_credentials",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "provider_sync_log",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "quotes",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "receipt_vouchers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "recurring_invoices",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_advance_installments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_advances",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "salary_payments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "service_types",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "shifts",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "supplier_payments",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "suppliers",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "ticket_coupons",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "tickets",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "travel_events",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "users",
+            "rows": 4,
+            "match": true
+          },
+          {
+            "table": "zatca_developer_documents",
+            "rows": 0,
+            "match": true
+          },
+          {
+            "table": "zatca_profiles",
+            "rows": 0,
+            "match": true
+          }
+        ],
+        "paymentRows": 1
+      }
+    },
+    "newPaymentPostingOnRestoredReplay": false,
+    "complete": true
+  },
+  "firebaseSharingExplicitlyAcceptedByUser": true,
+  "completedScope": "bounded developer load and full application-data/blob restore with shared test Firebase; no independent Firebase DR or agreed SLA",
+  "limitations": [
+    "Firebase identities were retained in the shared test project, not restored to an independent identity service",
+    "Observed load is small (64 read samples; at most 8 client workers), not production capacity or SLA acceptance",
+    "Paper/native long-print acceptance and historic accountant approval remain outside this exercise"
+  ]
+}

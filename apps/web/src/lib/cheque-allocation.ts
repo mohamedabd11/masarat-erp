@@ -72,6 +72,8 @@ export async function createChequeVoucher(tx: Tx, input: Voucher, number: string
   }
   const voucherNumber = voucherNumbers[0]!;
   if (!supplierId) throw new BusinessError('حدد المورد', 422);
+  // A supplier advance is a debit balance in the existing AP control account.
+  // Keep the same signed balance in the supplier ledger so future costs and reversals reconcile.
   const [supplier] = await tx.update(suppliers).set({
     balanceHalalas: sql`${suppliers.balanceHalalas} - ${amountHalalas}`, updatedAt: new Date(),
   }).where(and(eq(suppliers.agencyId, agencyId), eq(suppliers.id, supplierId), eq(suppliers.isActive, true),
@@ -80,7 +82,6 @@ export async function createChequeVoucher(tx: Tx, input: Voucher, number: string
   await tx.insert(supplierPayments).values({
     ...common, voucherNumber, supplierId, supplierName: supplier.name, payeeName: supplier.name,
     expenseCategory: 'supplier', reference: number,
-
   });
   return supplier.name;
 }

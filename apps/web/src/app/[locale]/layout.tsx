@@ -34,6 +34,7 @@ interface LocaleLayoutProps {
 export async function generateMetadata({ params: { locale } }: LocaleLayoutProps): Promise<Metadata> {
   return {
     title: locale === 'ar' ? 'مسارات — نظام إدارة وكالات السفر' : 'Masarat — Travel Agency ERP',
+    icons: { icon: { url: '/logo-mark.svg', type: 'image/svg+xml' } },
   };
 }
 

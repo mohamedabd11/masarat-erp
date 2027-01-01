@@ -13,16 +13,12 @@ import { MasaratLogo } from '@/components/ui/MasaratLogo';
 import { cn } from '@/lib/utils';
 import { Eye, EyeOff, Mail, Lock, ArrowRight } from 'lucide-react';
 
-const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-});
-
-type LoginForm = z.infer<typeof loginSchema>;
+type LoginForm = {email:string;password:string};
 
 export default function LoginPage() {
   const t = useTranslations('auth');
   const locale = useLocale();
+  const loginSchema=z.object({email:z.string().trim().min(1,t('emailRequired')).email(t('emailInvalid')),password:z.string().min(1,t('passwordRequired')).min(6,t('passwordTooShort'))});
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [resetMode, setResetMode] = useState(false);
@@ -95,13 +91,10 @@ export default function LoginPage() {
   const isAr = locale === 'ar';
 
   return (
-    <div className="w-full max-w-sm">
+    <div data-access-form="login" className="w-full min-w-0">
       {/* Logo */}
-      <div className="flex justify-center mb-8 lg:hidden">
-        <MasaratLogo size={140} variant="full" alt={isAr ? 'مسارات — نظام إدارة وكالات السفر' : 'Masarat — Travel Agency ERP'} />
-      </div>
-      <div className="hidden lg:flex justify-center mb-8">
-        <MasaratLogo size={160} variant="full" alt={isAr ? 'مسارات — نظام إدارة وكالات السفر' : 'Masarat — Travel Agency ERP'} />
+      <div className="mb-6 flex justify-center lg:hidden">
+        <MasaratLogo size={100} variant="full" alt={isAr ? 'مسارات' : 'Masarat'} />
       </div>
 
       {resetMode ? (
@@ -169,7 +162,7 @@ export default function LoginPage() {
             <h2 className={cn('text-2xl font-bold text-slate-900 mb-2', isAr ? 'font-arabic' : '')}>
               {t('welcomeBack')}
             </h2>
-            <p className="text-slate-500 text-sm">{t('loginSubtitle')}</p>
+
           </div>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
@@ -178,7 +171,7 @@ export default function LoginPage() {
               type="email"
               autoComplete="email"
               startIcon={<Mail size={16} />}
-              error={errors.email ? t('emailInvalid') : undefined}
+              error={errors.email?.message}
               {...register('email')}
             />
 
@@ -192,12 +185,13 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(v => !v)}
-                    className="pointer-events-auto text-slate-400 hover:text-slate-600 transition-colors"
+                    aria-label={showPassword?t('hidePassword'):t('showPassword')} aria-pressed={showPassword}
+                    className="pointer-events-auto rounded p-1 text-content-secondary hover:text-content-primary focus-visible:ring-2 focus-visible:ring-brand-500 transition-colors"
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 }
-                error={errors.password ? t('passwordRequired') : undefined}
+                error={errors.password?.message}
                 {...register('password')}
               />
               <div className="flex ltr:justify-end rtl:justify-start">

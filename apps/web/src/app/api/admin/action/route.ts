@@ -1,3 +1,6 @@
+import { requirePlatformAdmin } from '@/lib/platform-admin-auth';
+import { BusinessError } from '@/lib/api-auth';
+import { resumedSubscriptionStatus } from '@/lib/subscription-state';
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -14,19 +17,7 @@ type AdminAction =
   | 'extend_trial'
   | 'set_max_users';
 
-async function verifySuperAdmin(request: Request) {
-  const superAdminEmail = process.env['SUPER_ADMIN_EMAIL'];
-  if (!superAdminEmail) throw new Error('SUPER_ADMIN_EMAIL env var is not configured');
-
-  const authHeader = request.headers.get('Authorization') ?? '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!token) throw new Error('NO_TOKEN');
-
-  const { getAuth } = await import('firebase-admin/auth');
-  const decoded = await getAuth().verifyIdToken(token);
-  if (decoded.email !== superAdminEmail) throw new Error('FORBIDDEN');
-  return decoded;
-}
+const verifySuperAdmin = requirePlatformAdmin;
 
 export async function POST(request: Request) {
   try {
@@ -41,10 +32,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'agencyId و action مطلوبان' }, { status: 400 });
     }
 
-    const [agency] = await db
-      .select({ id: agencies.id, subscriptionStatus: agencies.subscriptionStatus })
+    const result = await db.transaction(async tx => {
+    const [agency] = await tx
+      .select({ id: agencies.id, subscriptionStatus: agencies.subscriptionStatus, plan: agencies.plan, isActive: agencies.isActive, trialEndDate: agencies.trialEndDate, subscriptionEndDate: agencies.subscriptionEndDate })
       .from(agencies)
-      .where(eq(agencies.id, agencyId));
+      .where(eq(agencies.id, agencyId)).for('update');
 
     if (!agency) {
       return NextResponse.json({ error: `الوكالة ${agencyId} غير موجودة` }, { status: 404 });
@@ -58,6 +50,7 @@ export async function POST(request: Request) {
 
       case 'activate_month':
         update  = {
+          isActive:             true,
           subscriptionStatus:   'active',
           plan:                 'active',
           subscriptionStartsAt: now,
@@ -69,6 +62,7 @@ export async function POST(request: Request) {
 
       case 'activate_year':
         update  = {
+          isActive:             true,
           subscriptionStatus:   'active',
           plan:                 'active',
           subscriptionStartsAt: now,
@@ -80,6 +74,7 @@ export async function POST(request: Request) {
 
       case 'activate_lifetime':
         update  = {
+          isActive:             true,
           subscriptionStatus:   'lifetime',
           plan:                 'lifetime',
           subscriptionStartsAt: now,
@@ -92,6 +87,7 @@ export async function POST(request: Request) {
 
       case 'extend_trial':
         update  = {
+          isActive:           true,
           subscriptionStatus: 'trial',
           plan:               'trial',
           trialEndDate:       new Date(Date.now() + TRIAL_DAYS * 86_400_000),
@@ -101,14 +97,20 @@ export async function POST(request: Request) {
         break;
 
       case 'suspend':
-        update  = { subscriptionStatus: 'suspended', updatedAt: now };
+        update  = { isActive: false, updatedAt: now };
         message = 'تم إيقاف الوكالة';
         break;
 
-      case 'reactivate':
-        update  = { subscriptionStatus: 'active', updatedAt: now };
-        message = 'تم إعادة تفعيل الوكالة ✓';
+      case 'reactivate': {
+        if (agency.isActive !== false && agency.subscriptionStatus !== 'suspended') {
+          throw new BusinessError('يمكن استئناف الوصول لوكالة موقوفة فقط.', 409);
+        }
+        const restored = resumedSubscriptionStatus(agency, now);
+        if (!restored) throw new BusinessError('لا توجد مدة اشتراك محفوظة. اختر مدة تفعيل صريحة بدلاً من منح اشتراك بلا نهاية.', 409);
+        update = { isActive: true, subscriptionStatus: restored, updatedAt: now };
+        message = 'تمت استعادة حالة الاشتراك وفق الخطة والتواريخ المحفوظة';
         break;
+      }
 
       case 'expire':
         update  = { subscriptionStatus: 'expired', updatedAt: now };
@@ -129,10 +131,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: `إجراء غير معروف: ${action}` }, { status: 400 });
     }
 
-    await db.update(agencies).set(update).where(eq(agencies.id, agencyId));
+    await tx.update(agencies).set(update).where(eq(agencies.id, agencyId));
     return NextResponse.json({ success: true, message });
+    });
+    return result;
 
   } catch (err: unknown) {
+    if (err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     const msg = (err as Error).message ?? '';
     if (msg === 'NO_TOKEN' || msg === 'FORBIDDEN') {
       return NextResponse.json({ error: 'ممنوع الوصول' }, { status: 403 });

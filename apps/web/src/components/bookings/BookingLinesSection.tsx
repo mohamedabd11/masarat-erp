@@ -4,15 +4,21 @@ import { useState, useEffect, useCallback } from 'react';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { apiFetch } from '@/lib/api-client';
+import { bookingServiceName } from '@/lib/booking-voucher';
 import { formatCurrency } from '@/lib/utils';
 import { Layers, CheckCircle2, Clock, Ticket, XCircle, Plane } from 'lucide-react';
 import { useAuth } from '@masarat/firebase';
 import { BookingCancellationDialog } from './BookingCancellationDialog';
+import { SupplierPicker, type SupplierOption } from '@/components/suppliers/SupplierPicker';
+import Link from 'next/link';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 
 interface BookingLine {
   id: string;
   serviceType: string;
   description: string;
+  supplierId: string | null;
+  supplierName: string | null;
   quantity: number;
   totalCostHalalas: number;
   totalPriceExclVatHalalas: number;
@@ -31,27 +37,17 @@ interface Props {
   bookingId: string;
   locale: string;
   isCancelled: boolean;
+  customTypeName?: string;
   hasInvoice: boolean;
   onChanged: () => void;
 }
 
-const SERVICE_TYPE_LABELS: Record<string, { ar: string; en: string }> = {
-  flight:       { ar: 'طيران',         en: 'Flight' },
-  hotel:        { ar: 'فندق',          en: 'Hotel' },
-  package:      { ar: 'باقة',          en: 'Package' },
-  umrah:        { ar: 'عمرة',          en: 'Umrah' },
-  hajj:         { ar: 'حج',            en: 'Hajj' },
-  insurance:    { ar: 'تأمين',         en: 'Insurance' },
-  visa:         { ar: 'تأشيرة',        en: 'Visa' },
-  transport:    { ar: 'نقل',           en: 'Transport' },
-  custom:       { ar: 'أخرى',          en: 'Other' },
-};
-
 const OP_STATUS_CONFIG: Record<string, { ar: string; en: string; className: string; Icon: typeof Clock }> = {
   pending:    { ar: 'قيد الانتظار', en: 'Pending',   className: 'bg-slate-100 text-slate-600', Icon: Clock },
   confirmed:  { ar: 'مؤكد',        en: 'Confirmed',  className: 'bg-brand-50 text-brand-700',  Icon: CheckCircle2 },
-  ticketed:   { ar: 'تم التذكير',  en: 'Ticketed',   className: 'bg-violet-50 text-violet-700', Icon: Ticket },
+  ticketed:   { ar: 'صدرت التذكرة',  en: 'Ticketed',   className: 'bg-violet-50 text-violet-700', Icon: Ticket },
   issued:     { ar: 'صدر',         en: 'Issued',      className: 'bg-emerald-50 text-emerald-700', Icon: CheckCircle2 },
+  completed:  { ar: 'تم التنفيذ', en: 'Delivered', className: 'bg-emerald-50 text-emerald-700', Icon: CheckCircle2 },
   cancelled:  { ar: 'ملغى',        en: 'Cancelled',   className: 'bg-red-50 text-red-600',     Icon: XCircle },
 };
 
@@ -66,19 +62,25 @@ function OpStatusBadge({ status, isAr }: { status: string; isAr: boolean }) {
   );
 }
 
-export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice, onChanged }: Props) {
+export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice, customTypeName, onChanged }: Props) {
   const isAr = locale === 'ar';
   const { user } = useAuth();
+  const { canAccess, isLoading } = useSubscription();
+  const canViewSuppliers = !isLoading && (canAccess('suppliers') || canAccess('supplier_payments'));
 
   const [lines, setLines]         = useState<BookingLine[]>([]);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState<string | null>(null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [supplierLineId, setSupplierLineId] = useState<string | null>(null);
+  const [supplier, setSupplier] = useState<SupplierOption | null>(null);
+  const [supplierError, setSupplierError] = useState('');
+  const [savingSupplier, setSavingSupplier] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setError(null);
-      const data = await apiFetch<{ lines: BookingLine[] }>(`/api/bookings/${bookingId}/lines`);
+      const data = await apiFetch<{ lines: BookingLine[] }>(`/api/bookings/${bookingId}/lines`, {cache:'no-store'});
       setLines(data.lines);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -98,6 +100,24 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
     onChanged();
   }
 
+  async function linkSupplier(lineId: string) {
+    if (!supplier) return;
+    setSavingSupplier(true);
+    setSupplierError('');
+    try {
+      const { line } = await apiFetch<{ line: BookingLine }>(`/api/bookings/${bookingId}/lines/${lineId}`, {
+        method: 'PATCH', body: JSON.stringify({ action: 'linkSupplier', supplierId: supplier.id }),
+      });
+      setLines(previous => previous.map(item => item.id === lineId ? line : item));
+      setSupplierLineId(null);
+      onChanged();
+    } catch (err) {
+      setSupplierError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingSupplier(false);
+    }
+  }
+
   const nonLegacyLines = lines.filter((l) => !l.isLegacy);
 
   if (nonLegacyLines.length === 0 && !loading) return null;
@@ -107,21 +127,23 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
     .reduce((s, l) => s + l.totalPriceExclVatHalalas + l.vatHalalas, 0);
 
   const fmt = isAr ? 'ar-SA' : 'en-SA';
-  const canCancelLine = !isCancelled && !hasInvoice && ['owner', 'admin', 'manager'].includes(user?.claims.role ?? '');
+  const role = user?.claims.role ?? '';
+  const canCancelLine = !isCancelled && !hasInvoice && ['owner', 'admin', 'manager'].includes(role);
+  const canLinkSupplier = canViewSuppliers && !isCancelled && !hasInvoice && ['owner', 'admin', 'manager', 'accountant'].includes(role);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Layers size={16} className="text-brand-600" />
               {isAr
                 ? `بنود الخدمة${nonLegacyLines.length > 0 ? ` (${nonLegacyLines.length})` : ''}`
                 : `Service Lines${nonLegacyLines.length > 0 ? ` (${nonLegacyLines.length})` : ''}`}
             </div>
             {nonLegacyLines.filter((l) => l.status === 'active').length > 0 && (
-              <span className="text-sm font-mono font-black text-slate-800 tabular-nums">
+              <span className="shrink-0 text-sm font-mono font-black text-slate-800 tabular-nums">
                 {formatCurrency(totalPriceInclVat, fmt)}
               </span>
             )}
@@ -138,7 +160,10 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
       ) : (
         <div className="space-y-2">
           {nonLegacyLines.map((line) => {
-            const stLabel = SERVICE_TYPE_LABELS[line.serviceType] ?? { ar: line.serviceType, en: line.serviceType };
+            const stLabel = bookingServiceName({
+              serviceType: line.serviceType,
+              customTypeName: line.serviceType === 'custom' ? customTypeName : undefined,
+            }, isAr);
             const totalIncl = line.totalPriceExclVatHalalas + line.vatHalalas;
             const isCancelled_ = line.status === 'cancelled';
             const isRefunded_  = line.status === 'refunded';
@@ -164,7 +189,7 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
                     <div className="flex items-start justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-medium text-brand-700 bg-brand-50 px-2 py-0.5 rounded-full">
-                          {isAr ? stLabel.ar : stLabel.en}
+                          {stLabel}
                         </span>
                         <OpStatusBadge status={line.operationalStatus} isAr={isAr} />
                         {(isCancelled_ || isRefunded_) && (
@@ -180,6 +205,38 @@ export function BookingLinesSection({ bookingId, locale, isCancelled, hasInvoice
 
                     {/* Description */}
                     <p className="text-sm text-slate-700">{line.description}</p>
+                    {canViewSuppliers && line.supplierName && <p className="text-xs text-slate-600">
+                      {isAr ? 'المورد' : 'Supplier'} · {line.supplierId ? (
+                        <Link className="text-brand-700 underline" href={`/${locale}/suppliers/${encodeURIComponent(line.supplierId)}`}>
+                          {line.supplierName}
+                        </Link>
+                      ) : line.supplierName}
+                    </p>}
+
+                    {canLinkSupplier && line.status === 'active' && (
+                      supplierLineId === line.id ? (
+                        <div className="space-y-2">
+                          <SupplierPicker isAr={isAr} scope="bookings" value={supplier} onChange={setSupplier}
+                            required disabled={savingSupplier} error={supplierError || undefined} />
+                          <div className="flex gap-3 text-xs">
+                            <button type="button" className="font-semibold text-brand-700 disabled:opacity-50"
+                              disabled={!supplier || savingSupplier} onClick={() => void linkSupplier(line.id)}>
+                              {isAr ? 'حفظ المورد' : 'Save supplier'}
+                            </button>
+                            <button type="button" disabled={savingSupplier} onClick={() => setSupplierLineId(null)}>
+                              {isAr ? 'رجوع' : 'Back'}
+                            </button>
+                          </div>
+                        </div>
+                      ) : <button type="button" className="text-xs text-brand-700 underline" disabled={savingSupplier}
+                        onClick={() => {
+                          setSupplierLineId(line.id);
+                          setSupplier(line.supplierId ? { id: line.supplierId, nameAr: line.supplierName || line.supplierId } : null);
+                          setSupplierError('');
+                        }}>
+                        {line.supplierId ? (isAr ? 'تغيير المورد' : 'Change supplier') : (isAr ? 'ربط مورد' : 'Link supplier')}
+                      </button>
+                    )}
 
                     {/* Sub-details */}
                     <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap">

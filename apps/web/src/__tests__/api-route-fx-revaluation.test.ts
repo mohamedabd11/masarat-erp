@@ -38,6 +38,7 @@ vi.mock('@/lib/api-auth', () => ({
 vi.mock('@/lib/period-lock', () => ({ assertPeriodOpen: mockAssertPeriodOpen }));
 vi.mock('@/lib/invoice-counter', () => ({ getNextJournalNumber: vi.fn().mockResolvedValue('JE-1') }));
 vi.mock('@/lib/audit', () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('@/lib/fx-provenance', () => ({ rateProvenance: vi.fn().mockResolvedValue(new Map()) }));
 vi.mock('@/lib/db', () => ({ db: mockDb }));
 vi.mock('@/lib/schema', () => ({
   bankAccounts: { id: 'id', agencyId: 'agency_id', currency: 'currency', isActive: 'active', currentBalanceHalalas: 'balance' },

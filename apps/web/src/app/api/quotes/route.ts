@@ -5,13 +5,14 @@ import { agencies, auditLog, quotes } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
 import { getNextQuoteNumber } from '@/lib/invoice-counter';
 import { prepareQuote, presentQuote, QuotePayloadError, validateQuoteTax } from '@/lib/quote-presentation';
+import { bookingVisibility, presentBookingData } from '@/lib/booking-visibility';
 
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_PAGE_SIZE     = 200;
 
 export async function GET(request: Request) {
   try {
-    const { agencyId } = await verifyAuth(request);
+    const { agencyId, role, permissions } = await verifyAuth(request);
     const url      = new URL(request.url);
     const page     = Math.max(1, parseInt(url.searchParams.get('page')  ?? '1', 10) || 1);
     const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(url.searchParams.get('limit') ?? String(DEFAULT_PAGE_SIZE), 10) || DEFAULT_PAGE_SIZE));
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
       .offset(offset);
 
     return NextResponse.json({
-      quotes: rows.map(presentQuote),
+      quotes: presentBookingData(rows.map(row => presentQuote(row)), bookingVisibility(role, permissions)),
       pagination: { page, pageSize, total: Number(total), totalPages: Math.ceil(Number(total) / pageSize) },
     });
   } catch (err) {

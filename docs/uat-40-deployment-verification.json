@@ -1,0 +1,69 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_2uNSLah7xYdVapssVjMM2f5HwELY",
+  "deploymentUrl": "https://masarat-erp-preview-1339-12db3shmi-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "4f625d2d058d35c46456eda5632d7224fbaeaec6",
+  "buildId": "uat40-erp-4f625d2d",
+  "sourceMatchedFiles": 1074,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "applicationCodeChanged": true,
+  "schemaChanged": false,
+  "excludedNonRuntimeArtifacts": [
+    "docs/evidence/*.zip"
+  ],
+  "productionChanged": false,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicBuildIdVerifiedInServedAssets": true,
+  "publicDatabaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "publicRoutesChecked": [
+    "/ar/reports"
+  ],
+  "financialWrites": false,
+  "liveABFinancialReadPerformed": false,
+  "liveABFinancialReadDeferredReason": "Current monthly quota and comparable CPU window not verified; UI-only changes checked on isolated fixtures and source identity",
+  "userUatPerformed": false,
+  "unaliasedEarlierCandidates": [
+    {
+      "deploymentId": "dpl_DjZTvS4vrWT7wNchkUQdyKCfa9us",
+      "sourceCommit": "b01c29ca9fc3ed0590e09c8a9ed4f854c07e7bcd",
+      "reason": "Superseded before alias by scoped VAT print fix"
+    },
+    {
+      "deploymentId": "dpl_5GaZUuYhkkMxsZwJSGzNg4koVAoN",
+      "sourceCommit": "4bfd653c3e9be2b8851f00880e316bb2f50aadd4",
+      "reason": "Superseded before alias by user VAT terminology clarification"
+    }
+  ],
+  "checkedAt": "2026-12-30T06:53:59.469971+00:00"
+}

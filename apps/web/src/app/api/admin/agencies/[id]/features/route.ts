@@ -1,3 +1,4 @@
+import { requirePlatformAdmin } from '@/lib/platform-admin-auth';
 import { NextResponse } from 'next/server';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -5,21 +6,7 @@ import { agencies, agencyFeatures } from '@/lib/schema';
 import { ALL_FEATURES, FEATURE_GROUPS, type FeatureKey } from '@/lib/plan-features';
 import { logAudit } from '@/lib/audit';
 
-async function verifySuperAdmin(request: Request): Promise<string> {
-  const superAdminEmail = process.env['SUPER_ADMIN_EMAIL'];
-  if (!superAdminEmail) throw new Error('SUPER_ADMIN_EMAIL env var is not configured');
-
-  const authHeader = request.headers.get('Authorization') ?? '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!token) throw new Error('NO_TOKEN');
-
-  const { ensureAdminApp } = await import('@/lib/firebase-admin');
-  ensureAdminApp();
-  const { getAuth } = await import('firebase-admin/auth');
-  const decoded = await getAuth().verifyIdToken(token);
-  if (decoded.email !== superAdminEmail) throw new Error('FORBIDDEN');
-  return decoded.email;
-}
+const verifySuperAdmin = requirePlatformAdmin;
 
 function featureGroup(key: FeatureKey): string {
   return FEATURE_GROUPS.find(g => g.features.includes(key))?.key ?? 'core';
@@ -100,7 +87,7 @@ export async function PUT(
 ) {
   try {
     const { id: agencyId } = await params;
-    const adminEmail = await verifySuperAdmin(request);
+    const { email: adminEmail } = await verifySuperAdmin(request);
     const body = await request.json() as PutBody;
     const { featureKey, overrideType, notes } = body;
 
@@ -176,7 +163,7 @@ export async function POST(
 ) {
   try {
     const { id: agencyId } = await params;
-    const adminEmail = await verifySuperAdmin(request);
+    const { email: adminEmail } = await verifySuperAdmin(request);
     const body = await request.json() as PostBody;
     const { action, group } = body;
 

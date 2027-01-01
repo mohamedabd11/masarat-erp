@@ -1,0 +1,36 @@
+{
+  "fullSuite": {
+    "passed": 1366,
+    "files": 124,
+    "skipped": 0,
+    "durationSeconds": 272.5
+  },
+  "typescript": "passed",
+  "eslint": {
+    "errors": 0,
+    "warnings": 2
+  },
+  "browser": {
+    "regressionChecks": 90,
+    "accountStatusChecks": 30,
+    "remainingRegressionChecks": 42,
+    "total": 162,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "widths": [
+      360,
+      390,
+      1280
+    ],
+    "pdfFiles": 12,
+    "syntheticDataOnly": true
+  },
+  "schemaChanged": false,
+  "previewFinancialWritesPerformed": false,
+  "liveAgencySuspensionsPerformed": false,
+  "historicalRecordsChanged": false,
+  "externalSubmissionsPerformed": false,
+  "liveUatPerformed": false
+}

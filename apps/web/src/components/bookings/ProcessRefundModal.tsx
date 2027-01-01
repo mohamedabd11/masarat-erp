@@ -166,7 +166,7 @@ export function ProcessRefundModal({
                 {isAr ? 'تعذر التحقق من رصيد الفاتورة. أعد فتح النافذة للمحاولة.' : 'Could not verify the invoice balance. Reopen this form to retry.'}
               </p>
             ) : expected === undefined ? (
-              <p role="status">{isAr ? 'جارٍ التحقق من الفاتورة…' : 'Checking invoice…'}</p>
+              <p role="status">{isAr ? 'جارٍ تحميل بيانات الفاتورة…' : 'Loading invoice details…'}</p>
             ) : expected > 0 && (
               <p role="status" className="text-sm text-amber-800">
                 {isAr ? 'سبق إلغاء مبلغ من الفاتورة قدره ' : 'Already cancelled on this invoice: '}

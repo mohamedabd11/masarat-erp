@@ -1,4 +1,5 @@
-import { pgTable, text, integer, bigint, timestamp, index } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, bigint, timestamp, index, boolean, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bookings } from './bookings';
 
 export const groupTrips = pgTable('group_trips', {
   id:                     text('id').primaryKey(),
@@ -9,6 +10,7 @@ export const groupTrips = pgTable('group_trips', {
   returnDate:             text('return_date'),
   capacity:               integer('capacity'),
   pricePerPersonHalalas:  bigint('price_per_person_halalas', { mode: 'number' }).notNull().default(0),
+  priceIncludesVat:       boolean('price_includes_vat'), // Legacy groups must choose before billing.
   status:                 text('status').notNull().default('planning'),
   notes:                  text('notes'),
   createdBy:              text('created_by'),
@@ -23,6 +25,9 @@ export const groupTripMembers = pgTable('group_trip_members', {
   id:              text('id').primaryKey(),
   agencyId:        text('agency_id').notNull(),
   groupTripId:     text('group_trip_id').notNull(),
+  bookingId:       text('booking_id').references(() => bookings.id),
+  enteredPriceHalalas: bigint('entered_price_halalas', { mode: 'number' }),
+  priceIncludesVatSnapshot: boolean('price_includes_vat_snapshot'),
   nameAr:          text('name_ar').notNull(),
   nameEn:          text('name_en'),
   phone:           text('phone'),
@@ -41,6 +46,7 @@ export const groupTripMembers = pgTable('group_trip_members', {
 }, (t) => ({
   groupIdx:  index('idx_gtm_group').on(t.groupTripId),
   agencyIdx: index('idx_gtm_agency').on(t.agencyId, t.groupTripId),
+  billingBookingUq: uniqueIndex('group_trip_members_billing_booking_uq').on(t.bookingId),
 }));
 
 export type GroupTrip = typeof groupTrips.$inferSelect;

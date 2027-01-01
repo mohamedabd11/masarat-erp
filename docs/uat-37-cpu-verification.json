@@ -1,0 +1,149 @@
+{
+  "status": "OPEN/UNVERIFIED",
+  "projectUsageSource": "Owner-provided Vercel Usage screenshot and independent R01 addendum; not Codex live quota measurement",
+  "capturedAtUserReport": "2026-12-29T14:43:00+03:00",
+  "period": "2026-11-29 to 2026-12-29; Last 30 Days",
+  "approximateUsedSeconds": 11325,
+  "allowanceSeconds": 14400,
+  "approximateRemainingSecondsAtScreenshot": 3075,
+  "projectUsage": [
+    {
+      "project": "masarat-erp-preview-1339",
+      "secondsApproximate": 9840,
+      "rounding": "display rounded to minutes"
+    },
+    {
+      "project": "masarat-erp",
+      "seconds": 1478
+    },
+    {
+      "project": "masarat-uat35-isolated",
+      "seconds": 5
+    },
+    {
+      "project": "masarat-uat35-restore",
+      "seconds": 2
+    }
+  ],
+  "providerRouteCpuRanking": "Recent window available below; historical/monthly attribution and matched before/after remain unverified",
+  "providerCpuPerInvocation": "Recent window only, see recentProviderWindow",
+  "providerLatencyP50": "Recent window only",
+  "providerLatencyP95": "Recent window only",
+  "providerErrorRate": "No recorded 5xx in returned sample; not a global availability claim",
+  "providerBeforeAfterSavingsProven": false,
+  "localRequestComparison": [
+    {
+      "variant": "UAT36 source a284596e",
+      "scope": "local browser; synthetic responses; virtual five-minute windows; not Vercel CPU",
+      "initial": 2,
+      "activeFiveMinutes": 20,
+      "requestsPerActiveMinute": 4,
+      "hiddenFiveMinutes": 0,
+      "focusAndVisibilityBurst": 2,
+      "failedFiveMinutes": 22,
+      "paths": [
+        "/api/settings",
+        "/api/agencies/my-features",
+        "/api/auth/account-status"
+      ]
+    },
+    {
+      "variant": "UAT37 candidate",
+      "scope": "local browser; synthetic responses; virtual five-minute windows; not Vercel CPU",
+      "initial": 1,
+      "activeFiveMinutes": 10,
+      "requestsPerActiveMinute": 2,
+      "hiddenFiveMinutes": 0,
+      "focusAndVisibilityBurst": 1,
+      "failedFiveMinutes": 4,
+      "paths": [
+        "/api/settings"
+      ]
+    }
+  ],
+  "loadOnHobbyRepeated": false,
+  "projectsDeletedOrPaused": false,
+  "paidUpgrade": false,
+  "commercialHostingApproved": false,
+  "recentProviderWindow": {
+    "scope": "provider read-only free recent window; mixed old-preview and first candidate verification; not matched before/after, not monthly usage or steady-state load",
+    "timeRange": {
+      "start": "2026-12-29T11:49:00.000Z",
+      "end": "2026-12-29T12:10:00.000Z"
+    },
+    "routes": [
+      {
+        "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+        "route": "/api/invoices",
+        "cpuMs": 1300,
+        "invocations": 4,
+        "cpuMsPerInvocation": 325.0,
+        "responseP50Ms": 73,
+        "responseP95Ms": 3539,
+        "recorded5xx": 0
+      },
+      {
+        "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+        "route": "/[locale]/invoices",
+        "cpuMs": 920,
+        "invocations": 1,
+        "cpuMsPerInvocation": 920.0,
+        "responseP50Ms": 1723,
+        "responseP95Ms": 1723,
+        "recorded5xx": 0
+      },
+      {
+        "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+        "route": "/api/agencies/zatca/developer-access",
+        "cpuMs": 650,
+        "invocations": 1,
+        "cpuMsPerInvocation": 650.0,
+        "responseP50Ms": 1030,
+        "responseP95Ms": 1030,
+        "recorded5xx": 0
+      },
+      {
+        "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+        "route": "/api/accounting/trial-balance",
+        "cpuMs": 270,
+        "invocations": 4,
+        "cpuMsPerInvocation": 67.5,
+        "responseP50Ms": 206,
+        "responseP95Ms": 276,
+        "recorded5xx": 0
+      },
+      {
+        "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+        "route": "/api/settings",
+        "cpuMs": 90,
+        "invocations": 2,
+        "cpuMsPerInvocation": 45.0,
+        "responseP50Ms": 56,
+        "responseP95Ms": 115,
+        "recorded5xx": 0
+      },
+      {
+        "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+        "route": "/api/invoices/[id]",
+        "cpuMs": 50,
+        "invocations": 2,
+        "cpuMsPerInvocation": 25.0,
+        "responseP50Ms": 41,
+        "responseP95Ms": 51,
+        "recorded5xx": 0
+      }
+    ],
+    "functionCpuMs": 3280,
+    "recordedInvocations": 14,
+    "recorded5xxCount": 0,
+    "middleware": [
+      {
+        "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+        "route": "/src/middleware",
+        "vercel_middleware_invocation_function_cpu_time_ms_sum": 40
+      }
+    ],
+    "legacyProjectRowsReturned": false,
+    "currentQuotaRemainingVerified": false
+  }
+}

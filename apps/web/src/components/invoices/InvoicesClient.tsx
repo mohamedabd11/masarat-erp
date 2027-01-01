@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { onDataChange } from '@/lib/data-refresh';
-import { useAuth } from '@masarat/firebase';
-import { apiFetch } from '@/lib/api-client';
+import { useWorkspaceRead } from '@/hooks/useWorkspaceRead';
+import { ReadRecovery } from '@/components/ui/ReadRecovery';
 import type { Invoice } from '@/lib/schema';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
@@ -35,32 +34,23 @@ interface InvoiceSummary {
   refundableCreditHalalas: number;
 }
 
+type InvoiceListRead = { invoices: Invoice[]; summary?: InvoiceSummary };
 export function InvoicesClient({ locale }: InvoicesClientProps) {
+  const read = useWorkspaceRead<InvoiceListRead>('/api/invoices', 'invoices', 'finance');
+  return <ReadRecovery retained={!!read.data} error={read.error} pending={read.refreshing} retry={read.retry} isAr={locale === 'ar'}>
+    {read.data ? <InvoiceListView locale={locale} data={read.data} /> : !read.error ? <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div> : null}
+  </ReadRecovery>;
+}
+
+function InvoiceListView({ locale, data }: InvoicesClientProps & { data: InvoiceListRead }) {
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
-  const { user }  = useAuth();
 
-  const [invoices,    setInvoices]    = useState<Invoice[]>([]);
-  const [loading,     setLoading]     = useState(true);
+  const invoices = data.invoices;
+  const summary = data.summary ?? null;
   const [search,      setSearch]      = useState('');
   const [filter,      setFilter]      = useState<StatusFilter>('all');
   const [showCreate,  setShowCreate]  = useState(false);
-  const [summary,     setSummary]     = useState<InvoiceSummary | null>(null);
-  const [loadError,   setLoadError]   = useState(false);
-  const [reloadKey,   setReloadKey]   = useState(0);
-  useEffect(() => onDataChange('finance', () => setReloadKey(key => key + 1)), []);
-
-  useEffect(() => {
-    if (!user?.agencyId) { setLoading(false); return; }
-    let cancelled = false;
-    setLoading(true);
-    setLoadError(false);
-    apiFetch<{ invoices: Invoice[]; summary?: InvoiceSummary }>('/api/invoices', { cache: 'no-store' })
-      .then(d => { if (!cancelled) { setInvoices(d.invoices); setSummary(d.summary ?? null); } })
-      .catch(() => { if (!cancelled) setLoadError(true); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [user?.agencyId, reloadKey]);
 
   const now = Date.now();
 
@@ -114,31 +104,6 @@ export function InvoicesClient({ locale }: InvoicesClientProps) {
       inv.status,
     ]);
     downloadCSV([header, ...rows], `invoices-${new Date().toISOString().slice(0, 10)}.csv`);
-  }
-
-  if (loading) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
-
-  if (loadError) {
-    return (
-      <Card>
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <AlertCircle size={42} className="mb-4 text-red-500" />
-          <h2 className="text-lg font-bold text-slate-900">
-            {isAr ? 'تعذّر تحميل الفواتير' : 'Could not load invoices'}
-          </h2>
-          <p className="mt-1 max-w-md text-sm text-slate-500">
-            {isAr ? 'لم تُعرض أرقام بديلة حتى لا تبدو البيانات المالية خالية بالخطأ.' : 'No fallback totals are shown, so financial data is not mistaken for an empty account.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => setReloadKey(key => key + 1)}
-            className="mt-5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
-          >
-            {isAr ? 'إعادة المحاولة' : 'Try again'}
-          </button>
-        </div>
-      </Card>
-    );
   }
 
   return (
@@ -205,17 +170,17 @@ export function InvoicesClient({ locale }: InvoicesClientProps) {
         </div>
         <div className="relative flex-shrink-0">
           <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+          <input aria-label={isAr ? "البحث في الفواتير" : "Search invoices"} type="search" value={search} onChange={e => setSearch(e.target.value)}
             placeholder={isAr ? 'ابحث بالاسم أو رقم الفاتورة...' : 'Search by name or invoice #...'}
             className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2.5 text-sm w-64 focus:outline-none focus:ring-2 focus:ring-brand-500" />
-          {search && <button onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
+          {search && <button aria-label={isAr ? 'مسح البحث' : 'Clear search'} onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
         </div>
       </div>
 
       {filtered.length === 0 ? (
         <EmptyState icon={<FileText size={48} />}
-          title={isAr ? 'لا توجد فواتير' : 'No invoices yet'}
-          description={isAr ? 'ستظهر الفواتير هنا بعد تأكيد الحجوزات' : 'Invoices appear here after confirming bookings'} />
+          title={search || filter !== 'all' ? (isAr ? 'لا توجد نتائج' : 'No results') : (isAr ? 'لا توجد فواتير بعد' : 'No invoices yet')}
+          description={search || filter !== 'all' ? (isAr ? 'غيّر البحث أو الحالة لعرض نتائج أخرى.' : 'Change the search or status to see other results.') : (isAr ? 'أنشئ فاتورة مستقلة من زر إنشاء فاتورة، أو أصدر فاتورة لحجز مؤكد.' : 'Use New invoice for a standalone invoice, or issue one for a confirmed booking.') } />
       ) : (
         <Card padding="none">
 
@@ -296,9 +261,9 @@ export function InvoicesClient({ locale }: InvoicesClientProps) {
                       </td>
                       <td className="pe-5 px-3 py-4">
                         <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Link href={`/${locale}/invoices/${inv.id}/print`}
+                          <Link aria-label={`${isAr ? 'طباعة' : 'Print'} ${inv.invoiceNumber}`} href={`/${locale}/invoices/${inv.id}/print`}
                             className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"><Printer size={14} /></Link>
-                          <Link href={`/${locale}/invoices/${inv.id}`}
+                          <Link aria-label={`${isAr ? 'تفاصيل' : 'Details'} ${inv.invoiceNumber}`} href={`/${locale}/invoices/${inv.id}`}
                             className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors"><ChevronRight size={14} /></Link>
                         </div>
                       </td>

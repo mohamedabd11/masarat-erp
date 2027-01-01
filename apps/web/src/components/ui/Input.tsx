@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import { cn } from '@/lib/utils';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -13,12 +13,13 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ className, label, error, hint, startIcon, endIcon, id, ...props }, ref) => {
-    const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
 
     return (
       <div className="space-y-1">
         {label && (
-          <label htmlFor={inputId} className="block text-sm font-medium text-slate-700">
+          <label htmlFor={inputId} className="block text-sm font-medium text-content-secondary">
             {label}
             {props.required && <span className="text-red-500 ms-1">*</span>}
           </label>
@@ -32,15 +33,17 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           <input
             ref={ref}
             id={inputId}
+            aria-invalid={error ? true : props['aria-invalid']}
+            aria-describedby={error || hint ? `${inputId}-description` : props['aria-describedby']}
             className={cn(
-              'block w-full rounded-lg border bg-white text-slate-900 text-sm',
-              'placeholder:text-slate-400',
+              'block w-full rounded-lg border bg-surface-card text-content-primary text-sm',
+              'placeholder:text-content-muted',
               'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent',
-              'disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed',
+              'disabled:bg-surface-elevated disabled:text-content-secondary disabled:cursor-not-allowed',
               'transition-colors duration-150',
               error
                 ? 'border-red-400 focus:ring-red-400'
-                : 'border-slate-300',
+                : 'border-surface-border',
               startIcon ? 'ps-10' : 'ps-3.5',
               endIcon ? 'pe-10' : 'pe-3.5',
               'py-2.5',
@@ -54,8 +57,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             </div>
           )}
         </div>
-        {error && <p className="text-xs text-red-600">{error}</p>}
-        {hint && !error && <p className="text-xs text-slate-500">{hint}</p>}
+        {error && <p id={`${inputId}-description`} role="alert" className="text-xs text-red-600">{error}</p>}
+        {hint && !error && <p id={`${inputId}-description`} className="text-xs text-content-secondary">{hint}</p>}
       </div>
     );
   }

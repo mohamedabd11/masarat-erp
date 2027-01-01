@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -54,7 +56,7 @@ export async function POST(request: Request) {
       }
       let storedRate = body.fxRate ?? null;
       if (storedRate == null) {
-        const today = new Date().toISOString().split('T')[0]!;
+        const today = todayIsoDate();
         const r = await lookupFxRate(agencyId, currency, 'SAR', today, db);
         storedRate = r?.storedRate ?? null;
       }
@@ -84,8 +86,8 @@ export async function POST(request: Request) {
       // Post opening balance to GL (Dr bank/cash account, Cr Owner Capital 3100)
       if (opening > 0) {
         const now   = new Date();
-        const year  = now.getFullYear();
-        const today = now.toISOString().split('T')[0]!;
+        const year  = Number(todayIsoDate(now).slice(0, 4));
+        const today = todayIsoDate(now);
         await assertPeriodOpen(agencyId, today, tx);
         const jeId  = crypto.randomUUID();
         const jeNum = await getNextJournalNumber(agencyId, year, tx);

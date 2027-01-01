@@ -9,7 +9,7 @@ import { idempotencyKeys } from './schema';
 export async function postOnce<T extends object>(
   agencyId: string,
   operation: 'creditNote' | 'debitNote' | 'processPayment' | 'processRefund' | 'createReceipt' | 'installmentPay' | 'treasuryTransfer'
-    | 'directInvoice' | 'createInvoice' | 'supplierPayment' | 'invoiceCreditRefund' | 'treasuryAlignment' | 'ownerFunding',
+    | 'directInvoice' | 'createInvoice' | 'supplierPayment' | 'invoiceCreditRefund' | 'treasuryAlignment' | 'ownerFunding' | 'createCustomer' | 'customerOpening',
   body: { idempotencyKey?: string },
   post: (tx: Tx, requestHash: string) => Promise<T>,
   context?: DeliveryContext,

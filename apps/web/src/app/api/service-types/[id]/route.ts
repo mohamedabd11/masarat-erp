@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { validateServiceFields } from '@/lib/profile-validation';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { auditLog, serviceTypes, bookings } from '@/lib/schema';
@@ -22,6 +23,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const { agencyId, role, uid } = await verifyAuth(request);
     assertRole(role, [...ROLES_MANAGER_UP]);
     const body = await request.json() as Record<string, unknown>;
+    const issue = validateServiceFields(body);
+    if (issue) return NextResponse.json({ error: issue }, { status: 422 });
+    for (const key of ['nameAr','nameEn']) if (typeof body[key] === 'string') body[key] = body[key].trim();
     // Allowlist editable columns only — never spread the raw body, which would
     // let a caller rewrite agencyId/id and move the row to another tenant.
     const ALLOWED = ['nameAr', 'nameEn', 'icon', 'revenueMode', 'vatRate', 'isTaxable', 'isActive'] as const;

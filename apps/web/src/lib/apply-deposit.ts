@@ -1,3 +1,4 @@
+import { todayIsoDate } from '@/lib/report-dates';
 import { and, eq, isNull } from 'drizzle-orm';
 import { BusinessError } from './api-auth';
 import { db } from './db';
@@ -24,7 +25,7 @@ export function applyDeposit(agencyId: string, uid: string, voucherId: string, i
       throw new BusinessError('سند القبض لا يخص هذا الحجز', 400);
     }
     const now = new Date();
-    const today = now.toISOString().split('T')[0]!;
+    const today = todayIsoDate(now);
     await assertPeriodOpen(agencyId, today, tx);
     const updated = await collect(tx, inv, amount, now);
     const [claimed] = await tx.update(receiptVouchers)

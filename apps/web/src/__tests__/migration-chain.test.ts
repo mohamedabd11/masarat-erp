@@ -1,3 +1,4 @@
+import { FINANCIAL_REVIEW_MIGRATIONS } from '@/lib/financial-review-migration';
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -60,4 +61,11 @@ describe('registered database migration chain', () => {
     expect(sql).toContain("THEN 'credit_noted'");
     expect(sql).toContain("ELSE 'paid'");
   });
+  it('keeps the additive review migration mirrored at boot and free of financial backfills',()=>{
+    const ddl=readFileSync(join(migrationsDir,'0016_financial_statement_reviews.sql'),'utf8');
+    expect(FINANCIAL_REVIEW_MIGRATIONS).toEqual(ddl.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean));
+    expect(ddl).toContain('AS RESTRICTIVE');expect(ddl).toContain('FORCE ROW LEVEL SECURITY');
+    expect(ddl).not.toMatch(/^(UPDATE|DELETE|INSERT)\s/im);
+  });
+
 });

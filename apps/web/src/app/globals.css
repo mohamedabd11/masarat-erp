@@ -17,7 +17,7 @@
 
     --content-primary:   #0f172a; /* headings, key figures (slate-900) */
     --content-secondary: #475569; /* body / labels (slate-600) */
-    --content-muted:     #94a3b8; /* hints, captions (slate-400) */
+    --content-muted:     #64748b; /* readable hints/placeholders on light surfaces */
 
     --sidebar-from: #f8faff;
     --sidebar-to:   #ffffff;
@@ -42,7 +42,7 @@
 
     --content-primary:   #e2e8f0;
     --content-secondary: #94a3b8;
-    --content-muted:     #64748b;
+    --content-muted:     #94a3b8;
 
     --sidebar-from: #141d28;
     --sidebar-to:   #0f1923;
@@ -71,6 +71,27 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+  }
+
+  html[data-theme] input::placeholder,
+  html[data-theme] textarea::placeholder {
+    color: var(--content-muted);
+    opacity: 1;
+  }
+
+  /* Native date/select controls must not fall back to OS Canvas/GrayText. */
+  html[data-theme] :where(input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']), select, textarea) {
+    color: var(--content-primary);
+    background-color: var(--surface-card);
+  }
+
+  html[data-theme] input:disabled,
+  html[data-theme] select:disabled,
+  html[data-theme] textarea:disabled {
+    color: var(--content-secondary);
+    -webkit-text-fill-color: var(--content-secondary);
+    background-color: var(--surface-elevated);
+    opacity: 1;
   }
 
   /* Smooth the theme switch (never animate layout/transform). */
@@ -167,6 +188,23 @@ html[data-theme='dark'] .bg-slate-50,
 html[data-theme='dark'] .bg-gray-50,
 html[data-theme='dark'] .bg-slate-100,
 html[data-theme='dark'] .bg-gray-100 { background-color: var(--surface-elevated) !important; }
+/* Translucent neutral form/table fills need the same theme pairing. */
+html[data-theme='dark'] .bg-slate-50\/40,
+html[data-theme='dark'] .bg-slate-50\/50,
+html[data-theme='dark'] .bg-slate-50\/60,
+html[data-theme='dark'] .bg-slate-50\/80,
+html[data-theme='dark'] .bg-slate-100\/40,
+html[data-theme='dark'] .bg-slate-100\/50,
+html[data-theme='dark'] .bg-slate-100\/60,
+html[data-theme='dark'] .bg-slate-100\/80,
+html[data-theme='dark'] .bg-gray-50\/40,
+html[data-theme='dark'] .bg-gray-50\/50,
+html[data-theme='dark'] .bg-gray-50\/60,
+html[data-theme='dark'] .bg-gray-50\/80,
+html[data-theme='dark'] .bg-gray-100\/40,
+html[data-theme='dark'] .bg-gray-100\/50,
+html[data-theme='dark'] .bg-gray-100\/60,
+html[data-theme='dark'] .bg-gray-100\/80 { background-color: var(--surface-elevated) !important; }
 html[data-theme='dark'] .bg-slate-200,
 html[data-theme='dark'] .bg-gray-200 { background-color: #243343 !important; }
 
@@ -201,12 +239,14 @@ html[data-theme='dark'] .hover\:text-slate-600:hover,
 html[data-theme='dark'] .hover\:text-slate-500:hover { color: var(--content-secondary) !important; }
 
 /* ── Neutral borders / dividers ─────────────────────────────────────────── */
+html[data-theme='dark'] .border-slate-50,
 html[data-theme='dark'] .border-slate-200,
 html[data-theme='dark'] .border-slate-100,
 html[data-theme='dark'] .border-slate-300,
 html[data-theme='dark'] .border-gray-200,
 html[data-theme='dark'] .border-gray-100,
 html[data-theme='dark'] .border-gray-300 { border-color: var(--surface-border) !important; }
+html[data-theme='dark'] .divide-slate-50 > :not([hidden]) ~ :not([hidden]),
 html[data-theme='dark'] .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
 html[data-theme='dark'] .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--surface-border) !important; }
 html[data-theme='dark'] .hover\:border-slate-300:hover,
@@ -303,3 +343,43 @@ html[data-theme='dark'] .to-brand-50   { --tw-gradient-to: rgba(59, 130, 246, 0.
 html[data-theme='dark'] .shadow-lg,
 html[data-theme='dark'] .shadow-xl,
 html[data-theme='dark'] .shadow-2xl { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important; }
+
+/* Translucent semantic surfaces must stay paired with dark-theme text.
+   Screen-only: the separately reviewed invoice paper styles are unchanged. */
+@media screen {
+  html[data-theme='dark'] [class*="bg-blue-50/"],
+  html[data-theme='dark'] [class*="bg-red-50/"],
+  html[data-theme='dark'] [class*="bg-purple-50/"],
+  html[data-theme='dark'] [class*="bg-emerald-50/"],
+  html[data-theme='dark'] [class*="bg-amber-50/"],
+  html[data-theme='dark'] [class*="bg-brand-50/"],
+  html[data-theme='dark'] [class*="bg-sky-50/"],
+  html[data-theme='dark'] [class*="bg-slate-50/"],
+  html[data-theme='dark'] [class*="bg-slate-100/"] { background-color: var(--surface-elevated) !important; }
+  html[data-theme='dark'] .text-blue-800 { color: #7dd3fc !important; }
+  html[data-theme='dark'] .text-purple-800 { color: #c4b5fd !important; }
+}
+
+/* Financial reports have a paper presentation independent of screen theme.
+   Scoped to reports; the separately accepted invoice print template is intact. */
+@media print {
+  body:has([data-report-output]) { background: #fff !important; }
+  html[data-theme] [data-report-output],
+  html[data-theme] [data-report-output] * {
+    color: #111827 !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    color-scheme: light;
+  }
+  html[data-theme] [data-report-output] { background-color: #fff !important; }
+}
+
+/* Public access fields need a visible boundary on the matching card surface. */
+[data-auth-card] input:not([aria-invalid="true"]) { border-color: #64748b; }
+[data-auth-card] input[aria-invalid="true"] { border-color: #dc2626; }
+html[data-theme='dark'] [data-auth-card] input:not([aria-invalid="true"]) { border-color: #94a3b8; }
+html[data-theme='dark'] [data-auth-card] input[aria-invalid="true"] { border-color: #f87171; }
+
+@media (max-width: 639px) {
+  [data-customer-statement-summary] > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

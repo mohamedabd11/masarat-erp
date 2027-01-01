@@ -1,3 +1,6 @@
+import { auditLog } from '@/lib/schema';
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { createHash } from 'node:crypto';
 import { reversalBasis } from '@/lib/recognition-reversal';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
@@ -133,9 +136,9 @@ export async function POST(request: Request) {
 
       // ── 4. Counters + IDs ───────────────────────────────────────────────
       const now  = new Date();
-      const year = now.getFullYear();
+      const year = Number(todayIsoDate(now).slice(0, 4));
 
-      const today            = now.toISOString().split('T')[0]!;
+      const today            = todayIsoDate(now);
 
       // Block posting into a closed accounting period.
       await assertPeriodOpen(agencyId, today, tx);
@@ -391,6 +394,10 @@ export async function POST(request: Request) {
           .where(and(eq(bookings.id, bookingId), eq(bookings.agencyId, agencyId)));
       }
 
+      await tx.insert(auditLog).values({ id: crypto.randomUUID(), agencyId, userId: uid, action: 'refund', resource: 'invoice', resourceId: originalInvoiceId,
+        after: { invoiceNumber: invoice.invoiceNumber, voucherNumber: creditNoteNumber, amountHalalas: refundAmountHalalas, date: today },
+        metadata: { invoiceNumber: invoice.invoiceNumber, voucherNumber: creditNoteNumber, creditNoteNumber },
+      });
       return { creditNoteId, creditNoteNumber, refundAmountHalalas, cancellationFeeHalalas };
     }, deliveryUser(request, uid), async (tx, requestHash) => {
       // Check the permanent 381 note after acquiring the key, even when

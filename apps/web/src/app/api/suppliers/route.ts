@@ -3,6 +3,7 @@ import { and, eq, desc, count } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { suppliers } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, ROLES_AGENT_UP } from '@/lib/api-auth';
+import { validateSupplierFields } from '@/lib/profile-validation';
 import { userHasFeature } from '@/lib/user-permissions';
 import { logAudit } from '@/lib/audit';
 
@@ -47,7 +48,9 @@ export async function POST(request: Request) {
       nameAr: string; nameEn?: string; type?: string; phone?: string;
       email?: string; vatNumber?: string; notes?: string;
     };
-    if (!body.nameAr) return NextResponse.json({ error: 'الاسم مطلوب' }, { status: 400 });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'بيانات المورد غير صالحة' }, { status: 400 });
+    const issue = validateSupplierFields(body, true);
+    if (issue) return NextResponse.json({ error: issue }, { status: 400 });
     const id = crypto.randomUUID();
     await db.transaction(async (tx) => {
       await tx.insert(suppliers).values({ id, agencyId, nameAr: body.nameAr, nameEn: body.nameEn ?? null, type: body.type ?? null, phone: body.phone ?? null, email: body.email ?? null, vatNumber: body.vatNumber ?? null, notes: body.notes ?? null });

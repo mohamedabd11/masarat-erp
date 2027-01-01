@@ -1,0 +1,8 @@
+ 'use client';
+import { useState } from 'react';
+import { apiFetch } from '@/lib/api-client';
+import { Button } from '@/components/ui/Button';
+export function PlatformMaintenance({isAr}:{isAr:boolean}) {
+  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  return <details className="rounded-xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer font-semibold">{isAr?'أدوات صيانة المنصة':'Platform maintenance tools'}</summary><p className="my-3 text-sm text-slate-600">{isAr?'تهيئة مخطط قاعدة البيانات أداة تقنية للمنصة كلها. لا تستخدم لمعالجة اشتراك وكالة أو أرصدتها.':'Database schema initialization affects the platform. It does not repair an agency subscription or balances.'}</p><a href="/api/health" target="_blank" rel="noopener noreferrer" className="text-sm text-brand-700 underline">{isAr?'عرض صحة الخدمة':'View service health'}</a><Button className="ms-3" disabled={busy} onClick={async()=>{if(!window.confirm(isAr?'تأكيد تشغيل تهيئة مخطط قاعدة بيانات المنصة؟':'Run platform database schema initialization?'))return;setBusy(true);setMessage('');try{const d=await apiFetch<{ok:boolean}>('/api/setup-db',{method:'POST'});setMessage(d.ok?(isAr?'اكتملت التهيئة':'Initialization completed'):(isAr?'لم تكتمل التهيئة':'Initialization incomplete'));}catch{setMessage(isAr?'تعذر تشغيل الصيانة؛ تحقق من الصلاحية وحالة الخدمة.':'Maintenance failed. Check access and service health.');}finally{setBusy(false);}}}>{isAr?'تهيئة مخطط قاعدة البيانات':'Initialize database schema'}</Button>{message&&<p role="status" className="mt-3 text-sm">{message}</p>}</details>;
+}

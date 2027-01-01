@@ -1,0 +1,414 @@
+{
+  "sourceCommit": "a284596e76339ee97a54b6fc78253f6884cb502b",
+  "buildId": "uat36-erp-a284596e",
+  "syntheticOnly": true,
+  "independentUserAcceptance": {
+    "report": "UAT-35",
+    "pass": 29,
+    "partial": 2,
+    "fail": 0,
+    "total": 31
+  },
+  "files": [
+    {
+      "file": "print/invoice-credit-after-ar-A4.pdf",
+      "bytes": 216365,
+      "sha256": "60d0d59eb50422c559bc5a6c9a5f1f12adf05000cbfb7d4ccbef469d11e2f2a4"
+    },
+    {
+      "file": "print/invoice-credit-after-ar-Letter.pdf",
+      "bytes": 216229,
+      "sha256": "e8b321e0f7fe5a71fa8cb5cc167dc4599b7af2c4b905e01b8cf1e05fbc27c7b1"
+    },
+    {
+      "file": "print/invoice-credit-after-en-A4.pdf",
+      "bytes": 85110,
+      "sha256": "c749932966b71e0bfb802f009362c0377da002bf1c929004eb62aefbc859bcb9"
+    },
+    {
+      "file": "print/invoice-credit-after-en-Letter.pdf",
+      "bytes": 85052,
+      "sha256": "924e3462b9337798235711d03ba531905cbce825f8a4b840bf3a22d473164fa5"
+    },
+    {
+      "file": "print/invoice-credit-ar-A4.pdf",
+      "bytes": 258708,
+      "sha256": "c8401dec1f796cc0b9e147b37a128de6e25411dedcefc7e583f33c050a4100bb"
+    },
+    {
+      "file": "print/invoice-credit-ar-Letter.pdf",
+      "bytes": 258525,
+      "sha256": "0ce5d71efb54f937dd5cb1805d89c4866f186447f6baddd170995e07d6e3fbaf"
+    },
+    {
+      "file": "print/invoice-credit-before-ar-A4.pdf",
+      "bytes": 216685,
+      "sha256": "57ee90407cd20a25f3a83e396556ef4b2c9576a4ad973068dbbc1568efdbf6d3"
+    },
+    {
+      "file": "print/invoice-credit-before-ar-Letter.pdf",
+      "bytes": 216559,
+      "sha256": "af9af5624af7b6d666e573a70c388d95acb9ec683404f049c5524dd40eae24c8"
+    },
+    {
+      "file": "print/invoice-credit-before-en-A4.pdf",
+      "bytes": 85141,
+      "sha256": "0ab01ea651fa387529b18afaa2d20100a7ff6effcc89c12c409ad66cae520319"
+    },
+    {
+      "file": "print/invoice-credit-before-en-Letter.pdf",
+      "bytes": 85088,
+      "sha256": "46e649a002f19b4f2084487cbfb821285bc1ded69d947c84b31eee7923954873"
+    },
+    {
+      "file": "print/invoice-credit-en-A4.pdf",
+      "bytes": 103008,
+      "sha256": "6f7d6554d8a8c2c73695b9648032b1dd6e9875efdc51f93a7d9eb4cdcb11b7cf"
+    },
+    {
+      "file": "print/invoice-credit-en-Letter.pdf",
+      "bytes": 102467,
+      "sha256": "b5a9dbde656e92c5169af15cac8230168e6dbb303c90aef19052e6cf2b8a11b4"
+    },
+    {
+      "file": "print/invoice-large-ar-A4.pdf",
+      "bytes": 217838,
+      "sha256": "9959d001020fdd9daf6588b2fb7570b9f9c929d5f54efc967ddc5a35dc065694"
+    },
+    {
+      "file": "print/invoice-large-ar-Letter.pdf",
+      "bytes": 217710,
+      "sha256": "5c2af8b98d5dc2d44938c06fc40ef23093e76fbb7aa503c4dec82e61645c60ea"
+    },
+    {
+      "file": "print/invoice-large-en-A4.pdf",
+      "bytes": 86931,
+      "sha256": "26c96d765fcc8c20a988745b83c5267906d68e7a774527985c2ee7fee37f7b2a"
+    },
+    {
+      "file": "print/invoice-large-en-Letter.pdf",
+      "bytes": 86889,
+      "sha256": "a8e86a22f936483e0cbc30214459e2f6aaa51c87a07d9fa99f1139e4b486393e"
+    },
+    {
+      "file": "print/invoice-large-tax-ar-A4.pdf",
+      "bytes": 242033,
+      "sha256": "d025142f3f712d2a1a2644384242eabcbddc144c4efc27ef81c36c4f83aef436"
+    },
+    {
+      "file": "print/invoice-large-tax-ar-Letter.pdf",
+      "bytes": 241910,
+      "sha256": "b0fafdcb0fe77a2aad3a2d6779018fa26bf16555f422c8a73732de6098da661f"
+    },
+    {
+      "file": "print/invoice-large-tax-en-A4.pdf",
+      "bytes": 101946,
+      "sha256": "c34ed97f0eb65c17214d80edc08daa4d8036def055145df08663de3fec8fe6c4"
+    },
+    {
+      "file": "print/invoice-large-tax-en-Letter.pdf",
+      "bytes": 101417,
+      "sha256": "a888eb176f0a7405195655aac87098dd2a20b8d7f63480cd751963098ac00840"
+    },
+    {
+      "file": "print/invoice-long-ar-A4.pdf",
+      "bytes": 251328,
+      "sha256": "1ea51ecd696bb364181eaf057b77496b4a78612898a30aee5d9e44e2a8452acc"
+    },
+    {
+      "file": "print/invoice-long-ar-Letter.pdf",
+      "bytes": 251193,
+      "sha256": "c38b3c7240ddf0fb0049c04ad40deb3ffbd5af3e08934a015c802028a24d87c3"
+    },
+    {
+      "file": "print/invoice-long-commercial-ar-A4.pdf",
+      "bytes": 225222,
+      "sha256": "5b5a3198c5e80ca8aa10b8fe296a5fa115e82d285e0e2a8cd8a2a7edee2fe2da"
+    },
+    {
+      "file": "print/invoice-long-commercial-ar-Letter.pdf",
+      "bytes": 226783,
+      "sha256": "ee344a3125486c922a7662ae64b380a2541d3a083bdc53d8cca31d78d7e0f106"
+    },
+    {
+      "file": "print/invoice-long-commercial-credit-ar-A4.pdf",
+      "bytes": 242293,
+      "sha256": "6c3cca840b8645cb003426e96eaf75379fd384c95334deee58783bd94882a675"
+    },
+    {
+      "file": "print/invoice-long-commercial-credit-ar-Letter.pdf",
+      "bytes": 243907,
+      "sha256": "ba9a148cb1303354e18559bc6378cf731208526d095f23e3d0375134730319c8"
+    },
+    {
+      "file": "print/invoice-long-commercial-credit-en-A4.pdf",
+      "bytes": 95695,
+      "sha256": "04d0ebc9e6a735f99a42b0267eca648175dc697f59010a63a1984e7aa88f34d5"
+    },
+    {
+      "file": "print/invoice-long-commercial-credit-en-Letter.pdf",
+      "bytes": 96808,
+      "sha256": "32261b0e953ae883d6bbf4aa8a07e7311c2cd2ade5f78d50ef6a45b172cf9f1a"
+    },
+    {
+      "file": "print/invoice-long-commercial-en-A4.pdf",
+      "bytes": 92858,
+      "sha256": "c31763d9ab8dda5a60588d278c2326dc00e62a21f46859b45d399ccd0d64cff1"
+    },
+    {
+      "file": "print/invoice-long-commercial-en-Letter.pdf",
+      "bytes": 93942,
+      "sha256": "404a5ff285e2ecb4f95c09f3851584fcf7c1ab96268e022d804287ad360cedca"
+    },
+    {
+      "file": "print/invoice-long-en-A4.pdf",
+      "bytes": 111607,
+      "sha256": "5959c13119faa94dd029aac52c6ff47571780ba7b6ee0787d3a767e49e9d6ad4"
+    },
+    {
+      "file": "print/invoice-long-en-Letter.pdf",
+      "bytes": 111008,
+      "sha256": "46682ab0e2ea14218eb3090ae03ea41d1bb9b5e5cd6b6e8028b716360a5aa75f"
+    },
+    {
+      "file": "print/invoice-paid-ar-A4.pdf",
+      "bytes": 214735,
+      "sha256": "9fcb53027b996870eb65a60f6bcb6ee90e92d08289e57d0ba9229348fea6b7f1"
+    },
+    {
+      "file": "print/invoice-paid-ar-Letter.pdf",
+      "bytes": 214624,
+      "sha256": "afc931943c23925770f8c7e975327a4f927c9a09af710ab3f33a4e8c8c98fdf2"
+    },
+    {
+      "file": "print/invoice-paid-en-A4.pdf",
+      "bytes": 84260,
+      "sha256": "3e20878d7d31bafda4695abe19f13d2b04960b5839698eae3cac1059dcb2594d"
+    },
+    {
+      "file": "print/invoice-paid-en-Letter.pdf",
+      "bytes": 84222,
+      "sha256": "190ed8573e6f7c0f2415a90b838c9e04f7473222be326e5b98f511f33db576d3"
+    },
+    {
+      "file": "print/invoice-partial-ar-A4.pdf",
+      "bytes": 242688,
+      "sha256": "108703e986ed1355b6ce65c17642f39c86077de3388ecb71ce2532f158f33b56"
+    },
+    {
+      "file": "print/invoice-partial-ar-Letter.pdf",
+      "bytes": 242580,
+      "sha256": "2baa96945a72a52fa28f365a34127131ea2b93ad9fe4cb9cb13165909710b9a0"
+    },
+    {
+      "file": "print/invoice-partial-en-A4.pdf",
+      "bytes": 107208,
+      "sha256": "3f3bd5c3b457c3a00e05c811ce04898f46af7e72ed68fa2c7a5d7dbb6c369482"
+    },
+    {
+      "file": "print/invoice-partial-en-Letter.pdf",
+      "bytes": 106732,
+      "sha256": "7b306851131e604f1691b3e26d169150ea6d5cb932828e5edad07db59e04a83f"
+    },
+    {
+      "file": "print/results.json",
+      "bytes": 6218,
+      "sha256": "d605050fa8ae52bc24423489a53963cbbd11f822a00995bb2d0025139fdd02e4"
+    },
+    {
+      "file": "print/screen-results.json",
+      "bytes": 644,
+      "sha256": "6ca025b4fb6cacee461890d8834eecb54271ae32e2cfa86571de49e65c297501"
+    },
+    {
+      "file": "print/layout-verification.json",
+      "bytes": 510,
+      "sha256": "f5e6702727920f1f62a5cd52ed9cf30009e2234e8e79ffefb6307580c84910a6"
+    },
+    {
+      "file": "print/header-verification.json",
+      "bytes": 4113,
+      "sha256": "71a2ecd2efb8e3bf289f1ac999944d934fce94b79eee104545dfabda2d6fc771"
+    },
+    {
+      "file": "print/qr-expectations.json",
+      "bytes": 32220,
+      "sha256": "938d11108604bae1526253d8845e1f7d0672dc7746205ac35070d2ff26a2448b"
+    },
+    {
+      "file": "ui/bookings-loading-owner-ar-390.png",
+      "bytes": 49970,
+      "sha256": "47239a53b079457c6bf5b03071c191627b993b168b67a55c49167e063ab154d6"
+    },
+    {
+      "file": "ui/accounts-loading-accountant-ar-390.png",
+      "bytes": 26431,
+      "sha256": "93866863d11349653305988666de3fc649235a513e0a49a71f1841091130fbfc"
+    },
+    {
+      "file": "ui/dashboard-loading-accountant-ar-390.png",
+      "bytes": 44809,
+      "sha256": "7a7a8a689e6aafe5bce4cf2f24b8f38da68e2e499adc92b4d92db6f9045766ae"
+    },
+    {
+      "file": "ui/dashboard-error-accountant-ar-390.png",
+      "bytes": 38527,
+      "sha256": "1cf7273e7bfae4f9537ee686681764c43d82bd843deb10edcc815a8069d454b6"
+    },
+    {
+      "file": "ui/booking-empty-owner-ar-390.png",
+      "bytes": 99981,
+      "sha256": "0d95accf9101d1d99861ff4ee8c888e9e87e5062ca689d94d66e4b5d35f1444b"
+    },
+    {
+      "file": "ui/booking-present-owner-ar-390.png",
+      "bytes": 106144,
+      "sha256": "0b3547aa5f8e121bb26a3f57262e85141db2a68b1584762b08c0471a99a38ec4"
+    },
+    {
+      "file": "ui/booking-empty-agent-ar-390.png",
+      "bytes": 77286,
+      "sha256": "d47c1227e535e2f5ed111fb9434d7942427b8765b8c75be3ce69de6b8641a1bf"
+    },
+    {
+      "file": "ui/audit-count-accountant-ar-390.png",
+      "bytes": 32557,
+      "sha256": "cf47cfeb4154c6ad01619c1e462750f1bf72614682604f64cc79e14117d65cdd"
+    },
+    {
+      "file": "ui/bookings-loading-owner-ar-1363.png",
+      "bytes": 57610,
+      "sha256": "919b217688ef259666875080c95333a4a4d75244ebbe1a0d2348448c8f8bfb71"
+    },
+    {
+      "file": "ui/accounts-loading-accountant-ar-1363.png",
+      "bytes": 33177,
+      "sha256": "22e4bd202436d8609ebe036c8ff4bc44ebb480f17350982f554dc6bee4c88cb0"
+    },
+    {
+      "file": "ui/dashboard-loading-accountant-ar-1363.png",
+      "bytes": 51348,
+      "sha256": "a6d76e950b9e115719f94cb4c436a00db6ee4a662e3b5d317c76bbba9320222d"
+    },
+    {
+      "file": "ui/dashboard-error-accountant-ar-1363.png",
+      "bytes": 44003,
+      "sha256": "4890da3ae129ed7c043fdc1a36eb8c09dcb1e0f1240ee3ecf83e87cf20e3ca8a"
+    },
+    {
+      "file": "ui/booking-empty-owner-ar-1363.png",
+      "bytes": 107227,
+      "sha256": "cfcefad7d257b12f81091fd1efcf2f1de791d1f707850515f2624eb9aabf9796"
+    },
+    {
+      "file": "ui/booking-present-owner-ar-1363.png",
+      "bytes": 114490,
+      "sha256": "75da2170c2de312bccd9bf712a2c6a20a7cd86c18343e6f46bcb8a4188abc4ca"
+    },
+    {
+      "file": "ui/booking-empty-agent-ar-1363.png",
+      "bytes": 83878,
+      "sha256": "b973a7cb6eb6a7ecba140ff2bb11234b1049a2fc99b9a48f06746e9417e3a664"
+    },
+    {
+      "file": "ui/audit-count-accountant-ar-1363.png",
+      "bytes": 40321,
+      "sha256": "3cd9e892bf7d2747ad651027b4a9c28ebac028c6c18a8c57356d97ae6eee6e2b"
+    },
+    {
+      "file": "ui/bookings-loading-owner-en-390.png",
+      "bytes": 52538,
+      "sha256": "48fa999f6bbe8ba81fd84aa1c90359d5d00d708850e5d35a4f05af6764f9b126"
+    },
+    {
+      "file": "ui/accounts-loading-accountant-en-390.png",
+      "bytes": 27189,
+      "sha256": "0143472378103183fc903324e835d20fe1872538bd4ca2e5ff6c652c79d0db7f"
+    },
+    {
+      "file": "ui/dashboard-loading-accountant-en-390.png",
+      "bytes": 44600,
+      "sha256": "79109f741fea924ee6e85fdec952f397ece0d2ae1531423f89d46dfcefe60b99"
+    },
+    {
+      "file": "ui/dashboard-error-accountant-en-390.png",
+      "bytes": 38913,
+      "sha256": "43398c52c9f4aa515138dae47243b149cec63ca29ccfb0702c471288c8f4ca8a"
+    },
+    {
+      "file": "ui/booking-empty-owner-en-390.png",
+      "bytes": 104878,
+      "sha256": "94d5f5681ad017770388883e459f90e1f89df0a7f02adb4cbd745f15e0d8b05a"
+    },
+    {
+      "file": "ui/booking-present-owner-en-390.png",
+      "bytes": 110535,
+      "sha256": "b5510ff058e3185bcb617091d3c1779e05c090d510fdb9618886cbb25d9e04bf"
+    },
+    {
+      "file": "ui/booking-empty-agent-en-390.png",
+      "bytes": 80464,
+      "sha256": "71ce9deb2457b6c4cb983edcaccdd682a5a8d2cb37c3b67fd7dd0849f579d08a"
+    },
+    {
+      "file": "ui/audit-count-accountant-en-390.png",
+      "bytes": 33906,
+      "sha256": "8c2c374df371c742b707261283c615ff30b1fe3c8200f0f4200bf133fa199078"
+    },
+    {
+      "file": "ui/bookings-loading-owner-en-1363.png",
+      "bytes": 59238,
+      "sha256": "231b0763ac206856924c088bed9f51437ee8dcaa05e2db8ad5b7a5713d7fb776"
+    },
+    {
+      "file": "ui/accounts-loading-accountant-en-1363.png",
+      "bytes": 34005,
+      "sha256": "50c7157ecbd0a24456fb116d6379d71e69aaadaadf4c03df207df55757d557ea"
+    },
+    {
+      "file": "ui/dashboard-loading-accountant-en-1363.png",
+      "bytes": 50393,
+      "sha256": "c7625e6c657cb294182773763f9cd3b2b7148e6d94c0624951759003346fd4b4"
+    },
+    {
+      "file": "ui/dashboard-error-accountant-en-1363.png",
+      "bytes": 43529,
+      "sha256": "9608c850a62f200a6ba06e37da7ed61f36d38d3ba473aa7c605477e827673c83"
+    },
+    {
+      "file": "ui/booking-empty-owner-en-1363.png",
+      "bytes": 111002,
+      "sha256": "c893840688e7d42c0f201e559c93d7f515d89b68cf42d31c5ea4480d509a4053"
+    },
+    {
+      "file": "ui/booking-present-owner-en-1363.png",
+      "bytes": 117725,
+      "sha256": "4a11bce96b8609d2bb9aa095276729e7a60b93e5f4eec25350a712545b36717d"
+    },
+    {
+      "file": "ui/booking-empty-agent-en-1363.png",
+      "bytes": 86015,
+      "sha256": "747fd6c02323e58ef7217a4da9a95a4f481bb9d9915e4c6f586aa36c9e09559d"
+    },
+    {
+      "file": "ui/audit-count-accountant-en-1363.png",
+      "bytes": 41609,
+      "sha256": "8cd3fed89ce70a0f3d8f79fd5d56b9fdd3bd3236d2b884a710cdc4053e20e50c"
+    },
+    {
+      "file": "ui/results.json",
+      "bytes": 5722,
+      "sha256": "6d5704703601817c4f3d67f2fbae7df445bdb5b1c17f2ac228c86c09e7638d8f"
+    },
+    {
+      "file": "local-verification.json",
+      "bytes": 2383,
+      "sha256": "8ba48ccc20701fbe79ab0e6eeb11060e69a56bf4dc21eaa737dc657a9e0b18a8"
+    }
+  ],
+  "archive": {
+    "file": "evidence/uat-36-regression-evidence.zip",
+    "bytes": 7835720,
+    "sha256": "82c5a0ddbbd3d89e226e186791de7d18f94123e08861403da9943c4bb525b004"
+  }
+}

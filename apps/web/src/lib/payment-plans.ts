@@ -1,9 +1,10 @@
+import { todayIsoDate } from '@/lib/report-dates';
 import { lt, eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { paymentPlanInstallments } from '@/lib/schema';
 
 export async function markOverdueInstallments(now: Date): Promise<{ marked: number; errors: number }> {
-  const today = now.toISOString().split('T')[0]!;
+  const today = todayIsoDate(now);
   try {
     const result = await db.update(paymentPlanInstallments)
       .set({ status: 'overdue', updatedAt: now })

@@ -1,0 +1,423 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": null,
+  "environment": "production",
+  "sourceCommit": null,
+  "resourceIds": {
+    "vercelProjectId": null,
+    "firebaseProjectId": null,
+    "neonProjectId": null,
+    "neonEndpointId": null,
+    "blobStoreId": null
+  },
+  "provenance": {
+    "vercel": null,
+    "firebase": null,
+    "neon": null,
+    "blob": null
+  },
+  "firebase": {
+    "authUsers": null,
+    "adminProjectId": null,
+    "publicProjectId": null,
+    "unfilteredUserEnumeration": null
+  },
+  "blob": {
+    "objects": null,
+    "access": null,
+    "credentialStoreId": null,
+    "rootEnumeration": null
+  },
+  "build": {
+    "automaticBusinessSeeds": null,
+    "importsPreviewData": null
+  },
+  "database": {
+    "readOnly": null,
+    "inventoryBypassesRls": null,
+    "enumerationComplete": null,
+    "unexpectedRelations": null,
+    "foreignServerCount": null,
+    "tenantIsolation": {
+      "sourceCommit": null,
+      "runtimeRole": null,
+      "evidenceRef": null,
+      "unscopedAccessDenied": null,
+      "crossTenantReadDenied": null,
+      "crossTenantWriteDenied": null,
+      "authorizedAccessPassed": null
+    },
+    "tables": [
+      {
+        "table": "accounting_periods",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "agencies",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "agency_counters",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "agency_features",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "appointments",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "attendance_records",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "audit_log",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "bank_accounts",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "bank_transactions",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "booking_lines",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "booking_passengers",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "bookings",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "bsp_adjustments",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "bsp_billings",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "chart_of_accounts",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "cheques",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "cost_centers",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "customer_messages",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "customers",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "departments",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "documents",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "employee_contracts",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "employee_terminations",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "employees",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "eosb_accruals",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "eosb_employee_provisions",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "exchange_rates",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "financial_statement_reviews",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "gosi_rate_periods",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "group_trip_members",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "group_trips",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "idempotency_keys",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "invoices",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "journal_entries",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "journal_lines",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "leave_balances",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "leave_requests",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "payment_plan_installments",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "payment_plans",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "payments",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "payslips",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "pnr_records",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "provider_credentials",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "provider_sync_log",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "quotes",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "receipt_vouchers",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "recurring_invoices",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "salary_advance_installments",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "salary_advances",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "salary_payments",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "service_types",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "shifts",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "supplier_payments",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "suppliers",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "ticket_coupons",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "tickets",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "travel_events",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "users",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "zatca_developer_documents",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      },
+      {
+        "table": "zatca_profiles",
+        "rows": null,
+        "tenantOwned": null,
+        "forcedRls": null
+      }
+    ],
+    "runtimeRole": {
+      "name": null,
+      "superuser": null,
+      "bypassRls": null,
+      "createDb": null,
+      "createRole": null,
+      "canCreateTables": null,
+      "ownsTables": null,
+      "privilegedMemberships": null
+    }
+  }
+}

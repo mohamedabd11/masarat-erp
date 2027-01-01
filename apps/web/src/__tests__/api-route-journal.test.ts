@@ -73,6 +73,7 @@ vi.mock('drizzle-orm', () => ({
   gte:     vi.fn(),
   lte:     vi.fn(),
   inArray: vi.fn(),
+  sql:     vi.fn(() => ({})),
 }));
 
 vi.mock('@/lib/schema', () => ({
@@ -262,6 +263,8 @@ describe('GET /api/accounting/journal', () => {
     vi.clearAllMocks();
     mockSelectResults.results.length = 0;
     mockVerifyAuth.mockResolvedValue(DEFAULT_USER);
+    // The summary is queried independently from the paginated entry rows.
+    mockSelectResults.next([{ total: 1, totalDebit: 11500, totalCredit: 11500, balanced: 1, drafts: 0 }]);
   });
 
   it('401 عند توكن غير صالح', async () => {

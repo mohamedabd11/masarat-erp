@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { validateServiceFields } from '@/lib/profile-validation';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { auditLog, serviceTypes } from '@/lib/schema';
@@ -23,7 +24,9 @@ export async function POST(request: Request) {
     const { agencyId, role, uid } = await verifyAuth(request);
     assertRole(role, [...ROLES_MANAGER_UP]);
     const body = await request.json() as { nameAr: string; nameEn?: string; icon?: string };
-    if (!body.nameAr) return NextResponse.json({ error: 'الاسم مطلوب' }, { status: 400 });
+    const issue = validateServiceFields(body, true);
+    if (issue) return NextResponse.json({ error: issue }, { status: 422 });
+    body.nameAr = body.nameAr.trim();
     const id = crypto.randomUUID();
     await db.transaction(async (tx) => {
       await tx.insert(serviceTypes).values({

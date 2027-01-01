@@ -1,0 +1,56 @@
+{
+  "fullSuite": {
+    "passed": 1378,
+    "files": 125,
+    "skipped": 0,
+    "durationSeconds": 204.15
+  },
+  "typescript": "passed",
+  "eslint": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "browser": {
+    "total": 54,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "widths": [
+      360,
+      390,
+      1280
+    ],
+    "pdfFiles": 24,
+    "pdfTextExtracted": true,
+    "longInvoiceLines": 60,
+    "syntheticDataOnly": true
+  },
+  "customerVolumeCases": [
+    49,
+    50,
+    51,
+    100,
+    1000
+  ],
+  "openingTests": {
+    "atomicCreateAndPosting": true,
+    "idempotencyAndConcurrentPosts": true,
+    "actorAndAgencyIsolation": true,
+    "datedReversalAndReplacement": true,
+    "closedPeriodGuards": true,
+    "legacyRequiresExactExplicitApproval": true,
+    "directFieldMutationRejected": true,
+    "manualSourceSpoofRejected": true
+  },
+  "schemaChanged": false,
+  "previewFinancialWritesPerformed": false,
+  "historicalRecordsChanged": false,
+  "existingUsersChanged": false,
+  "externalSubmissionsPerformed": false,
+  "liveUatPerformed": false,
+  "disasterRecoveryPerformed": false,
+  "loadTestPerformed": false,
+  "physicalDevicePrintDialogTested": false,
+  "liveQrAcceptanceTested": false
+}

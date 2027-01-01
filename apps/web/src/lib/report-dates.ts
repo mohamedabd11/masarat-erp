@@ -1,3 +1,5 @@
+import { dateInTimeZone } from './hr-validation';
+
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function isStrictIsoDate(value: string): boolean {
@@ -18,6 +20,15 @@ export type ReportRangeValidation =
   | { valid: true }
   | { valid: false; error: string };
 
+export type ReportRangeIssue = 'required' | 'date' | 'order';
+/** UI classification; keeps existing API validation/error contracts unchanged. */
+export function reportRangeIssue(from: string, to: string, optionalFrom = false): ReportRangeIssue | null {
+  if (!to || (!optionalFrom && !from)) return 'required';
+  if (!isStrictIsoDate(to) || (from && !isStrictIsoDate(from))) return 'date';
+  if (from && from > to) return 'order';
+  return null;
+}
+
 export function validateReportRange(from: string, to: string): ReportRangeValidation {
   if (!isStrictIsoDate(from) || !isStrictIsoDate(to)) {
     return { valid: false, error: 'صيغة التاريخ يجب أن تكون YYYY-MM-DD وتمثل تاريخاً صحيحاً' };
@@ -29,5 +40,12 @@ export function validateReportRange(from: string, to: string): ReportRangeValida
 }
 
 export function todayIsoDate(now = new Date()): string {
-  return now.toISOString().slice(0, 10);
+  return dateInTimeZone(now);
+}
+
+/** A validated date in the previous year, clamped for February 29. */
+export function previousReportYear(date: string): string {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(year - 1, month, 0)).getUTCDate();
+  return `${String(year - 1).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
 }

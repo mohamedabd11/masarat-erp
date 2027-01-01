@@ -1,0 +1,192 @@
+{
+  "recordedAt": "2026-12-31T11:17:42.148164+00:00",
+  "runtimeSourceCommit": "c2761640a37f51002ee981be8779c6599d5fd5d5",
+  "buildId": "uat46-erp-c2761640",
+  "latestIndependentUserUat": {
+    "id": "UAT-45",
+    "report": "MASARAT_UAT45_REGRESSION_ARنخ.md",
+    "sha256": "db1e720b955855978d6fadef8959ce2bbb900ef0b84cc752523f685f7e31341d",
+    "testedBuild": "uat45-erp-b97be00c",
+    "cases": 34,
+    "PASS": 22,
+    "FAIL": 5,
+    "PARTIAL": 4,
+    "NOT_RUN": 3,
+    "newFindingsN45": 12,
+    "findingsNotAdditionalCases": true,
+    "trialArithmetic": "Conditional PASS within independent sample"
+  },
+  "developerTesting": {
+    "uniquePassedCases": 144,
+    "files": 15,
+    "targetedCases": 130,
+    "publicBoundaryCases": 14,
+    "repeatedPresentation39AndTrial13ExcludedFromCount": true,
+    "fullSuiteRerun": false,
+    "typeScriptNoEmit": true,
+    "scopedEslintErrors": 0,
+    "scopedEslintWarnings": 0,
+    "schemaPostingAndInvoiceTemplateUnchanged": true,
+    "apiChange": "One additive VAT_NOT_REGISTERED code on existing 422 response; no calculation or query changes"
+  },
+  "browser": {
+    "groups": {
+      "publicAccess": 136,
+      "reportOutput": 16,
+      "shortTrialGeometry": 24,
+      "longTrialGeometry": 24,
+      "verticalBalanceGeometry": 24,
+      "documents": 16
+    },
+    "uniqueCases": 240,
+    "rechecksExcluded": {
+      "publicColorAndDefaults": 32,
+      "navigationAndFieldContrast": 8,
+      "customerLayout": 8,
+      "trialOutput": 4,
+      "bidirectionalLastColumnReach": 4
+    },
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "widths": [
+      360,
+      390,
+      430,
+      1280,
+      1536,
+      1920
+    ],
+    "publicFont200Percent": true,
+    "applicationPolicyHeadersApplied": true,
+    "syntheticDataOnly": true,
+    "realAccountsCreated": 0,
+    "realEmailsSent": 0,
+    "financialWrites": 0,
+    "userUatPerformed": false,
+    "colorOnlyFollowup": "32 existing cases rechecked after scoped input-border correction; other completed geometry and invalid-form cases retained without recounting",
+    "longNumberFix": "Fixed-width table overflow reproduced before publication; equal-column minimum width now derives from longest formatted amount in rem units; font unchanged",
+    "contrastMinText": 6.1562226423245106,
+    "contrastMinBorder": 4.758842787868666
+  },
+  "pdf": {
+    "pdfCount": 36,
+    "pages": 78,
+    "cssOnlyLandscapeFiles": 8,
+    "nativeWindowsVerified": false,
+    "headerTokens": {
+      "pdfFiles": 32,
+      "pages": 74,
+      "agencyReportPeriodCurrencyTokensPresentOnEveryPage": true,
+      "pdfArabicGlyphReorderingNormalized": true
+    }
+  },
+  "liveVerification": {
+    "status": "PASS within bounded six-read before/after comparison",
+    "currentBaselineProtectedReads": 6,
+    "finalCandidateProtectedReads": 6,
+    "financialWrites": false,
+    "accountsModified": false,
+    "fixedFrom": "2026-01-01",
+    "fixedAsOf": "2026-12-31",
+    "totalProtectedFinancialReads": 12,
+    "balancesAndJournalsUnchanged": true
+  },
+  "previewInformation": {
+    "userApprovedScope": "Preview information pages only; production approval later",
+    "productionTermsApproved": false,
+    "productionSupportChannelInvented": false,
+    "trialDaysMatchesRegistrationConstant": 14,
+    "trialAccountCreatedForVerification": false
+  },
+  "remaining": [
+    "Independent user reacceptance on the new build",
+    "N45-01 Microsoft Print to PDF on Windows remains independently FAIL; native retest required",
+    "R01 comparable provider CPU and current quota OPEN",
+    "R02 full applicable financial package and qualified accounting review OPEN",
+    "Clean production target and launch approval OPEN"
+  ],
+  "releaseDecision": "NO-GO",
+  "productionDeployed": false,
+  "resourcesCreated": false,
+  "deployment": {
+    "status": "READY",
+    "deploymentId": "dpl_GtPJBZM4fp5HQExf1DbnoGpRYmGT",
+    "deploymentUrl": "https://masarat-erp-preview-1339-iu07baaak-masarat-projects.vercel.app",
+    "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+    "target": "preview",
+    "sourceCommit": "c2761640a37f51002ee981be8779c6599d5fd5d5",
+    "buildId": "uat46-erp-c2761640",
+    "sourceMatchedFiles": 1160,
+    "sourceMismatches": 0,
+    "developerAllowlistNamePreserved": true,
+    "privateStorageVerified": true,
+    "storageChecks": [
+      {
+        "event": "private_storage_verified",
+        "environment": "preview",
+        "unsignedHttpStatus": 403,
+        "authenticatedRead": true,
+        "temporaryObjectDeleted": true
+      }
+    ],
+    "databaseHealth": {
+      "ok": true,
+      "db": "connected",
+      "missing": [],
+      "fix": null
+    },
+    "buildIdVerifiedInServedAssets": true,
+    "uatPerformed": false,
+    "configOverrides": [
+      "vercel.json",
+      "apps/web/vercel.json"
+    ],
+    "applicationCodeChanged": true,
+    "schemaChanged": false,
+    "excludedNonRuntimeArtifacts": [
+      "docs/evidence/*.zip"
+    ],
+    "productionChanged": false,
+    "publicInformationRoutesChecked": [
+      "/ar/terms",
+      "/ar/privacy",
+      "/ar/support",
+      "/en/terms",
+      "/en/privacy",
+      "/en/support"
+    ],
+    "stableAlias": "masarat-erp-preview-1339.vercel.app",
+    "aliasVerified": true,
+    "publicBuildIdVerifiedInServedAssets": true,
+    "publicDatabaseHealth": {
+      "ok": true,
+      "db": "connected",
+      "missing": [],
+      "fix": null
+    },
+    "publicRoutesChecked": [
+      "/ar/reports"
+    ],
+    "financialWrites": false,
+    "liveABFinancialReadPerformed": true,
+    "liveABProtectedReadsFinal": 6,
+    "liveABFinancialBaselineUnchanged": true,
+    "totalProtectedFinancialReads": 12,
+    "currentComparisonProtectedFinancialReads": 12,
+    "priorSessionProtectedFinancialReads": 0,
+    "userUatPerformed": false,
+    "supersededUnaliasedCandidate": {
+      "deploymentId": "dpl_6D8freexTZZybD2nwHKR8h6fm499",
+      "sourceCommit": "45a639e5a01f85e10c89630a1fdf53a97ee0c141",
+      "reason": "Long-number overflow caught before alias switch; replaced with adaptive equal-column minimum width",
+      "aliasAssigned": false,
+      "protectedFinancialReads": 0
+    }
+  }
+}

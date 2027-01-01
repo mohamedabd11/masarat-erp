@@ -1,5 +1,7 @@
 'use client';
 
+import { TreasuryReference } from './TreasuryReference';
+import type { TreasuryReference as Reference } from '@/lib/treasury-references';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
@@ -39,7 +41,7 @@ interface BankAccount {
   createdAt: number;
 }
 
-interface BankTx {
+interface BankTx extends Partial<Reference> {
   id: string;
   agencyId: string;
   accountId: string;
@@ -531,7 +533,7 @@ export function BankingClient({ locale }: BankingClientProps) {
     const q = search.toLowerCase();
     return accTxs.filter(t => {
       const matchType = txFilter === 'all' || t.type === txFilter;
-      const matchSearch = !q || t.descAr.toLowerCase().includes(q) || t.descEn.toLowerCase().includes(q) || t.reference.toLowerCase().includes(q);
+      const matchSearch = !q || t.descAr.toLowerCase().includes(q) || t.descEn.toLowerCase().includes(q) || (t.reference || '').toLowerCase().includes(q) || (t.documentNumber || '').toLowerCase().includes(q) || (t.party || '').toLowerCase().includes(q);
       return matchType && matchSearch;
     });
   }, [txs, selectedId, txFilter, search]);
@@ -553,7 +555,7 @@ export function BankingClient({ locale }: BankingClientProps) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-4">
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'إدارة البنوك والصناديق' : 'Banks & Cash Management'}</h1>
+          <h1 className="text-2xl font-bold text-slate-900">{isAr ? 'البنوك والصناديق' : 'Banks & Cash'}</h1>
           <p className="text-slate-500 text-sm mt-0.5">
             {isAr ? 'رصيد الحسابات البنكية والصناديق النقدية ومتابعة الحركات المالية' : 'Bank accounts, cash boxes, and transaction ledger'}
           </p>
@@ -676,7 +678,7 @@ export function BankingClient({ locale }: BankingClientProps) {
                               <span className={cn('font-semibold', m.color)}>{isAr ? m.ar : m.en}</span>
                               {tx.isReconciled && <span className="text-emerald-600 inline-flex items-center gap-0.5"><CheckCircle2 size={10} />{isAr ? 'مطابق' : 'Rec'}</span>}
                             </span>
-                            {tx.reference && <span className="text-xs font-mono text-slate-400">{tx.reference}</span>}
+                            <TreasuryReference value={tx} locale={locale} />
                           </MobileItemFooter>
                         </MobileListItem>
                       );
@@ -713,7 +715,7 @@ export function BankingClient({ locale }: BankingClientProps) {
                                 <span className={cn('text-[11px] font-semibold', m.color)}>{isAr ? m.ar : m.en}</span>
                               </td>
                               <td className="px-3 py-3.5 hidden md:table-cell">
-                                <span className="text-xs font-mono text-slate-400">{tx.reference || '—'}</span>
+                                <TreasuryReference value={tx} locale={locale} />
                               </td>
                               <td className={cn('px-3 py-3.5 text-end text-sm font-bold tabular-nums font-mono', m.color)}>
                                 {m.sign > 0 ? '+' : '−'}{formatCurrency(tx.amountHalalas, fmtLocale)}
@@ -773,8 +775,8 @@ export function BankingClient({ locale }: BankingClientProps) {
 
             <p className="text-sm text-slate-600">
               {isAr
-                ? 'سيتم حذف هذا الحساب نهائياً مع قيد الرصيد الافتتاحي. هذا الإجراء لا يمكن التراجع عنه.'
-                : 'This account and its opening balance journal entry will be permanently deleted. This cannot be undone.'}
+                ? 'يمكن حذف حساب غير مستخدم فقط. الحساب المرتبط برصيد افتتاحي أو قيد أو حركة لا يُحذف؛ يمكنك تعطيله مع حفظ سجله.'
+                : 'Only an unused account can be deleted. An opening balance, journal or transaction prevents deletion; deactivate the account to preserve its history.'}
             </p>
             <p className="text-xs text-slate-500 bg-slate-50 rounded-lg p-2">
               {isAr

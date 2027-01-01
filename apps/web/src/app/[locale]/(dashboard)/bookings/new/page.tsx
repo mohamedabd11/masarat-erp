@@ -21,6 +21,7 @@ import {
   X, Check, Search, UserPlus, FileText,
 } from 'lucide-react';
 import { CustomerSearch } from '@/components/customers/CustomerSearch';
+import { SupplierPicker } from '@/components/suppliers/SupplierPicker';
 import { COUNTRIES } from '@/lib/countries';
 import { calculateBookingPricing } from '@/lib/booking-pricing';
 
@@ -109,6 +110,7 @@ const formSchema = z.object({
   visaEntries:    z.string().optional(),
 
   // Supplier
+  supplierId:   z.string().optional(),
   supplierName: z.string().optional(),
   supplierRef:  z.string().optional(),
 
@@ -124,6 +126,19 @@ const formSchema = z.object({
 });
 
 type FormData = z.infer<typeof formSchema>;
+
+function bookingDateError(data: FormData, serviceType: string, isAr: boolean) {
+  if (data.departureDate && data.returnDate && data.returnDate < data.departureDate) {
+    return { field: 'returnDate' as const, message: isAr ? 'تاريخ النهاية لا يمكن أن يسبق تاريخ البداية' : 'End date cannot precede the start date' };
+  }
+  const checkIn = serviceType === 'hotel' ? data.departureDate : data.hotelCheckIn;
+  const checkOut = serviceType === 'hotel' ? data.returnDate : data.hotelCheckOut;
+  if ((serviceType === 'hotel' || serviceType === 'flight_hotel') && checkIn && checkOut && checkIn >= checkOut) {
+    return { field: serviceType === 'hotel' ? 'returnDate' as const : 'hotelCheckOut' as const,
+      message: isAr ? 'اختر تاريخ مغادرة بعد تاريخ الدخول' : 'Choose a check-out date after check-in' };
+  }
+  return null;
+}
 
 // ─── API response types ────────────────────────────────────────────────────────
 
@@ -469,6 +484,7 @@ function NewBookingContent() {
   const [formError, setFormError]   = useState('');
   const [agencyIsVatRegistered, setAgencyIsVatRegistered] = useState(false);
   const [agencyVatRate, setAgencyVatRate] = useState(15);
+  const [registerCustomer, setRegisterCustomer] = useState(true);
   const [selectedCustomer, setSelectedCustomer] = useState<{
     id: string; nameAr: string; nameEn: string; phone: string; email: string;
   } | null>(null);
@@ -505,6 +521,11 @@ function NewBookingContent() {
   });
 
   const { fields: travFields, append, remove } = useFieldArray({ control, name: 'travelers' });
+  useEffect(() => {
+    if (selType === 'family_visit' && !getValues('visaType')) setValue('visaType', 'family');
+  }, [selType, getValues, setValue]);
+  const supplierId = watch('supplierId');
+  const supplierName = watch('supplierName');
 
   useEffect(() => {
     if (!draftKey) return;
@@ -513,12 +534,12 @@ function NewBookingContent() {
       if (!raw) return;
       const draft = JSON.parse(raw) as {
         step: number; type: string; names: typeof selNames; values: FormData;
-        customer: typeof selectedCustomer;
+        customer: typeof selectedCustomer; registerCustomer?: boolean;
       };
       if (!draft.type || !draft.names || !draft.values || ![0, 1, 2, 3].includes(draft.step)) return;
       loadedDraft.current = draftKey;
       reset(draft.values, { keepDefaultValues: true });
-      setSelectedCustomer(draft.customer ?? null);
+      setSelectedCustomer(draft.customer ?? null);setRegisterCustomer(draft.registerCustomer ?? true);
       setSelType(draft.type);
       setSelNames(draft.names);
       setStep(draft.step);
@@ -530,16 +551,18 @@ function NewBookingContent() {
     if (!draftKey || !selType) return;
     function saveDraft() {
       if (submitted.current) return;
+      const values = getValues();
+      if (bookingDateError(values, selType, isAr)) return;
       try {
         sessionStorage.setItem(draftKey, JSON.stringify({
-          step, type: selType, names: selNames, values: getValues(), customer: selectedCustomer,
+          step, type: selType, names: selNames, values, customer: selectedCustomer, registerCustomer,
         }));
       } catch { /* The unsaved changes warning still applies. */ }
     }
     saveDraft();
     const subscription = watch(saveDraft);
     return () => subscription.unsubscribe();
-  }, [draftKey, getValues, selType, selNames, selectedCustomer, step, watch]);
+  }, [draftKey, getValues, selType, selNames, selectedCustomer, registerCustomer, step, watch, isAr]);
 
   useEffect(() => {
     if (!isDirty && !selType) return;
@@ -638,6 +661,7 @@ function NewBookingContent() {
   async function advanceTo(next: number) {
     // Validate current step fields before advancing
     let valid = true;
+    let dateError = '';
     if (step === 1) valid = await trigger(['customerName', 'customerPhone', 'customerEmail'], { shouldFocus: true });
     if (step === 2) {
       const fields = REQUIRED_DETAILS[selType] ?? (['destination'] satisfies ServiceField[]);
@@ -649,10 +673,10 @@ function NewBookingContent() {
         setError(field, { type: 'required', message: required }, { shouldFocus: valid });
         valid = false;
       }
-      const checkIn = selType === 'hotel' ? data.departureDate : data.hotelCheckIn;
-      const checkOut = selType === 'hotel' ? data.returnDate : data.hotelCheckOut;
-      if ((selType === 'hotel' || selType === 'flight_hotel') && checkIn && checkOut && checkIn >= checkOut) {
-        setError(selType === 'hotel' ? 'returnDate' : 'hotelCheckOut', { type: 'range', message: isAr ? 'اختر تاريخًا بعد تاريخ الدخول' : 'Choose a date after check-in' }, { shouldFocus: valid });
+      const dateIssue = bookingDateError(data, selType, isAr);
+      if (dateIssue) {
+        dateError = dateIssue.message;
+        setError(dateIssue.field, { type: 'range', message: dateError }, { shouldFocus: valid });
         valid = false;
       }
       data.travelers.forEach((traveler, index) => {
@@ -662,7 +686,7 @@ function NewBookingContent() {
       });
     }
     if (valid) { setFormError(''); setStep(next); }
-    else setFormError(isAr ? 'يرجى تعبئة الحقول المطلوبة' : 'Please fill required fields');
+    else setFormError(dateError || (isAr ? 'يرجى تعبئة الحقول المطلوبة' : 'Please fill required fields'));
   }
 
   function discardDraft() {
@@ -678,6 +702,8 @@ function NewBookingContent() {
 
   async function onSubmit(data: FormData) {
     if (!user || !selType) return;
+    const dateIssue = bookingDateError(data, selType, isAr);
+    if (dateIssue) { setFormError(dateIssue.message); return; }
     setSubmitting(true);
     setFormError('');
     try {
@@ -704,6 +730,7 @@ function NewBookingContent() {
           customerPhone: data.customerPhone,
           customerEmail: data.customerEmail ?? '',
           customerId:    data.customerId ?? '',
+          customerRegistration: !data.customerId && registerCustomer && canAccess('customers') ? 'register' : 'unregistered',
           passengers: data.travelers.map((t, i) => ({
             order: i + 1, type: 'adult',
             nameAr: t.nameAr ?? '', nameEn: t.nameEn ?? t.nameAr ?? '',
@@ -721,6 +748,7 @@ function NewBookingContent() {
             vatCategory: agencyIsVatRegistered ? 'S' : 'O',
             vatRateBps: agencyIsVatRegistered ? Math.round(agencyVatRate * 100) : 0,
           },
+          supplierId:    data.supplierId || undefined,
           supplierName:  data.supplierName ?? '',
           supplierRef:   data.supplierRef  ?? '',
           destination:   data.destination  ?? data.visaCountry ?? data.toCity ?? '',
@@ -753,6 +781,8 @@ function NewBookingContent() {
       setSubmitting(false);
     }
   }
+
+  if (user?.claims?.role === 'viewer') return <div role="alert">{isAr ? 'ليس لديك صلاحية إنشاء حجز. يمكنك عرض الحجوزات المسموحة من القائمة.' : 'You cannot create bookings. Use the bookings list to view permitted records.'}</div>;
 
   // ── Step 0: Service Grid ─────────────────────────────────────────────────
 
@@ -900,11 +930,15 @@ function NewBookingContent() {
                 )}
 
                 <p className="text-xs text-slate-400 mt-2">
-                  {isAr ? 'أو أدخل بيانات عميل جديد أدناه' : 'Or enter new customer details below'}
+                  {selectedCustomer ? (isAr ? 'الحجز مرتبط بالعميل المختار؛ هذه البيانات تخص المستند ولا تعدل سجل العميل.' : 'Linked to the selected customer; document details do not edit the customer profile.') : (isAr ? 'أدخل البيانات وحدد حفظ العميل في السجل أو الحجز باسم غير مسجل.' : 'Enter details and choose whether to register the customer or use an unregistered name.')}
                 </p>
               </Card>
             )}
 
+            {!selectedCustomer && <div className="rounded-lg border p-3 text-sm">
+              {canAccess('customers') ? <label className="flex gap-2"><input type="checkbox" checked={registerCustomer} onChange={event => setRegisterCustomer(event.target.checked)} />{isAr ? 'حفظ عميل جديد وربطه بالحجز وكشف الحساب' : 'Register a new customer and link the booking and statement'}</label> : null}
+              {(!registerCustomer || !canAccess('customers')) && <p>{isAr ? 'حجز باسم غير مسجل؛ لن ينشأ سجل عميل أو كشف حساب مستقل.' : 'Unregistered customer: no customer profile or separate statement will be created.'}</p>}
+            </div>}
             {/* Customer fields */}
             <Card>
               <CardHeader>
@@ -1062,8 +1096,15 @@ function NewBookingContent() {
               </CardHeader>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">{isAr ? 'اسم المورد' : 'Supplier Name'}</label>
-                  <input className={IC} placeholder={isAr ? 'شركة الطيران، الفندق...' : 'Airline, hotel...'} {...register('supplierName')} />
+                  <SupplierPicker isAr={isAr} scope="bookings"
+                    value={supplierId ? { id: supplierId, nameAr: supplierName || supplierId } : null}
+                    onChange={supplier => {
+                      setValue('supplierId', supplier?.id ?? '', { shouldDirty: true });
+                      setValue('supplierName', supplier?.nameAr ?? '', { shouldDirty: true });
+                    }} />
+                  {!supplierId && supplierName && (
+                    <p className="text-xs text-slate-500">{isAr ? 'اسم المورد في المسودة' : 'Supplier name in draft'} · {supplierName}</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">{isAr ? 'رقم مرجع المورد' : 'Supplier Ref.'}</label>

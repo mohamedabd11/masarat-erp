@@ -1,0 +1,84 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_3kLj11hgaCWSSwM6aRJ9R4drGesH",
+  "deploymentUrl": "https://masarat-erp-preview-1339-8v9qwu0d1-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "bb9140d9b4d2d370d97bcb61e311a082fb4a0867",
+  "buildId": "uat26-erp-bb9140d9",
+  "sourceMatchedFiles": 915,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "webTestsPassed": 1314,
+  "webTestFilesPassed": 119,
+  "browserFixtureChecksPassed": 60,
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "settingsHttpStatus": 200,
+  "developerAccessUnauthenticatedStatus": 401,
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "previewMigrationsApplied": [
+    "0014_invoice_installment_plans",
+    "0015_group_member_billing"
+  ],
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicChecks": [
+    {
+      "path": "/api/health",
+      "status": 200
+    },
+    {
+      "path": "/ar/payments",
+      "status": 200
+    },
+    {
+      "path": "/ar/settings?tab=zatca",
+      "status": 200
+    }
+  ],
+  "verificationTimeUtc": "2026-12-22T18:47:39.320397+00:00",
+  "migrations": [
+    {
+      "idx": 14,
+      "tag": "0014_invoice_installment_plans",
+      "hash": "f87443367885b75d6e9200cf6fe19b521b4c2621cbae564d382fb87fa3d49c1a",
+      "when": 1797940983763
+    },
+    {
+      "idx": 15,
+      "tag": "0015_group_member_billing",
+      "hash": "5c1c4de13d8cf14685db00e568cc5db22a15db28eae9cdfa178ec00476c6353c",
+      "when": 1797943762233
+    }
+  ],
+  "schemaChecks": [
+    {
+      "nullable_booking_links": 2,
+      "group_billing_columns": 4,
+      "unique_indexes": 2
+    }
+  ],
+  "financialUatPerformed": false,
+  "financialDataMutated": false,
+  "publicAssetScriptsMatched": 24
+}

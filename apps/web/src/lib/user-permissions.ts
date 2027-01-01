@@ -75,10 +75,10 @@ export const ROLE_PRESETS: Record<string, FeatureKey[] | 'all'> = {
   // Accountant — finance sections only.
   accountant: PERMISSION_GROUPS.find(g => g.key === 'finance')?.features ?? [],
   // Agent — day-to-day operations.
-  agent:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features ?? [],
-  // Viewer — can see everything (read-only is enforced separately by assertRole).
-  viewer:     'all',
-  staff:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features ?? [],
+  agent:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features.filter(f => f !== 'suppliers') ?? [],
+  // Viewer — operational sections only; mutations are separately role-gated.
+  viewer:     PERMISSION_GROUPS.find(g => g.key === 'operations')?.features.filter(f => f !== 'suppliers') ?? [],
+  staff:      PERMISSION_GROUPS.find(g => g.key === 'operations')?.features.filter(f => f !== 'suppliers') ?? [],
 };
 
 export function presetFeatures(role: string): FeatureKey[] {
@@ -121,6 +121,10 @@ export function userHasFeature(
   if (roleHasFullAccess(role)) return true;
   if (feature === 'settings') return role === 'manager';
   if (COMMON_FEATURES.has(feature)) return true;
+  // Stored selections from earlier versions may contain finance/HR grants for
+  // booking staff. A selection can narrow this role, never expand its ceiling.
+  if (['agent', 'staff', 'viewer'].includes(role ?? '') &&
+      !presetFeatures('agent').includes(feature)) return false;
   if (permissions === null) return presetFeatures(role ?? '').includes(feature);
   return permissions.includes(feature);
 }
@@ -206,7 +210,7 @@ export function featureForPath(pathname: string): { feature: FeatureKey | null; 
   let p = pathname;
   const apiIdx = p.indexOf('/api/');
   if (apiIdx >= 0) p = p.slice(apiIdx + 5);
-  p = p.replace(/^\/+/, '').replace(/\/+$/, '');
+  p = p.replace(/^\/+/, '').replace(/\/+$/, '').replace(/^(ar|en)\//, '');
 
   if (/^bookings\/[^/]+\/(payment-plan|messages)(\/|$)/.test(p)) {
     return { feature: 'invoices', matched: true };
@@ -236,6 +240,7 @@ export const AGENCY_MODULES: AgencyModule[] = [
   { id: 'insurance' },
   { id: 'visas' },
   { id: 'transfers' },
+  { id: 'accounting' },
 ];
 
 const MODULE_IDS = new Set(AGENCY_MODULES.map(m => m.id));
@@ -244,9 +249,11 @@ const CORE_MODULE_IDS = new Set(AGENCY_MODULES.filter(m => m.core).map(m => m.id
 export function parseEnabledModules(raw: string | null | undefined): string[] | null {
   if (raw == null) return null;
   try {
-    const arr = JSON.parse(raw) as unknown;
-    if (!Array.isArray(arr)) return null;
-    return arr.filter((k): k is string => typeof k === 'string' && MODULE_IDS.has(k));
+    const stored = JSON.parse(raw) as { enabled?: unknown } | null;
+    // Older arrays were saved before accounting was a real module setting.
+    const ids = Array.isArray(stored) ? [...stored, 'accounting'] : stored?.enabled;
+    if (!Array.isArray(ids)) return null;
+    return [...new Set(ids.filter((k): k is string => typeof k === 'string' && MODULE_IDS.has(k)))];
   } catch {
     return null;
   }
@@ -268,6 +275,17 @@ export function moduleEnabled(enabled: string[] | null, id: string): boolean {
   return enabled.includes(id);
 }
 
+const ACCOUNTING_MODULE_FEATURES = new Set<FeatureKey>([
+  'invoices', 'payments', 'receipt_vouchers', 'supplier_payments', 'cheques', 'banking',
+  'accounting', 'journal_entries', 'chart_of_accounts', 'financial_reports', 'reports',
+]);
+
+export function agencyModuleAllowsFeature(enabled: string[] | null, feature: FeatureKey): boolean {
+  return !ACCOUNTING_MODULE_FEATURES.has(feature) || moduleEnabled(enabled, 'accounting');
+}
+
 // Re-export for convenience.
 export type { FeatureKey };
 export { ALL_FEATURES };
+
+export const ROLES_MANAGER_UP = ['owner', 'admin', 'manager'] as const;

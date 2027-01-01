@@ -1,3 +1,4 @@
+import { databaseErrorCode } from '@/lib/database-error-code';
 import { NextResponse } from 'next/server';
 import { eq, and, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -130,7 +131,7 @@ export async function POST(request: Request) {
   } catch (err) {
     if (err instanceof ApiAuthError || err instanceof BusinessError) return NextResponse.json({ error: err.message }, { status: err.status });
     const msg = (err as Error).message ?? '';
-    if (msg.includes('attendance_employee_date_uq')) {
+    if (databaseErrorCode(err)==='23505'||msg.includes('attendance_employee_date_uq')) {
       return NextResponse.json({ error: 'سجل الحضور لهذا اليوم موجود مسبقاً' }, { status: 409 });
     }
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });

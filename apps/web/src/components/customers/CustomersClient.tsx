@@ -1,7 +1,9 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
 import type { Customer } from '@/lib/schema';
@@ -46,6 +48,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
   const isAr      = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
   const { user }  = useAuth();
+  const { canWrite } = useSubscription();
 
   const [customers, setCustomers]   = useState<CustomerWithStats[]>([]);
   const [loading, setLoading]       = useState(true);
@@ -56,41 +59,45 @@ export function CustomersClient({ locale }: CustomersClientProps) {
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [sort, setSort]             = useState<SortKey>('newest');
 
-  useEffect(() => {
-    if (!user?.agencyId) { setLoading(false); return; }
+  const [query,setQuery] = useState('');
+  const [pagination,setPagination] = useState<{page:number;total:number;totalPages:number}|null>(null);
+  const [summary,setSummary] = useState<{total:number;active:number;totalSpentHalalas:number;averageSpentHalalas:number}|null>(null);
+  const [dataScope,setDataScope] = useState('');
+  const [loadingMore,setLoadingMore] = useState(false);
+  const generation = useRef(0), more = useRef<AbortController|null>(null);
+  const scope = JSON.stringify([user?.uid,user?.agencyId,user?.claims.role,showInactive,query,tierFilter,sort,reload]);
+  const params = new URLSearchParams({showAll:String(showInactive),q:query,tier:tierFilter,sort,limit:'50'}).toString();
+  type Page = {customers:CustomerWithStats[];pagination?:{page:number;total:number;totalPages:number};summary?:{total:number;active:number;totalSpentHalalas:number;averageSpentHalalas:number}};
+  useEffect(()=>{const timer=setTimeout(()=>setQuery(search),250);return()=>clearTimeout(timer)},[search]);
+  useEffect(()=>{
+    const ticket=++generation.current,controller=new AbortController();more.current?.abort();more.current=null;
+    setCustomers([]);setSummary(null);setPagination(null);setLoadError(false);setLoadingMore(false);
+    if(!user?.agencyId){setLoading(false);setDataScope(scope);return;}
     setLoading(true);
-    setLoadError(false);
-    let cancelled = false;
-    apiFetch<{ customers: CustomerWithStats[] }>(`/api/customers?showAll=${showInactive}`)
-      .then(d => { if (!cancelled) setCustomers(d.customers); })
-      .catch(() => { if (!cancelled) setLoadError(true); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [user?.agencyId, reload, showInactive]);
-
-  const totalSpent  = customers.reduce((s, c) => s + c.totalSpentHalalas, 0);
-  const vipCount    = customers.filter(c => c.isActive).length;
-  const avgSpend    = customers.length > 0 ? totalSpent / customers.length : 0;
-
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    let list = customers.filter(c => {
-      const name = isAr ? (c.nameAr ?? '') : (c.nameEn ?? c.nameAr ?? '');
-      const matchSearch = !q || name.toLowerCase().includes(q) || (c.phone ?? '').includes(q) || (c.email ?? '').toLowerCase().includes(q);
-      const matchTier   = tierFilter === 'all' || tierFilter === 'standard';
-      return matchSearch && matchTier;
-    });
-    if (sort === 'newest')   list = [...list].sort((a, b) => new Date(b.createdAt as unknown as string).getTime() - new Date(a.createdAt as unknown as string).getTime());
-    if (sort === 'bookings') list = [...list].sort((a, b) => b.bookingCount - a.bookingCount);
-    if (sort === 'spent')    list = [...list].sort((a, b) => b.totalSpentHalalas - a.totalSpentHalalas);
-    return list;
-  }, [customers, search, tierFilter, sort, isAr]);
-
-  if (loading) return <div className="flex items-center justify-center py-24"><Spinner size="lg" /></div>;
-  if (loadError) return <div role="alert" className="space-y-3 py-12 text-center text-sm text-red-700">
-    <p>{isAr ? 'تعذّر تحميل العملاء' : 'Unable to load customers'}</p>
-    <Button variant="outline" onClick={() => setReload(value => value + 1)}>{isAr ? 'إعادة المحاولة' : 'Retry'}</Button>
-  </div>;
+    apiFetch<Page>(`/api/customers?${params}`,{signal:controller.signal}).then(d=>{
+      if(ticket!==generation.current||controller.signal.aborted)return;
+      setCustomers(d.customers);setPagination(d.pagination??{page:1,total:d.customers.length,totalPages:1});setSummary(d.summary??null);setDataScope(scope);
+    }).catch(()=>{if(ticket===generation.current&&!controller.signal.aborted){setLoadError(true);setDataScope(scope)}})
+      .finally(()=>{if(ticket===generation.current&&!controller.signal.aborted)setLoading(false)});
+    return()=>{controller.abort();more.current?.abort();generation.current=ticket+1;};
+  },[scope,params,user?.agencyId]);
+  async function loadMore(){
+    if(more.current||!pagination||pagination.page>=pagination.totalPages||dataScope!==scope)return;
+    const controller=new AbortController(),ticket=generation.current;more.current=controller;setLoadingMore(true);setLoadError(false);
+    try{
+      const data=await apiFetch<Page>(`/api/customers?${params}&page=${pagination.page+1}`,{signal:controller.signal});
+      if(ticket!==generation.current||controller.signal.aborted)return;
+      setCustomers(old=>{const ids=new Set(old.map(c=>c.id));return [...old,...data.customers.filter(c=>!ids.has(c.id))]});
+      setPagination(data.pagination??null);setSummary(data.summary??null);
+    }catch{if(ticket===generation.current&&!controller.signal.aborted)setLoadError(true)}
+    finally{if(more.current===controller){more.current=null;setLoadingMore(false)}}
+  }
+  const visible = dataScope===scope;
+  const filtered = visible ? customers : [];
+  const total = visible ? summary?.total??pagination?.total??customers.length : 0;
+  const totalSpent = visible ? summary?.totalSpentHalalas??customers.reduce((s,c)=>s+c.totalSpentHalalas,0) : 0;
+  const vipCount = visible ? summary?.active??customers.filter(c=>c.isActive).length : 0;
+  const avgSpend = visible ? summary?.averageSpentHalalas??(total?totalSpent/total:0) : 0;
 
   return (
     <div className="space-y-5">
@@ -104,17 +111,17 @@ export function CustomersClient({ locale }: CustomersClientProps) {
           <input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} />
           {isAr ? 'إظهار العملاء المعطّلين' : 'Show inactive customers'}
         </label>
-        <Link href={`/${locale}/customers/new`}>
+        {canWrite('customers') && <Link href={`/${locale}/customers/new`}>
           <Button size="sm"><Plus size={15} />{isAr ? 'عميل جديد' : 'New Customer'}</Button>
-        </Link>
+        </Link>}
       </div>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        {[
-          { icon: Users,     bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'إجمالي العملاء' : 'Total Customers', value: formatCount(customers.length, fmtLocale) },
-          { icon: Crown,     bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'عملاء نشطين' : 'Active Customers',   value: formatCount(vipCount, fmtLocale) },
-          { icon: TrendingUp,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'قيمة حجوزات العملاء' : 'Customer Booking Value',   value: formatCurrency(totalSpent, fmtLocale) },
-          { icon: BookOpen,  bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'متوسط الإنفاق' : 'Average Spend',     value: formatCurrency(avgSpend, fmtLocale) },
+        {loading || !visible || search !== query ? [0,1,2,3].map(i => <div key={i} role="status" aria-label={isAr ? 'جارٍ التحميل…' : 'Loading…'} className="h-28 rounded-xl bg-slate-100 animate-pulse" />) : [
+          { icon: Users,     bg: 'bg-brand-50',   color: 'text-brand-600',   accent: 'border-brand-500',   label: isAr ? 'العملاء المطابقون للمرشحات' : 'Customers matching filters', value: formatCount(total, fmtLocale) },
+          { icon: Crown,     bg: 'bg-amber-50',   color: 'text-amber-600',   accent: 'border-amber-500',   label: isAr ? 'العملاء النشطون' : 'Active Customers',   value: formatCount(vipCount, fmtLocale) },
+          { icon: TrendingUp,bg: 'bg-emerald-50', color: 'text-emerald-600', accent: 'border-emerald-500', label: isAr ? 'قيمة الحجوزات غير الملغاة' : 'Non-cancelled Booking Value',   value: formatCurrency(totalSpent, fmtLocale) },
+          { icon: BookOpen,  bg: 'bg-sky-50',     color: 'text-sky-600',     accent: 'border-sky-500',     label: isAr ? 'متوسط قيمة الحجوزات لكل عميل' : 'Average Booking Value per Customer',     value: formatCurrency(avgSpend, fmtLocale) },
         ].map(k => (
           <div key={k.label} className={cn('bg-white rounded-xl border border-slate-200 shadow-sm p-4 border-s-4', k.accent)}>
             <div className="flex items-center justify-between">
@@ -130,11 +137,15 @@ export function CustomersClient({ locale }: CustomersClientProps) {
         ))}
       </div>
 
+      <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">{isAr
+        ? 'مقاييس القائمة تشمل الحجوزات غير الملغاة فقط. المتوسط = قيمتها ÷ عدد العملاء في نتائج الفلتر، بما فيهم من لا حجوزات لهم. هذه قيم حجوزات وليست صافي الفواتير أو المحصّل النقدي.'
+        : 'Directory metrics include only non-cancelled bookings. Average = booking value ÷ all customers matching the filters, including those with no bookings. These are booking values, not net invoices or cash collected.'}</p></MetricInfo>
+
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex gap-1 overflow-x-auto pb-px flex-1">
           {(['all', 'standard'] as TierFilter[]).map(tier => {
             const label = tier === 'all' ? { ar: 'الكل', en: 'All' } : { ar: TIER_META[tier]!.ar, en: TIER_META[tier]!.en };
-            const count = tier === 'all' ? customers.length : customers.length;
+            const count = total;
             return (
               <button key={tier} onClick={() => setTierFilter(tier)}
                 className={cn(
@@ -143,32 +154,33 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                 )}>
                 {isAr ? label.ar : label.en}
                 <span className={cn('text-[11px] font-bold px-1.5 py-0.5 rounded-full',
-                  tierFilter === tier ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500')}>{count}</span>
+                  tierFilter === tier ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500')}>{loading || !visible || search !== query ? '…' : count}</span>
               </button>
             );
           })}
         </div>
-        <div className="flex gap-2 flex-shrink-0">
-          <div className="relative">
+        <div className="flex flex-wrap gap-2 min-w-0">
+          <div className="relative min-w-0 flex-1 sm:flex-none">
             <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+            <input aria-label={isAr?'البحث في جميع العملاء':'Search all customers'} type="search" value={search} onChange={e => setSearch(e.target.value)}
               placeholder={isAr ? 'ابحث...' : 'Search...'}
-              className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2 text-sm w-56 focus:outline-none focus:ring-2 focus:ring-brand-500" />
-            {search && <button onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
+              className="rounded-xl border border-slate-200 bg-white ps-9 pe-9 py-2 text-sm w-full sm:w-56 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            {search && <button aria-label={isAr ? 'مسح البحث' : 'Clear search'} onClick={() => setSearch('')} className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"><X size={13} /></button>}
           </div>
-          <select value={sort} onChange={e => setSort(e.target.value as SortKey)}
+          <select aria-label={isAr?'ترتيب العملاء':'Sort customers'} value={sort} onChange={e => setSort(e.target.value as SortKey)}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
             <option value="newest">{isAr ? 'الأحدث' : 'Newest'}</option>
-            <option value="bookings">{isAr ? 'الأكثر حجزاً' : 'Most Bookings'}</option>
-            <option value="spent">{isAr ? 'الأعلى إنفاقاً' : 'Highest Spend'}</option>
+            <option value="bookings">{isAr ? 'الأكثر حجزًا (غير الملغاة)' : 'Most Non-cancelled Bookings'}</option>
+            <option value="spent">{isAr ? 'الأعلى قيمة حجوزات' : 'Highest Booking Value'}</option>
           </select>
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {loadError && <div role="alert" className="flex flex-wrap gap-3 text-sm text-red-700"><p>{isAr?'تعذّر تحميل العملاء':'Unable to load customers'}</p><Button variant="outline" onClick={()=>{if(filtered.length)void loadMore();else setReload(v=>v+1)}}>{isAr?'إعادة المحاولة':'Retry'}</Button></div>}
+      {loading || !visible || search !== query ? <div role="status" className="flex justify-center py-12"><Spinner size="lg" /></div> : filtered.length === 0 ? (
         <EmptyState icon={<Users size={48} />}
-          title={isAr ? 'لا يوجد عملاء' : 'No customers'}
-          description={isAr ? 'أضف أول عميل للبدء' : 'Add your first customer to get started'} />
+          title={search || tierFilter !== 'all' ? (isAr ? 'لا توجد نتائج' : 'No results') : (isAr ? 'لا يوجد عملاء' : 'No customers')}
+          description={search || tierFilter !== 'all' ? (isAr ? 'جرّب تغيير البحث أو الفلتر' : 'Try changing the search or filter') : (isAr ? 'أضف أول عميل للبدء' : 'Add your first customer to get started')} />
       ) : (
         <Card padding="none">
           {/* Mobile cards */}
@@ -190,10 +202,10 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                   </MobileItemHeader>
                   <MobileItemFooter>
                     <span className="text-xs text-slate-400 inline-flex items-center gap-1.5">
-                      {c.phone ? <span dir="ltr">{c.phone}</span> : <span>{c.nationality ?? '—'}</span>}
+                      {c.phone ? <span dir="ltr">{c.phone}</span> : <span>{c.nationality === 'SA' && isAr ? 'السعودية' : c.nationality ?? '—'}</span>}
                     </span>
                     <span className="text-xs text-slate-500">
-                      {formatCount(c.bookingCount, fmtLocale)} {isAr ? 'حجز' : 'bookings'}
+                      {formatCount(c.bookingCount, fmtLocale)} {isAr ? 'حجز غير ملغى' : 'non-cancelled bookings'}
                     </span>
                   </MobileItemFooter>
                 </MobileListItem>
@@ -209,8 +221,8 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                   <th className="text-start ps-6 pe-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'العميل' : 'Customer'}</th>
                   <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden sm:table-cell">{isAr ? 'التواصل' : 'Contact'}</th>
                   <th className="text-start px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden md:table-cell">{isAr ? 'الجنسية' : 'Nationality'}</th>
-                  <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden lg:table-cell">{isAr ? 'الحجوزات' : 'Bookings'}</th>
-                  <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'إجمالي الإنفاق' : 'Total Spent'}</th>
+                  <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider hidden lg:table-cell">{isAr ? 'حجوزات غير ملغاة' : 'Non-cancelled Bookings'}</th>
+                  <th className="text-end px-3 py-3.5 text-xs font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'قيمة الحجوزات غير الملغاة' : 'Non-cancelled Booking Value'}</th>
                   <th className="text-end pe-5 px-3 py-3.5" />
                 </tr>
               </thead>
@@ -228,7 +240,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                           </div>
                           <div>
                             <p className="text-sm font-semibold text-slate-900">{name || '—'}{!c.isActive && <span className="ms-2 text-xs text-slate-500">{isAr ? 'معطّل' : 'Inactive'}</span>}</p>
-                            <p className="text-xs text-slate-400 mt-0.5 font-mono">{c.id.slice(0, 8)}…</p>
+
                           </div>
                         </div>
                       </td>
@@ -249,7 +261,7 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                         </div>
                       </td>
                       <td className="px-3 py-4 hidden md:table-cell">
-                        <span className="text-sm text-slate-600">{c.nationality ?? '—'}</span>
+                        <span className="text-sm text-slate-600">{c.nationality === 'SA' && isAr ? 'السعودية' : c.nationality ?? '—'}</span>
                       </td>
                       <td className="px-3 py-4 text-end hidden lg:table-cell">
                         <span className="text-sm font-semibold text-slate-900 tabular-nums">
@@ -262,14 +274,14 @@ export function CustomersClient({ locale }: CustomersClientProps) {
                         </span>
                       </td>
                       <td className="pe-5 px-3 py-4 text-end">
-                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Link href={`/${locale}/bookings/new?customerId=${c.id}`}
+                        <div className="flex items-center justify-end gap-2">
+                          {canWrite('bookings') && <Link href={`/${locale}/bookings/new?customerId=${c.id}`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-50 text-brand-700 text-xs font-semibold hover:bg-brand-100 transition-colors">
                             <Plus size={11} />
-                            {isAr ? 'حجز' : 'Book'}
-                          </Link>
-                          <Link href={`/${locale}/customers/${c.id}`}
-                            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors">
+                            {isAr ? 'خدمة جديدة' : 'New service'}
+                          </Link>}
+                          <Link href={`/${locale}/customers/${c.id}`} aria-label={isAr ? `فتح سجل العميل ${c.nameAr}` : `Open customer ${c.nameEn || c.nameAr}`}
+                            className="p-2.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors">
                             <ChevronRight size={15} />
                           </Link>
                         </div>
@@ -283,9 +295,10 @@ export function CustomersClient({ locale }: CustomersClientProps) {
           <div className="px-6 py-3 border-t border-surface-border">
             <span className="text-xs text-slate-400">
               {isAr
-                ? `${formatCount(filtered.length, fmtLocale)} من ${formatCount(customers.length, fmtLocale)} عميل`
-                : `${filtered.length} of ${customers.length} customers`}
+                ? `${formatCount(filtered.length, fmtLocale)} من ${formatCount(total, fmtLocale)} عميل`
+                : `${filtered.length} of ${total} customers`}
             </span>
+            {pagination && pagination.page<pagination.totalPages && <Button variant="ghost" disabled={loadingMore} onClick={()=>void loadMore()}>{loadingMore?<Spinner size="sm"/>:isAr?'تحميل المزيد':'Load more'}</Button>}
           </div>
         </Card>
       )}

@@ -29,8 +29,9 @@ export default function DashboardPage({ params }: { params: { locale: string } }
   const t      = useTranslations('dashboard');
   const locale = params.locale;
   const isAr   = locale === 'ar';
-  const { canAccess, isLoading, financialReportsAvailable } = useSubscription();
+  const { canAccess, canWrite, isLoading, financialReportsAvailable } = useSubscription();
   if (isLoading) return null;
+  const mayCreateBooking = canWrite('bookings');
   const canBook = canAccess('bookings');
   const showFinance = financialReportsAvailable && canAccess('reports') && canAccess('invoices');
 
@@ -48,7 +49,7 @@ export default function DashboardPage({ params }: { params: { locale: string } }
               : new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
           </p>
         </div>
-        {canBook && <Link
+        {mayCreateBooking && <Link
           href={`/${locale}/bookings/new`}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 transition-colors shadow-sm"
         >
@@ -70,7 +71,7 @@ export default function DashboardPage({ params }: { params: { locale: string } }
       {showFinance && <DashboardCharts locale={locale} showBookingTypes={canBook} />}
 
       {/* Quick Service Launch */}
-      {canBook && <Card>
+      {mayCreateBooking && <Card>
         <CardHeader>
           <CardTitle>{isAr ? 'تقديم خدمة' : 'New Service'}</CardTitle>
           <Link
@@ -107,7 +108,7 @@ export default function DashboardPage({ params }: { params: { locale: string } }
       </Card>}
 
       {/* Content grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      <div className={`grid grid-cols-1 ${canBook ? 'xl:grid-cols-3' : 'xl:grid-cols-1'} gap-6`}>
         {/* Recent bookings */}
         {canBook && <Card className="xl:col-span-2" padding="none">
           <div className="px-6 py-4 border-b border-surface-border flex items-center justify-between">
@@ -120,7 +121,7 @@ export default function DashboardPage({ params }: { params: { locale: string } }
         </Card>}
 
         {/* Quick actions */}
-        <Card>
+        {(canWrite('customers') || canAccess('invoices') || canAccess('reports') || canAccess('settings')) && <Card>
           <CardHeader>
             <CardTitle>{t('quickActions')}</CardTitle>
           </CardHeader>
@@ -154,7 +155,7 @@ export default function DashboardPage({ params }: { params: { locale: string } }
                 icon:  <Layers size={16} />,
                 color: 'bg-slate-100 text-slate-700 hover:bg-slate-200',
               },
-            ].filter(action => canAccess(action.feature)).map(action => (
+            ].filter(action => action.feature === 'customers' ? canWrite('customers') : canAccess(action.feature)).map(action => (
               <Link
                 key={action.href}
                 href={action.href}
@@ -165,7 +166,7 @@ export default function DashboardPage({ params }: { params: { locale: string } }
               </Link>
             ))}
           </div>
-        </Card>
+        </Card>}
       </div>
     </div>
   );

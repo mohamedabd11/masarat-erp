@@ -1,0 +1,138 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_2VWfUkRJCw3WhUYnjvWGi3UQKk1L",
+  "deploymentUrl": "https://masarat-erp-preview-1339-h67xdvot0-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "10a613a9ce802be2a68daac9996be643146807d1",
+  "buildId": "uat32-erp-10a613a9",
+  "sourceMatchedFiles": 963,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "targetedTestsPassed": 8,
+  "targetedTestFilesPassed": 1,
+  "fullSuiteRerun": false,
+  "browserFixtureChecksPassed": 48,
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "settingsHttpStatus": 200,
+  "compiledPresentationChecks": {
+    "customers": true,
+    "invoice-detail": true,
+    "invoice-print": true
+  },
+  "developerAccessUnauthenticatedStatus": 401,
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "applicationCodeChanged": true,
+  "schemaChanged": false,
+  "excludedNonRuntimeArtifacts": [
+    "docs/evidence/*.zip"
+  ],
+  "productionChanged": false,
+  "publicBuildIdVerifiedInServedAssets": true,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicChecks": [
+    {
+      "path": "/api/health",
+      "status": 200
+    },
+    {
+      "path": "/ar/customers",
+      "status": 200
+    },
+    {
+      "path": "/ar/settings?tab=zatca",
+      "status": 200
+    },
+    {
+      "path": "/ar/bookings",
+      "status": 200
+    },
+    {
+      "path": "/ar/help",
+      "status": 200
+    },
+    {
+      "path": "/en/bookings",
+      "status": 200
+    }
+  ],
+  "accessVerification": {
+    "superAdminAccessStatus": 200,
+    "ordinaryAdminAccessStatus": 403,
+    "unauthenticatedAccessStatus": 403,
+    "registrationClosedStatus": 403,
+    "frontendIdentityConfigured": true,
+    "configurationScope": "preview only",
+    "productionChanged": false,
+    "existingUsersChanged": false,
+    "financialOperationsPerformed": false
+  },
+  "readonlyApiVerification": {
+    "ordinaryContextStatus": 200,
+    "ownAccountStatus": 200,
+    "accountStatusMetadataOnly": true,
+    "accountStatusIgnoresForeignSelector": true,
+    "paginatedBookingsStatus": 200,
+    "paginatedBookingShapeVerified": true,
+    "missingBuyerStatus": 404,
+    "missingSupplierPreviewStatus": 404,
+    "financialWritesPerformed": false,
+    "existingUsersChanged": false,
+    "paginatedCustomersStatus": 200,
+    "customerSummaryMatchesTotal": true,
+    "missingOpeningDocumentStatus": 404
+  },
+  "eslint": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "typescript": "passed",
+  "browserPdfFilesVerified": 48,
+  "historicalRecordsChanged": false,
+  "liveUatPerformed": false,
+  "loadTestPerformed": false,
+  "disasterRecoveryPerformed": false,
+  "pdfLayoutVerification": {
+    "pdfFiles": 48,
+    "pagesChecked": 66,
+    "wordsWithinPaperBounds": true,
+    "referenceOnEveryPage": true,
+    "englishTotalSeparationsChecked": 24,
+    "minimumTotalTitleGapPoints": 9.26
+  },
+  "pdfEvidencePackage": {
+    "fileCount": 48,
+    "totalPages": 66,
+    "zipBytes": 6028674,
+    "zipSha256": "0f4d7cd2be1081f2493846ac2f600f88ecf43c2d8e63f6b47e4a6a4ff9cb9096",
+    "archiveIntegrity": "passed",
+    "sourceCommit": "10a613a9ce802be2a68daac9996be643146807d1",
+    "buildId": "uat32-erp-10a613a9",
+    "syntheticDataOnly": true,
+    "nativePrintDialogTested": false,
+    "liveQrIncluded": false,
+    "publicDownloadVerified": true,
+    "downloadAuthenticationRequired": false
+  }
+}

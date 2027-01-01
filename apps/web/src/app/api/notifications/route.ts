@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { eq, and, sql, lt } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { invoices, bookings, agencies, appointments, leaveRequests, recurringInvoices, paymentPlanInstallments } from '@/lib/schema';
-import { verifyAuth, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
+import { verifyAuth, authCanAccessFeature, ApiAuthError, ROLES_MANAGER_UP } from '@/lib/api-auth';
+import type { FeatureKey } from '@/lib/plan-features';
+import { todayIsoDate } from '@/lib/report-dates';
 
 export interface AppNotification {
   id:       string;
@@ -17,9 +19,11 @@ export interface AppNotification {
 
 export async function GET(request: Request) {
   try {
-    const { agencyId, role } = await verifyAuth(request);
+    const auth = await verifyAuth(request);
+    const { agencyId, role } = auth;
+    const has = (feature: FeatureKey) => authCanAccessFeature(auth, feature);
     const url    = new URL(request.url);
-    const locale = url.searchParams.get('locale') ?? 'ar';
+    const locale = url.searchParams.get('locale') === 'en' ? 'en' : 'ar';
 
     const now      = Date.now();
     const in90days = now + 90 * 24 * 60 * 60 * 1000;
@@ -30,7 +34,7 @@ export async function GET(request: Request) {
     const isManagerUp = ROLES_MANAGER_UP.includes(role as never);
 
     // 1. Overdue invoices (30+ days)
-    const overdueInvs = await db
+    const overdueInvs = has('invoices') ? await db
       .select({
         id: invoices.id, invoiceNumber: invoices.invoiceNumber,
         buyerNameAr: invoices.buyerNameAr, buyerNameEn: invoices.buyerNameEn,
@@ -40,7 +44,7 @@ export async function GET(request: Request) {
       .where(and(
         eq(invoices.agencyId, agencyId),
         sql`${invoices.status} IN ('issued','partial')`,
-      ));
+      )) : [];
 
     for (const inv of overdueInvs) {
       const daysOld = Math.floor((now - new Date(inv.issueDate).getTime()) / 86_400_000);
@@ -59,13 +63,13 @@ export async function GET(request: Request) {
     }
 
     // 2. Passports expiring within 90 days
-    const activeBookings = await db
+    const activeBookings = has('bookings') ? await db
       .select({ id: bookings.id, bookingNumber: bookings.bookingNumber, details: bookings.details })
       .from(bookings)
       .where(and(
         eq(bookings.agencyId, agencyId),
         sql`${bookings.status} NOT IN ('cancelled','completed')`,
-      ));
+      )) : [];
 
     for (const bk of activeBookings) {
       const details    = (bk.details ?? {}) as Record<string, unknown>;
@@ -95,7 +99,7 @@ export async function GET(request: Request) {
     // 3. Trial expiry (within 7 days)
     const [agency] = await db.select({ trialEndDate: agencies.trialEndDate, plan: agencies.plan })
       .from(agencies).where(eq(agencies.id, agencyId));
-    if (agency?.plan === 'trial' && agency.trialEndDate) {
+    if (has('settings') && agency?.plan === 'trial' && agency.trialEndDate) {
       const trialEnd  = agency.trialEndDate.getTime();
       const daysLeft  = Math.ceil((trialEnd - now) / 86_400_000);
       if (trialEnd > now && trialEnd <= in7days) {
@@ -124,7 +128,7 @@ export async function GET(request: Request) {
     }
 
     // 4. Upcoming appointments (next 24h)
-    const upcomingAppts = await db
+    const upcomingAppts = has('bookings') ? await db
       .select({ id: appointments.id, title: appointments.title, scheduledAt: appointments.scheduledAt, customerName: appointments.customerName })
       .from(appointments)
       .where(and(
@@ -132,7 +136,7 @@ export async function GET(request: Request) {
         eq(appointments.status, 'scheduled'),
         sql`${appointments.scheduledAt} >= now()`,
         sql`${appointments.scheduledAt} <= ${new Date(in24h).toISOString()}`,
-      ));
+      )) : [];
 
     for (const appt of upcomingAppts) {
       const hoursLeft = Math.ceil((new Date(appt.scheduledAt!).getTime() - now) / 3_600_000);
@@ -149,7 +153,7 @@ export async function GET(request: Request) {
     }
 
     // 5. Pending leave requests (managers+ only)
-    if (isManagerUp) {
+    if (isManagerUp && has('employees')) {
       const pendingLeaves = await db
         .select({ id: leaveRequests.id, employeeId: leaveRequests.employeeId, startDate: leaveRequests.startDate, type: leaveRequests.type })
         .from(leaveRequests)
@@ -173,15 +177,15 @@ export async function GET(request: Request) {
     }
 
     // 6. Recurring invoices due today or overdue
-    const today = new Date().toISOString().split('T')[0]!;
-    const dueRecurring = await db
+    const today = todayIsoDate();
+    const dueRecurring = has('invoices') ? await db
       .select({ id: recurringInvoices.id, title: recurringInvoices.title, nextIssueAt: recurringInvoices.nextIssueAt })
       .from(recurringInvoices)
       .where(and(
         eq(recurringInvoices.agencyId, agencyId),
         eq(recurringInvoices.isActive, true),
         sql`${recurringInvoices.nextIssueAt} <= ${today}`,
-      ));
+      )) : [];
 
     for (const rec of dueRecurring) {
       result.push({
@@ -197,10 +201,11 @@ export async function GET(request: Request) {
     }
 
     // 7. Overdue installments
-    const overdueInsts = await db
+    const overdueInsts = has('invoices') ? await db
       .select({
         id:                paymentPlanInstallments.id,
         bookingId:         paymentPlanInstallments.bookingId,
+        invoiceId:         paymentPlanInstallments.invoiceId,
         installmentNumber: paymentPlanInstallments.installmentNumber,
         dueDate:           paymentPlanInstallments.dueDate,
         amountHalalas:     paymentPlanInstallments.amountHalalas,
@@ -211,7 +216,7 @@ export async function GET(request: Request) {
         eq(paymentPlanInstallments.status, 'overdue'),
         lt(paymentPlanInstallments.dueDate, today),
       ))
-      .limit(20);
+      .limit(20) : [];
 
     for (const inst of overdueInsts) {
       const daysLate = Math.floor((now - new Date(inst.dueDate).getTime()) / 86_400_000);
@@ -223,7 +228,7 @@ export async function GET(request: Request) {
         titleEn:  `Overdue Installment — #${inst.installmentNumber}`,
         descAr:   `متأخر ${daysLate} ${daysLate === 1 ? 'يوم' : 'أيام'} · ${(inst.amountHalalas / 100).toFixed(2)} ر.س`,
         descEn:   `${daysLate} day${daysLate === 1 ? '' : 's'} overdue · SAR ${(inst.amountHalalas / 100).toFixed(2)}`,
-        link:     `/${locale}/bookings/${inst.bookingId}`,
+        link:     inst.bookingId && has('bookings') ? `/${locale}/bookings/${inst.bookingId}` : `/${locale}/invoices/${inst.invoiceId}`,
       });
     }
 

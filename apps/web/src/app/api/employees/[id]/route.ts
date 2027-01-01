@@ -6,6 +6,7 @@ import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_MANAGER_UP }
 import { logAudit } from '@/lib/audit';
 import { requireFeature } from '@/lib/feature-access';
 import { isIsoDate, isNonNegativeInteger } from '@/lib/hr-validation';
+import { employeeIdentity, reserveEmployeeIdentity, employeeEmail, reserveEmployeeEmail } from '@/lib/employee-identity';
 
 const EDITABLE_FIELDS = new Set([
   'nameAr', 'nameEn', 'department', 'departmentId', 'position', 'hireDate', 'endDate',
@@ -57,6 +58,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
     const [existing] = await db.select({
       hireDate: employees.hireDate,
+      email: employees.email,
       endDate: employees.endDate,
       nationalityType: employees.nationalityType,
       gosiScheme: employees.gosiScheme,
@@ -108,6 +110,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     }
 
     await db.transaction(async (tx) => {
+      await reserveEmployeeIdentity(tx, agencyId, [body.nationalId, body.iqamaNumber], params.id);
+      if(body.email!==undefined){const email=employeeEmail(body.email);if(email!==(existing.email?.trim().toLowerCase() || null))await reserveEmployeeEmail(tx,agencyId,email,params.id);patch.email=email;}
+      for (const key of ['nationalId', 'iqamaNumber'] as const) if (key in body) patch[key] = employeeIdentity(body[key]);
       await tx.update(employees).set(patch as Partial<typeof employees.$inferInsert>)
         .where(and(eq(employees.id, params.id), eq(employees.agencyId, agencyId)));
     });

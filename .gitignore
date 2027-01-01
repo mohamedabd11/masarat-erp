@@ -23,3 +23,7 @@ next-env.d.ts
 # Ignore local Claude state but keep shared project skills under version control.
 .claude/*
 !.claude/skills/
+
+# Generated baseline handlers for isolated UAT-38 benchmarks.
+/apps/web/scripts/uat38/.baseline/
+/apps/web/scripts/uat39/.baseline/

@@ -1,0 +1,66 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_8CsKMsAqp8rAWz2o6ad2t7PpbeGu",
+  "deploymentUrl": "https://masarat-erp-preview-1339-c7nhc6h6u-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "222fadc46c35daf1f9d73c828d3ea4ae0320cae5",
+  "buildId": "uat47-erp-222fadc4",
+  "sourceMatchedFiles": 1180,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "applicationCodeChanged": true,
+  "schemaChanged": false,
+  "sameOriginPdfFontsVerified": [
+    "Tajawal-Regular.ttf",
+    "Tajawal-Bold.ttf",
+    "Amiri-Regular.ttf",
+    "Amiri-Bold.ttf"
+  ],
+  "excludedNonRuntimeArtifacts": [
+    "docs/evidence/*.zip"
+  ],
+  "productionChanged": false,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicBuildIdVerifiedInServedAssets": true,
+  "publicDatabaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "publicInformationRoutesChecked": [
+    "/ar/support",
+    "/en/support"
+  ],
+  "financialWrites": false,
+  "liveABFinancialReadPerformed": true,
+  "liveABProtectedReadsFinal": 6,
+  "liveABFinancialBaselineUnchanged": true,
+  "totalProtectedFinancialReads": 12,
+  "userUatPerformed": false,
+  "verifiedAt": "2026-12-31T12:13:27.355596+00:00"
+}

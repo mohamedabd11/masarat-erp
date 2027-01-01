@@ -1,9 +1,10 @@
-import { pgTable, text, integer, bigint, timestamp, index } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, bigint, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 export const paymentPlans = pgTable('payment_plans', {
   id:                 text('id').primaryKey(),
   agencyId:           text('agency_id').notNull(),
-  bookingId:          text('booking_id').notNull(),
+  bookingId:          text('booking_id'),
   invoiceId:          text('invoice_id').notNull(),
   totalAmountHalalas: bigint('total_amount_halalas', { mode: 'number' }).notNull(),
   numInstallments:    integer('num_installments').notNull(),
@@ -15,13 +16,14 @@ export const paymentPlans = pgTable('payment_plans', {
 }, (t) => ({
   agencyIdx:  index('idx_pp_agency').on(t.agencyId),
   bookingIdx: index('idx_pp_booking').on(t.agencyId, t.bookingId),
+  activeInvoiceUq: uniqueIndex('payment_plans_active_invoice_uq').on(t.agencyId, t.invoiceId).where(sql`${t.status} = 'active'`),
 }));
 
 export const paymentPlanInstallments = pgTable('payment_plan_installments', {
   id:                text('id').primaryKey(),
   agencyId:          text('agency_id').notNull(),
   planId:            text('plan_id').notNull(),
-  bookingId:         text('booking_id').notNull(),
+  bookingId:         text('booking_id'),
   invoiceId:         text('invoice_id').notNull(),
   installmentNumber: integer('installment_number').notNull(),
   dueDate:           text('due_date').notNull(),                    // YYYY-MM-DD

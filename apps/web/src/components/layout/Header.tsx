@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { Search, Menu, LogOut, User, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { NotificationBell } from './NotificationBell';
 import { apiFetch } from '@/lib/api-client';
 import Link from 'next/link';
@@ -40,29 +41,31 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
   const t = useTranslations();
   const locale = useLocale();
   const { user, signOut } = useAuth();
+  const { isSuperAdmin } = useSubscription();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen]     = useState(false);
   const [searchQuery, setSearchQuery]   = useState('');
-  const [searchResult, setSearchResult] = useState<{ query: string; matches: SearchResult[]; error?: boolean } | null>(null);
+  const [searchResult, setSearchResult] = useState<{ identity: string; query: string; matches: SearchResult[]; error?: boolean } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const wrapRef  = useRef<HTMLDivElement>(null);
 
   const displayName = user?.displayName ?? user?.email?.split('@')[0] ?? '';
   const router      = useRouter();
   const query = searchQuery.trim();
-  const result = searchResult?.query === query ? searchResult : null;
+  const identity = JSON.stringify([user?.agencyId, user?.uid]);
+  const result = searchResult?.identity === identity && searchResult.query === query ? searchResult : null;
   const isAr = locale === 'ar';
 
   useEffect(() => {
     if (!searchOpen || query.length < 2) return;
-    let current = true;
+    const controller = new AbortController();
     const delay = setTimeout(() => {
-      apiFetch<{ results: SearchResult[] }>(`/api/search?q=${encodeURIComponent(query)}`)
-        .then(data => { if (current) setSearchResult({ query, matches: data.results }); })
-        .catch(() => { if (current) setSearchResult({ query, matches: [], error: true }); });
+      apiFetch<{ results: SearchResult[] }>(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        .then(data => { if (!controller.signal.aborted) setSearchResult({ identity, query, matches: data.results }); })
+        .catch(() => { if (!controller.signal.aborted) setSearchResult({ identity, query, matches: [], error: true }); });
     }, 200);
-    return () => { current = false; clearTimeout(delay); };
-  }, [searchOpen, query, user?.agencyId, user?.uid]);
+    return () => { controller.abort(); clearTimeout(delay); };
+  }, [searchOpen, query, identity]);
 
   function resultPath(match: SearchResult) {
     const id = encodeURIComponent(match.id);
@@ -157,7 +160,7 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
         {searchOpen && (
           <form
             onSubmit={handleSearch}
-            className="flex items-center gap-2 animate-in fade-in slide-in-from-left-2 duration-150"
+            className="fixed inset-x-3 top-2 z-50 flex items-center gap-2 rounded-lg bg-white p-1 shadow-lg sm:static sm:shadow-none animate-in fade-in slide-in-from-left-2 duration-150"
           >
             <div className="relative">
               <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -165,12 +168,15 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
                 ref={inputRef}
                 type="text"
                 value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
+                onChange={e => {
+                  if (e.target.value.trim() !== query) setSearchResult(null);
+                  setSearchQuery(e.target.value);
+                }}
                 maxLength={100}
                 aria-label={isAr ? 'البحث في مسارات' : 'Search Masarat'}
                 placeholder={isAr ? 'اسم أو رقم مستند' : 'Name or document number'}
                 className={cn(
-                  'w-52 sm:w-64 rounded-lg border border-slate-200 bg-slate-50',
+                  'w-[calc(100vw-5rem)] sm:w-64 rounded-lg border border-slate-200 bg-slate-50',
                   'ps-9 pe-3 py-2 text-sm text-slate-700',
                   'placeholder:text-slate-400',
                   'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent focus:bg-white',
@@ -181,6 +187,7 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
             <button
               type="button"
               onClick={closeSearch}
+              aria-label={isAr ? 'إغلاق البحث' : 'Close search'}
               className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
             >
               <X size={15} />
@@ -213,6 +220,7 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3 ms-auto flex-shrink-0">
+        {isSuperAdmin && <Link href={`/${locale}/admin`} className="rounded-lg border border-brand-200 px-2 py-1.5 text-xs font-semibold text-brand-700 max-w-[6.5rem] text-center leading-tight">{isAr ? 'إدارة المنصة' : 'Platform admin'}</Link>}
         <LanguageSwitcher />
 
         {/* Notifications */}
@@ -222,12 +230,13 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
         <div className="relative">
           <button
             onClick={() => setUserMenuOpen(v => !v)}
+            aria-label={isAr ? 'قائمة الحساب' : 'Account menu'} aria-expanded={userMenuOpen}
             className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 transition-colors min-w-0"
           >
             <div className="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
               <User size={14} className="text-brand-600" />
             </div>
-            <span className="text-sm font-medium text-slate-700 hidden sm:block max-w-[120px] truncate">
+            <span className="text-xs font-medium text-content-primary hidden sm:block max-w-[200px] break-words leading-tight">
               {displayName}
             </span>
           </button>
@@ -241,7 +250,7 @@ export function Header({ onMenuToggle, onSidebarToggle, sidebarCollapsed, classN
               <div className="absolute end-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-lg z-20 py-1">
                 <div className="px-4 py-2 border-b border-slate-100">
                   <p className="text-xs text-slate-500">{locale === 'ar' ? 'مسجل الدخول بـ' : 'Signed in as'}</p>
-                  <p className="text-sm font-medium text-slate-900 truncate">{user?.email}</p>
+                  <p className="text-sm font-medium text-slate-900 break-words">{user?.email}</p>
                 </div>
                 <button
                   onClick={() => { signOut(); setUserMenuOpen(false); }}

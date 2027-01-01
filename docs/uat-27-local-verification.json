@@ -1,0 +1,40 @@
+{
+  "scope": "isolated local PostgreSQL and synthetic UI fixtures",
+  "fullSuite": {
+    "passed": 1347,
+    "files": 122,
+    "skipped": 0,
+    "durationSeconds": 204.24
+  },
+  "additionalSubscriptionUi": {
+    "passed": 2,
+    "files": 1
+  },
+  "aggregate": {
+    "passed": 1349,
+    "files": 123
+  },
+  "typescript": "passed",
+  "browser": {
+    "checks": 78,
+    "passed": true,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "widths": [
+      360,
+      390,
+      1280
+    ],
+    "script": "apps/web/scripts/uat27/verify-ui.cjs"
+  },
+  "schemaChanged": false,
+  "liveUatPerformed": false,
+  "liveFinancialOperationsPerformed": false,
+  "externalSubmissionsPerformed": false,
+  "eslint": {
+    "errors": 0,
+    "warnings": 3
+  }
+}

@@ -1,3 +1,4 @@
+import { getAgencyFeatureOverrides } from '@/lib/feature-access';
 import { readForAgency } from '@/lib/db-context';
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
@@ -8,22 +9,48 @@ import { encrypt } from '@/lib/crypto';
 import { sanitizeEnabledModules, userHasFeature, type FeatureKey } from '@/lib/user-permissions';
 import { validateVatSettings, vatSettingsIssueMessage } from '@/lib/vat-settings';
 import { logAudit } from '@/lib/audit';
+import { validAgencyLogo } from '@/lib/agency-logo';
+import { validateProfileFields } from '@/lib/profile-validation';
 import { developerZatcaEnabled, readZatcaProfile } from '@/lib/zatca-profile';
 
 export async function GET(request: Request) {
   try {
-    const { uid, agencyId, role, permissions } = await verifyAuth(request);
     const view = new URL(request.url).searchParams.get('view');
+    const { uid, agencyId, role, permissions, accountContext } = await verifyAuth(request, { accountContext: view === 'context' });
     const requiredFeatures: Record<string, FeatureKey[]> = {
       vat: ['bookings', 'invoices'],
       quote: ['quotes'],
-      document: ['invoices', 'payments', 'supplier_payments', 'receipt_vouchers'],
+      document: ['bookings', 'invoices', 'payments', 'supplier_payments', 'receipt_vouchers'],
     };
     if (!view) assertRole(role, [...ROLES_MANAGER_UP]);
-    else if (view !== 'context' &&
+    else if (!['context', 'support'].includes(view) &&
         (!Object.hasOwn(requiredFeatures, view) ||
           !requiredFeatures[view]!.some(feature => userHasFeature(role, permissions, feature)))) {
       throw new ApiAuthError('ليس لديك صلاحية للوصول لهذا القسم', 403);
+    }
+
+    // Reuse the same authenticated tenant snapshot. No second agency/feature
+    // transaction and no broad agency row (SMTP/ZATCA credentials) on this path.
+    if (view === 'context' && accountContext) return NextResponse.json({
+      ...accountContext,
+      user: { role, permissions: permissions === null ? null : JSON.stringify(permissions) },
+    });
+
+    // Project the requested public fields in SQL. Loading the full agency row
+    // here unnecessarily transfers encrypted SMTP/ZATCA credentials on every
+    // document, VAT, quote and support read, only to discard them afterwards.
+    const projections = {
+      support: { nameAr: agencies.nameAr, nameEn: agencies.nameEn, contactEmail: agencies.contactEmail, contactPhone: agencies.contactPhone, contactHours: agencies.contactHours },
+      vat: { isVatRegistered: agencies.isVatRegistered, vatNumber: agencies.vatNumber, vatRate: agencies.vatRate },
+      quote: { isVatRegistered: agencies.isVatRegistered, vatRate: agencies.vatRate, defaultQuoteTerms: agencies.defaultQuoteTerms },
+      document: { nameAr: agencies.nameAr, nameEn: agencies.nameEn, isVatRegistered: agencies.isVatRegistered, vatNumber: agencies.vatNumber, vatRate: agencies.vatRate,
+        crNumber: agencies.crNumber, city: agencies.city, addressAr: agencies.addressAr, logoUrl: agencies.logoUrl, phone: agencies.phone, email: agencies.email,
+        contactEmail: agencies.contactEmail, contactPhone: agencies.contactPhone, contactHours: agencies.contactHours },
+    };
+    if (view && Object.hasOwn(projections, view)) {
+      const [agency] = await readForAgency(agencyId, tx => tx.select(projections[view as keyof typeof projections])
+        .from(agencies).where(eq(agencies.id, agencyId)));
+      return agency ? NextResponse.json({ agency }) : NextResponse.json({ error: 'وكالة غير موجودة' }, { status: 404 });
     }
 
     const [agency] = await readForAgency(agencyId, tx =>
@@ -31,21 +58,15 @@ export async function GET(request: Request) {
     );
     if (!agency) return NextResponse.json({ error: 'وكالة غير موجودة' }, { status: 404 });
 
-    const { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, maxUsers, enabledModules,
-      isVatRegistered, vatNumber, vatRate, defaultQuoteTerms, crNumber, city, addressAr,
-      logoUrl, phone, email, contactEmail, contactPhone } = agency;
+    const { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules } = agency;
 
     if (view === 'context') {
+      const overrides = await readForAgency(agencyId, tx => getAgencyFeatureOverrides(agencyId, tx));
       return NextResponse.json({
-        agency: { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, maxUsers, enabledModules },
+        overrides,
+        agency: { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules },
         user: { role, permissions: permissions === null ? null : JSON.stringify(permissions) },
       });
-    }
-    if (view === 'vat') return NextResponse.json({ agency: { isVatRegistered, vatNumber, vatRate } });
-    if (view === 'quote') return NextResponse.json({ agency: { isVatRegistered, vatRate, defaultQuoteTerms } });
-    if (view === 'document') {
-      return NextResponse.json({ agency: { nameAr, nameEn, isVatRegistered, vatNumber, vatRate,
-        crNumber, city, addressAr, logoUrl, phone, email, contactEmail, contactPhone } });
     }
 
     const mayManageUsers = ROLES_ADMIN_ONLY.some(allowed => role === allowed);
@@ -101,6 +122,9 @@ export async function PATCH(request: Request) {
       smtpFromName: string; smtpFromEmail: string; smtpEncryption: string;
     }>;
 
+    const profileIssue = validateProfileFields(body);
+    if (profileIssue) return NextResponse.json({ error: profileIssue }, { status: 422 });
+
     // SMTP changes require admin
     const smtpFields = ['smtpHost','smtpPort','smtpUser','smtpPassword','smtpFromName','smtpFromEmail','smtpEncryption'] as const;
     const wantsSmtp  = smtpFields.some(k => body[k] !== undefined);
@@ -128,13 +152,8 @@ export async function PATCH(request: Request) {
     if (body.smtpEncryption !== undefined && !['tls','ssl','none'].includes(body.smtpEncryption)) {
       return NextResponse.json({ error: 'نوع التشفير غير صالح' }, { status: 400 });
     }
-    if (body.logoUrl !== undefined && body.logoUrl !== '') {
-      try {
-        const u = new URL(body.logoUrl);
-        if (u.protocol !== 'https:') throw new Error();
-      } catch {
-        return NextResponse.json({ error: 'رابط الشعار يجب أن يكون رابط https صالح' }, { status: 400 });
-      }
+    if (body.logoUrl !== undefined && !validAgencyLogo(body.logoUrl)) {
+      return NextResponse.json({ error: 'الشعار يجب أن يكون صورة PNG أو JPEG أو WebP أو GIF حتى 1MB بعد المعالجة، أو رابط HTTPS صالح' }, { status: 400 });
     }
 
     const ALLOWED = [
@@ -153,7 +172,8 @@ export async function PATCH(request: Request) {
     // Business-line modules — validated against the known catalog (core modules
     // are always kept). Stored as a JSON string.
     if (body.enabledModules !== undefined) {
-      patch['enabledModules'] = JSON.stringify(sanitizeEnabledModules(body.enabledModules));
+      if (!Array.isArray(body.enabledModules)) return NextResponse.json({ error: 'قائمة الوحدات غير صالحة' }, { status: 422 });
+      patch['enabledModules'] = JSON.stringify({ enabled: sanitizeEnabledModules(body.enabledModules) });
     }
 
     // Encrypt the SMTP password at rest (AES-256-GCM). Empty string clears it.

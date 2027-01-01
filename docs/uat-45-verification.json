@@ -1,0 +1,189 @@
+{
+  "recordedAt": "2026-12-31T08:01:59.444147+00:00",
+  "runtimeSourceCommit": "b97be00cbb239f1f58825873c865e061a65ba236",
+  "buildId": "uat45-erp-b97be00c",
+  "latestIndependentUserUat": {
+    "id": "UAT-44",
+    "report": "MASARAT_UAT44_REGRESSION_ARكم.md",
+    "sha256": "2623278731c3d53e5c2ce13a444f4f458d99007a84f1594bd051d4e5acaf3785",
+    "testedBuild": "uat44-erp-ca6d42f7",
+    "reacceptanceGroups": 9,
+    "PASS": 6,
+    "PARTIAL": 3,
+    "notFullRepeatOfUat43": true,
+    "newN44Findings": 5,
+    "bookingScopeN43_08": "PASS by user, 70 rows; no forced linking"
+  },
+  "developerTesting": {
+    "uniquePassedCases": 126,
+    "files": 14,
+    "fullSuiteRerun": false,
+    "typeScriptNoEmit": true,
+    "scopedEslintErrors": 0,
+    "scopedEslintWarnings": 0,
+    "apiSchemaPostingAndInvoiceTemplateUnchanged": true,
+    "isolatedTrialOpeningIntegrationCases": 2
+  },
+  "browser": {
+    "groups": {
+      "reports": {
+        "cases": 48,
+        "passed": 48
+      },
+      "documents": {
+        "cases": 56,
+        "passed": 56
+      },
+      "headerLayouts": {
+        "cases": 24,
+        "passed": 24
+      },
+      "longEnglishHeadings": {
+        "cases": 3,
+        "passed": 3
+      },
+      "picker": {
+        "cases": 64,
+        "passed": 64
+      }
+    },
+    "uniqueCases": 195,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "widths": [
+      360,
+      390,
+      430,
+      1280,
+      1536,
+      1920
+    ],
+    "pickerFont200Percent": true,
+    "applicationPolicyHeadersApplied": true,
+    "syntheticGETOnly": true,
+    "userUatPerformed": false,
+    "rerunsExcludedFromUniqueCount": true
+  },
+  "pdf": {
+    "pdfCount": 142,
+    "pages": 316,
+    "shortCashflowOnePage": true,
+    "cssOnlyLandscapeFiles": 10,
+    "nativeWindowsVerified": false,
+    "headerTokenChecks": {
+      "pdfFiles": 130,
+      "pages": 304,
+      "agencyReportPeriodCurrencyTokensPresentOnEveryPage": true,
+      "pdfArabicGlyphReorderingNormalized": true
+    }
+  },
+  "trialBalance": {
+    "columnPairs": [
+      "Opening",
+      "Movements",
+      "Totals",
+      "Closing balances"
+    ],
+    "numericColumns": 8,
+    "grandTotalsFromDirectRows": true,
+    "freshDefaultFrom": "January 1 of current year; existing URL ranges retained",
+    "blankFrom": "Cumulative movements; recorded account openings explicitly labelled",
+    "oneCompleteCsv": true
+  },
+  "liveVerification": {
+    "financialWrites": false,
+    "priorSessionProtectedReads": 6,
+    "currentBaselineReads": 6,
+    "finalCandidateReads": 6,
+    "olderAndFreshBaselinesEqual": true,
+    "status": "PASS within bounded comparison",
+    "totalProtectedFinancialReads": 18,
+    "currentComparisonProtectedFinancialReads": 12,
+    "balancesAndJournalsUnchanged": true,
+    "accountsModified": false,
+    "fixedCutoff": "2026-12-31",
+    "fromDate": "2026-01-01"
+  },
+  "remaining": [
+    "User reacceptance on the new build",
+    "Windows Microsoft Print to PDF destination PARTIAL",
+    "R01 comparable provider CPU and current quota OPEN",
+    "R02 full applicable financial package and qualified accounting review OPEN",
+    "Clean production target and launch approval OPEN"
+  ],
+  "releaseDecision": "NO-GO",
+  "productionDeployed": false,
+  "resourcesCreated": false,
+  "accountsModified": false,
+  "deployment": {
+    "status": "READY",
+    "deploymentId": "dpl_2J1de5WW32XWqu2Jw649tw8XGzSr",
+    "deploymentUrl": "https://masarat-erp-preview-1339-4t14aco19-masarat-projects.vercel.app",
+    "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+    "target": "preview",
+    "sourceCommit": "b97be00cbb239f1f58825873c865e061a65ba236",
+    "buildId": "uat45-erp-b97be00c",
+    "sourceMatchedFiles": 1142,
+    "sourceMismatches": 0,
+    "developerAllowlistNamePreserved": true,
+    "privateStorageVerified": true,
+    "storageChecks": [
+      {
+        "event": "private_storage_verified",
+        "environment": "preview",
+        "unsignedHttpStatus": 403,
+        "authenticatedRead": true,
+        "temporaryObjectDeleted": true
+      }
+    ],
+    "databaseHealth": {
+      "ok": true,
+      "db": "connected",
+      "missing": [],
+      "fix": null
+    },
+    "buildIdVerifiedInServedAssets": true,
+    "uatPerformed": false,
+    "configOverrides": [
+      "vercel.json",
+      "apps/web/vercel.json"
+    ],
+    "applicationCodeChanged": true,
+    "schemaChanged": false,
+    "excludedNonRuntimeArtifacts": [
+      "docs/evidence/*.zip"
+    ],
+    "productionChanged": false,
+    "stableAlias": "masarat-erp-preview-1339.vercel.app",
+    "aliasVerified": true,
+    "publicBuildIdVerifiedInServedAssets": true,
+    "publicDatabaseHealth": {
+      "ok": true,
+      "db": "connected",
+      "missing": [],
+      "fix": null
+    },
+    "publicRoutesChecked": [
+      "/ar/reports"
+    ],
+    "financialWrites": false,
+    "liveABFinancialReadPerformed": true,
+    "liveABProtectedReadsFinal": 6,
+    "liveABFinancialBaselineUnchanged": true,
+    "totalProtectedFinancialReads": 18,
+    "currentComparisonProtectedFinancialReads": 12,
+    "priorSessionProtectedFinancialReads": 6,
+    "userUatPerformed": false
+  },
+  "unchangedCriticalPaths": {
+    "invoiceTemplateByteIdentical": true,
+    "openingSubmitByteIdentical": true,
+    "openingSubmitSha256": "6ad6bd45538f4d98be94adb4b62b3e5ad3de1a6f79b915436ddac84b27370320"
+  }
+}

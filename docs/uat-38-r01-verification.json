@@ -1,0 +1,478 @@
+{
+  "updatedAt": "2026-12-29T13:10:29.690935+00:00",
+  "sourceCommit": "92ae494faecbe9ad4bc124120a6e32c97d69e4e3",
+  "buildId": "uat38-erp-92ae494f",
+  "baselineCommit": "dc1d57ba134cf4904715aacf93c56fe13596eada",
+  "report": {
+    "fileName": "MASARAT_VERCEL_CPU_R01_ROUTE_ANALYSIS_AR.md.txt",
+    "sha256": "a33bff552bc5f297a4608e73c392e4ba3b4b2f9e4d14978dafb582aee84c43b7",
+    "ownerReportedAtRiyadh": "2026-12-29 15:16",
+    "source": "user-provided R01-B text; original dashboard screenshot not independently inspected in this follow-up",
+    "scope": "Functions Preview Last 12 hours; first page of 8 sorted by Active CPU",
+    "approxInvocations": 1400,
+    "cpuP75Ms": 129,
+    "throttleP75Percent": 7.2,
+    "coldStartPercent": 3.9,
+    "memoryAvgMB": 253,
+    "displayedErrorAndTimeoutPercent": 0,
+    "fourXXPresent": true,
+    "topRoutes": [
+      {
+        "route": "/api/settings",
+        "invocations": 227,
+        "cpuSecondsRounded": 14
+      },
+      {
+        "route": "/api/auth/sync",
+        "invocations": 67,
+        "cpuSecondsRounded": 10
+      },
+      {
+        "route": "/api/service-types",
+        "invocations": 62,
+        "cpuSecondsRounded": 6
+      },
+      {
+        "route": "/api/notifications",
+        "invocations": 93,
+        "cpuSecondsRounded": 6
+      },
+      {
+        "route": "/[locale]/dashboard",
+        "invocations": 61,
+        "cpuSecondsRounded": 5
+      },
+      {
+        "route": "/api/invoices",
+        "invocations": 53,
+        "cpuSecondsRounded": 4.11
+      },
+      {
+        "route": "/[locale]/invoices/[id]/print",
+        "invocations": 37,
+        "cpuSecondsRounded": 3.37
+      },
+      {
+        "route": "/[locale]/invoices",
+        "invocations": 37,
+        "cpuSecondsRounded": 3.22
+      },
+      {
+        "route": "/api/agencies/my-features",
+        "invocations": 165,
+        "cpuSecondsRounded": 2.98
+      },
+      {
+        "route": "/api/bookings",
+        "invocations": 37,
+        "cpuSecondsRounded": 2.82
+      }
+    ],
+    "top10Invocations": 839,
+    "top10CpuSecondsRounded": 57.5,
+    "supporting5Invocations": 614,
+    "supporting5CpuSecondsRounded": 38.98,
+    "monthlyAttributionProven": false,
+    "middlewareIncluded": false
+  },
+  "quota": {
+    "currentUsageVerified": false,
+    "currentRemainingSeconds": null,
+    "lastOwnerScreenshotAtRiyadh": "2026-12-29 14:43",
+    "window": "2026-11-29 to 2026-12-29",
+    "totalSecondsApproxAtScreenshot": 11325,
+    "includedSecondsAtScreenshot": 14400,
+    "usedPercentApproxAtScreenshot": 78.6,
+    "remainingSecondsApproxAtScreenshot": 3075,
+    "notCurrent": true,
+    "newOwnerReadingRequested": true,
+    "historyApiRequiresPaidAddon": true,
+    "paidAddonPurchased": false,
+    "loadOnHobbyPerformed": false
+  },
+  "localServerBenchmark": {
+    "scope": "local PostgreSQL and Node handler CPU; Firebase identity calls mocked identically; excludes PostgreSQL backend CPU, network auth and Vercel billing; fixed order with three warmups and 20 successful samples per variant",
+    "results": [
+      {
+        "route": "settings-context",
+        "variant": "before",
+        "samples": 20,
+        "nodeCpuTotalMs": 104.48400000000001,
+        "nodeCpuPerRequestMs": 5.224200000000001,
+        "responseP50Ms": 4.094904000000497,
+        "responseP95Ms": 6.516697999999451,
+        "selectsPerRequest": 5,
+        "writesPerRequest": 0,
+        "statementsPerRequest": 11,
+        "failures": 0
+      },
+      {
+        "route": "settings-context",
+        "variant": "after",
+        "samples": 20,
+        "nodeCpuTotalMs": 49.675999999999995,
+        "nodeCpuPerRequestMs": 2.4837999999999996,
+        "responseP50Ms": 2.274532000000363,
+        "responseP95Ms": 3.0820549999998548,
+        "selectsPerRequest": 3,
+        "writesPerRequest": 0,
+        "statementsPerRequest": 5,
+        "failures": 0
+      },
+      {
+        "route": "auth-sync-complete-account",
+        "variant": "before",
+        "samples": 20,
+        "nodeCpuTotalMs": 200.043,
+        "nodeCpuPerRequestMs": 10.00215,
+        "responseP50Ms": 8.248345999999401,
+        "responseP95Ms": 17.544490000000224,
+        "selectsPerRequest": 2,
+        "writesPerRequest": 2,
+        "statementsPerRequest": 4,
+        "failures": 0
+      },
+      {
+        "route": "auth-sync-complete-account",
+        "variant": "after",
+        "samples": 20,
+        "nodeCpuTotalMs": 65.29700000000001,
+        "nodeCpuPerRequestMs": 3.2648500000000005,
+        "responseP50Ms": 3.122005000000172,
+        "responseP95Ms": 5.968855999999505,
+        "selectsPerRequest": 3,
+        "writesPerRequest": 0,
+        "statementsPerRequest": 5,
+        "failures": 0
+      }
+    ],
+    "financialSnapshotPreserved": true
+  },
+  "localClientBenchmark": [
+    {
+      "variant": "UAT37 dc1d57b",
+      "scope": "local browser; real app shell; API responses synthetic; virtual idle windows; no Vercel load or CPU measurement",
+      "phases": {
+        "initial": {
+          "/api/auth/sync": 1,
+          "/api/settings": 1,
+          "/api/notifications": 1,
+          "/api/service-types": 1
+        },
+        "idle5Minutes": {
+          "/api/auth/sync": 0,
+          "/api/settings": 10,
+          "/api/notifications": 0,
+          "/api/service-types": 0
+        },
+        "idle15Minutes": {
+          "/api/auth/sync": 0,
+          "/api/settings": 30,
+          "/api/notifications": 0,
+          "/api/service-types": 0
+        },
+        "focusStormOneMinute": {
+          "/api/auth/sync": 0,
+          "/api/settings": 12,
+          "/api/notifications": 12,
+          "/api/service-types": 12
+        },
+        "hidden5Minutes": {
+          "/api/auth/sync": 0,
+          "/api/settings": 0,
+          "/api/notifications": 1,
+          "/api/service-types": 1
+        },
+        "sameLocaleNavigation": {
+          "/api/auth/sync": 0,
+          "/api/settings": 0,
+          "/api/notifications": 0,
+          "/api/service-types": 0
+        },
+        "sameDocumentLocaleRemount": {
+          "/api/auth/sync": 1,
+          "/api/settings": 1,
+          "/api/notifications": 1,
+          "/api/service-types": 1
+        },
+        "stopAndResume": {
+          "/api/auth/sync": 0,
+          "/api/settings": 2,
+          "/api/notifications": 2,
+          "/api/service-types": 1,
+          "/api/auth/account-status": 1
+        },
+        "switchAgency": {
+          "/api/auth/sync": 1,
+          "/api/settings": 1,
+          "/api/notifications": 2,
+          "/api/service-types": 1,
+          "/api/auth/account-status": 0
+        }
+      },
+      "failures": [],
+      "financialWrites": 0,
+      "freshTabRequests": [
+        [
+          "/api/auth/sync",
+          "/api/settings",
+          "/api/notifications",
+          "/api/service-types"
+        ],
+        [
+          "/api/auth/sync",
+          "/api/settings",
+          "/api/notifications",
+          "/api/service-types"
+        ]
+      ]
+    },
+    {
+      "variant": "UAT38 candidate",
+      "scope": "local browser; real app shell; API responses synthetic; virtual idle windows; no Vercel load or CPU measurement",
+      "phases": {
+        "initial": {
+          "/api/auth/sync": 1,
+          "/api/settings": 1,
+          "/api/notifications": 1,
+          "/api/service-types": 1
+        },
+        "idle5Minutes": {
+          "/api/auth/sync": 0,
+          "/api/settings": 10,
+          "/api/notifications": 0,
+          "/api/service-types": 0
+        },
+        "idle15Minutes": {
+          "/api/auth/sync": 0,
+          "/api/settings": 30,
+          "/api/notifications": 0,
+          "/api/service-types": 0
+        },
+        "focusStormOneMinute": {
+          "/api/auth/sync": 0,
+          "/api/settings": 12,
+          "/api/notifications": 2,
+          "/api/service-types": 2
+        },
+        "hidden5Minutes": {
+          "/api/auth/sync": 0,
+          "/api/settings": 0,
+          "/api/notifications": 0,
+          "/api/service-types": 0
+        },
+        "sameLocaleNavigation": {
+          "/api/auth/sync": 0,
+          "/api/settings": 0,
+          "/api/notifications": 0,
+          "/api/service-types": 0
+        },
+        "sameDocumentLocaleRemount": {
+          "/api/auth/sync": 0,
+          "/api/settings": 1,
+          "/api/notifications": 1,
+          "/api/service-types": 1
+        },
+        "stopAndResume": {
+          "/api/auth/sync": 0,
+          "/api/settings": 2,
+          "/api/notifications": 2,
+          "/api/service-types": 1,
+          "/api/auth/account-status": 1
+        },
+        "switchAgency": {
+          "/api/auth/sync": 1,
+          "/api/settings": 1,
+          "/api/notifications": 1,
+          "/api/service-types": 1,
+          "/api/auth/account-status": 0
+        }
+      },
+      "failures": [],
+      "financialWrites": 0,
+      "freshTabRequests": [
+        [
+          "/api/auth/sync",
+          "/api/settings",
+          "/api/notifications",
+          "/api/service-types"
+        ],
+        [
+          "/api/auth/sync",
+          "/api/settings",
+          "/api/notifications",
+          "/api/service-types"
+        ]
+      ]
+    }
+  ],
+  "verification": {
+    "testsPassed": 1530,
+    "testFilesPassed": 137,
+    "testsSkipped": 1,
+    "skipReason": "Optional comparative benchmark runs separately with explicit baseline configuration",
+    "separateBenchmarkTestsPassed": 16,
+    "typeScript": true,
+    "scopedEslint": true,
+    "fullRunRequiredRetry": true,
+    "retryReason": "Pre-existing race test assumed invoice endpoint always won (200); booking endpoint legitimately returns 201. Test now checks route-specific status and exactly one 409; payment-plan application code unchanged.",
+    "financialTestDatabase": "isolated local PostgreSQL; synthetic records only",
+    "nativePrintReopened": false,
+    "uiAndPdfRegressionReference": "uat-37-local-verification.json",
+    "uiOrPrintTemplatesChanged": false,
+    "liveSmoke": [
+      {
+        "phase": "before",
+        "deploymentId": null,
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": false,
+        "protectedReads": 4,
+        "financialComparisonScope": "Invoice summaries/returned rows and trial-balance responses; no raw-journal inventory"
+      },
+      {
+        "phase": "candidate",
+        "deploymentId": "dpl_6zSUqcxSj1SkTnnx8z3ddY92UxAN",
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/settings",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/agencies/my-features",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/invoices/[foreign-id]",
+            "status": 404
+          },
+          {
+            "identity": "B",
+            "path": "/api/settings",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/agencies/my-features",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices/[foreign-id]",
+            "status": 404
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": true,
+        "protectedReads": 10,
+        "financialComparisonScope": "Invoice summaries/returned rows and trial-balance responses; no raw-journal inventory"
+      },
+      {
+        "phase": "stable",
+        "deploymentId": null,
+        "checks": [
+          {
+            "identity": "A",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "A",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/invoices",
+            "status": 200
+          },
+          {
+            "identity": "B",
+            "path": "/api/accounting/trial-balance",
+            "status": 200
+          }
+        ],
+        "financialWrites": false,
+        "balancesAndJournalsUnchanged": true,
+        "protectedReads": 4,
+        "financialComparisonScope": "Invoice summaries/returned rows and trial-balance responses; no raw-journal inventory"
+      }
+    ],
+    "protectedReadCount": 18,
+    "authSyncPostedToAB": false,
+    "financialWritesToPreview": false,
+    "ABRolesOrSubscriptionsChanged": false,
+    "serverAuthorizationCacheAdded": false,
+    "privateTenantDataSharedAcrossTabs": false,
+    "accountAuthorizationPollingSecondsWhileVisibleAndOnline": 30,
+    "authBootstrapFailureRetry": "next mount; no new timer or automatic online retry"
+  },
+  "deploymentVerificationRef": "uat-38-deployment-verification.json",
+  "latestUserUat": {
+    "report": "UAT-36 updated",
+    "cases": 29,
+    "PASS": 24,
+    "FAIL": 5,
+    "failedCauses": [
+      "F01",
+      "F02",
+      "F03"
+    ],
+    "developerTestsAreNotUserAcceptance": true
+  },
+  "R01": "OPEN/UNVERIFIED",
+  "providerMatchedBeforeAfterProven": false,
+  "providerCpuSavingsPercent": null,
+  "releaseDecision": "NO-GO",
+  "productionChanged": false,
+  "productionSourceApproved": false,
+  "pr": {
+    "number": 26,
+    "draft": true,
+    "merged": false
+  }
+}

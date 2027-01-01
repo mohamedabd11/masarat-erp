@@ -1,16 +1,17 @@
-type Topic = 'finance' | 'service-types' | 'receipts';
+export type Topic = 'finance' | 'service-types' | 'receipts' | 'settings' | 'hr';
 
 const CHANGE = 'masarat:data-changed';
 
-export function onDataChange(topic: Topic, refresh: () => void) {
+export function onDataChange(topic: Topic | Topic[], refresh: () => void, { focus = true }: { focus?: boolean } = {}) {
   function changed(event: Event) {
-    if ((event as CustomEvent<Topic[]>).detail?.includes(topic)) refresh();
+    const requested = Array.isArray(topic) ? topic : [topic];
+    if (requested.some(item => (event as CustomEvent<Topic[]>).detail?.includes(item))) refresh();
   }
   window.addEventListener(CHANGE, changed);
-  window.addEventListener('focus', refresh);
+  if (focus) window.addEventListener('focus', refresh);
   return () => {
     window.removeEventListener(CHANGE, changed);
-    window.removeEventListener('focus', refresh);
+    if (focus) window.removeEventListener('focus', refresh);
   };
 }
 
@@ -19,6 +20,8 @@ export function notifyDataChange(path: string, method?: string) {
   const pathname = path.split('?')[0];
   const topics: Topic[] = [];
   if (/^\/api\/service-types(?:\/|$)/.test(pathname)) topics.push('service-types');
-  if (/^\/api\/(invoices|payments|receipts|refunds|cheques)(?:\/|$)/.test(pathname)) topics.push('finance', 'receipts');
+  if (pathname === '/api/settings') topics.push('settings');
+  if (/^\/api\/(invoices|payments|receipts|refunds|cheques|supplier-payments|banking|accounting|bsp)(?:\/|$)/.test(pathname)) topics.push('finance', 'receipts');
+  if (/^\/api\/(employees|salary-payments|departments|leave-requests)(?:\/|$)/.test(pathname)) topics.push('hr', 'finance');
   if (topics.length) window.dispatchEvent(new CustomEvent(CHANGE, { detail: topics }));
 }

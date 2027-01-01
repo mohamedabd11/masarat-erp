@@ -40,7 +40,7 @@ export async function PATCH(
 
     // Load the target and confirm it belongs to the caller's agency.
     const [target] = await db
-      .select({ id: users.id, agencyId: users.agencyId, role: users.role, permissions: users.permissions, isActive: users.isActive })
+      .select({ id: users.id, nameAr: users.nameAr, agencyId: users.agencyId, role: users.role, permissions: users.permissions, isActive: users.isActive })
       .from(users)
       .where(and(eq(users.id, targetId), eq(users.agencyId, agencyId)));
     if (!target || target.agencyId !== agencyId) {
@@ -92,6 +92,7 @@ export async function PATCH(
 
     // If the role changed, update the Firebase custom claim so the token reflects
     // it on the user's next token refresh (permissions are read live from the DB).
+    let previousRole: string | undefined;
     if (body.role !== undefined) {
       const { ensureAdminApp } = await import('@/lib/firebase-admin');
       ensureAdminApp();
@@ -101,6 +102,7 @@ export async function PATCH(
       if (record.customClaims?.agencyId !== agencyId || record.customClaims.role === 'owner') {
         return NextResponse.json({ error: 'لا يمكن تغيير دور هذا الحساب' }, { status: 403 });
       }
+      previousRole = record.customClaims?.role as string | undefined;
       await auth.setCustomUserClaims(targetId, { ...record.customClaims, role: body.role });
     }
 
@@ -110,8 +112,8 @@ export async function PATCH(
       agencyId, userId: callerUid,
       action: body.isActive !== undefined && body.isActive !== target.isActive ? (body.isActive ? 'activate' : 'deactivate') : 'update',
       resource: 'user', resourceId: targetId,
-      before: { role: target.role, permissions: target.permissions, isActive: target.isActive },
-      after:  { role: body.role ?? target.role, permissions: patch['permissions'] ?? target.permissions, isActive: patch['isActive'] ?? target.isActive },
+      before: { targetUserId: targetId, targetUserNameAr: target.nameAr, ...(previousRole ? { role: previousRole } : {}), permissions: target.permissions, isActive: target.isActive },
+      after: { targetUserId: targetId, targetUserNameAr: target.nameAr, ...(body.role ? { role: body.role } : {}), permissions: Object.hasOwn(patch, 'permissions') ? patch['permissions'] : target.permissions, isActive: patch['isActive'] ?? target.isActive },
     });
 
     return NextResponse.json({ user: updated });

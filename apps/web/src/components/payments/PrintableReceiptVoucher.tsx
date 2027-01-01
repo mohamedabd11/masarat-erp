@@ -1,5 +1,7 @@
 'use client';
 
+import { amountInArabicWords } from '@/lib/sar-words';
+import { AgencyLogo } from '@/components/ui/AgencyLogo';
 import { useLocale } from 'next-intl';
 import { cn } from '@/lib/utils';
 
@@ -42,48 +44,6 @@ export interface ReceiptVoucherData {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const ONES_AR = [
-  '', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة',
-  'عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر',
-  'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر',
-];
-const TENS_AR  = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
-const HUNDREDS_AR = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
-
-function intToArabic(n: number): string {
-  if (n === 0) return 'صفر';
-  let r = '';
-  if (n >= 1000000) {
-    const m = Math.floor(n / 1000000); n %= 1000000;
-    r += m === 1 ? 'مليون' : m === 2 ? 'مليونان' : m <= 10 ? ONES_AR[m] + ' ملايين' : intToArabic(m) + ' مليون';
-    if (n > 0) r += ' و';
-  }
-  if (n >= 1000) {
-    const t = Math.floor(n / 1000); n %= 1000;
-    r += t === 1 ? 'ألف' : t === 2 ? 'ألفان' : t <= 10 ? ONES_AR[t] + ' آلاف' : intToArabic(t) + ' ألف';
-    if (n > 0) r += ' و';
-  }
-  if (n >= 100) {
-    r += HUNDREDS_AR[Math.floor(n / 100)] + ' '; n %= 100;
-    if (n > 0) r += 'و';
-  }
-  if (n >= 20) {
-    r += TENS_AR[Math.floor(n / 10)] + ' '; n %= 10;
-    if (n > 0) r += 'و' + ONES_AR[n];
-  } else if (n > 0) {
-    r += ONES_AR[n];
-  }
-  return r.trim();
-}
-
-function amountInArabicWords(halalas: number): string {
-  const sr = Math.floor(halalas / 100);
-  const hal = halalas % 100;
-  const srWords = intToArabic(sr);
-  if (hal === 0) return `فقط ${srWords} ريالاً سعودياً لا غير`;
-  const halWords = intToArabic(hal);
-  return `فقط ${srWords} ريالاً سعودياً و${halWords} هللة لا غير`;
-}
 
 function formatAmountSAR(halalas: number): string {
   return (halalas / 100).toLocaleString('en-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -146,18 +106,7 @@ export function PrintableReceiptVoucher({ data }: { data: ReceiptVoucherData }) 
 
           {/* Document title (center) — logo replaces "ق" when available */}
           <div className="text-center flex flex-col items-center gap-1">
-            {data.agency.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={data.agency.logoUrl}
-                alt={agencyName}
-                style={{ height: 56, width: 'auto', objectFit: 'contain', maxWidth: 120 }}
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-xl bg-brand-50 border border-brand-200 flex items-center justify-center text-xl font-black text-brand-600 select-none">
-                {isAr ? 'ق' : 'R'}
-              </div>
-            )}
+            <AgencyLogo logoUrl={data.agency.logoUrl} name={agencyName} />
             <p className="text-base font-black text-slate-900 tracking-tight mt-1">{title}</p>
           </div>
         </div>

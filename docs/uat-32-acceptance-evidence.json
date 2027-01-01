@@ -1,0 +1,45 @@
+{
+  "applicationSourceCommit": "10a613a9ce802be2a68daac9996be643146807d1",
+  "buildId": "uat32-erp-10a613a9",
+  "deploymentId": "dpl_2VWfUkRJCw3WhUYnjvWGi3UQKk1L",
+  "evidenceSource": "independent user UAT-32 report",
+  "userAcceptanceCases": {
+    "total": 12,
+    "passed": 11,
+    "partial": 1,
+    "failed": 0
+  },
+  "acceptedPrintImprovements": [
+    "total label spacing",
+    "document reference and page counters"
+  ],
+  "userPdfReview": {
+    "files": 48,
+    "pages": 66,
+    "archiveSha256": "0f4d7cd2be1081f2493846ac2f600f88ecf43c2d8e63f6b47e4a6a4ff9cb9096",
+    "reportedGapPointsMin": 7.24,
+    "reportedGapPointsMax": 9.26
+  },
+  "userScreenQrDecoded": {
+    "cases": 3,
+    "passed": 3,
+    "printedFileQrTested": false,
+    "signatureOrZatcaSubmissionAcceptance": false
+  },
+  "nativePrintDialogAcceptance": "partial",
+  "fullReleaseDecision": "NO-GO",
+  "historicalUAT31CasesAddedToCurrentCount": false,
+  "reportedHistoricalBalancesRemeasuredThisRound": false,
+  "localArchiveMatchesUserReport": true,
+  "samePreviewDeploymentVerified": true,
+  "databaseHealth": "connected",
+  "applicationCodeChanged": false,
+  "newDeploymentCreated": false,
+  "applicationTestsRerun": false,
+  "existingUsersChanged": false,
+  "subscriptionChangesPerformed": false,
+  "historicalRecordsChanged": false,
+  "liveFinancialWritesPerformed": false,
+  "externalSubmissionsPerformed": false,
+  "liveUatPerformedByDeveloper": false
+}

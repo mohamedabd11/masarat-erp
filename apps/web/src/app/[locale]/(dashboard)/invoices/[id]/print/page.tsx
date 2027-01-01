@@ -3,11 +3,13 @@
 export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@masarat/firebase';
 import { Spinner } from '@/components/ui/Spinner';
 import { PrintableInvoice } from '@/components/invoices/PrintableInvoice';
 import { apiFetch } from '@/lib/api-client';
 import type { ComponentProps } from 'react';
+import { invoiceOutstanding, refundableCustomerCredit } from '@/lib/invoice-presentation';
 import type { Invoice } from '@/lib/schema';
 
 type PrintableInvoiceData = ComponentProps<typeof PrintableInvoice>['invoice'];
@@ -18,6 +20,8 @@ export default function PrintInvoicePage({
   params: { locale: string; id: string };
 }) {
   const { user } = useAuth();
+  const subject = JSON.stringify([user?.uid,user?.agencyId,user?.claims.role,params.id,params.locale]);
+  const [loadedSubject,setLoadedSubject] = useState('');
   const [invoice, setInvoice] = useState<PrintableInvoiceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -25,18 +29,19 @@ export default function PrintInvoicePage({
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
+    setLoading(true);setError('');setInvoice(null);setLoadedSubject(subject);
 
     async function load() {
       try {
         const [{ invoice: inv }, settingsResult] = await Promise.all([
-          apiFetch<{ invoice: Invoice }>(`/api/invoices/${params.id}`),
-          apiFetch<{ agency: Record<string, unknown> }>('/api/settings?view=document').catch(() => ({ agency: {} as Record<string, unknown> })),
+          apiFetch<{ invoice: Invoice & {refundedHalalas?:number;originalInvoiceNumber?:string|null} }>(`/api/invoices/${params.id}`),
+          apiFetch<{ agency: Record<string, unknown> }>('/api/settings?view=document'),
         ]);
         const ag = settingsResult.agency;
         if (cancelled) return;
 
         const grandTotal      = inv.totalHalalas;
-        const subtotalExclVat = inv.subtotalHalalas || Math.round(grandTotal / 1.15);
+        const subtotalExclVat = inv.subtotalHalalas ?? (grandTotal - inv.vatHalalas);
         const totalVat        = inv.vatHalalas;
         const isVatRegistered = !!(ag['isVatRegistered']) || (inv.vatHalalas > 0) || inv.isEInvoice;
 
@@ -91,8 +96,10 @@ export default function PrintInvoicePage({
           uuid:            inv.zatcaUuid ?? '',
           issueDate:       new Date(inv.issueDate),
           dueDate:         inv.dueDate ? new Date(inv.dueDate) : undefined,
-          invoiceTypeCode: (inv.type as '388' | '381' | '383') ?? '388',
+          invoiceTypeCode: (inv.type as '380' | '388' | '381' | '383') ?? '388',
           currency:        'SAR',
+          originalInvoiceNumber: inv.originalInvoiceNumber ?? undefined,
+          adjustmentReason: inv.type === '381' || inv.type === '383' ? inv.notes ?? undefined : undefined,
           seller: {
             nameAr:          (ag['nameAr'] as string | undefined) || inv.sellerNameAr || '',
             nameEn:          (ag['nameEn'] as string | undefined) || inv.sellerNameEn || '',
@@ -123,13 +130,14 @@ export default function PrintInvoicePage({
             totalVatHalalas:        totalVat,
             grandTotalHalalas:      grandTotal,
           },
+          settlement:{refundedHalalas:inv.refundedHalalas,paidHalalas:inv.paidHalalas,creditedHalalas:inv.creditedHalalas,remainingHalalas:invoiceOutstanding(inv),refundableCreditHalalas:refundableCustomerCredit(inv),asOf:new Date().toISOString()},
           qrCodeData:  zatcaQrDataUrl,
           zatcaStatus: 'not_submitted',
         };
 
-        setInvoice(mapped);
+        if (!cancelled) setInvoice(mapped);
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'حدث خطأ');
+        if (!cancelled) setError(err instanceof Error ? err.message : (params.locale === 'ar' ? 'تعذّر تحميل المستند' : 'Unable to load document'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -137,9 +145,9 @@ export default function PrintInvoicePage({
 
     void load();
     return () => { cancelled = true; };
-  }, [params.id, params.locale, user]);
+  }, [params.id, params.locale, user, subject]);
 
-  if (loading) {
+  if (loading || !user || loadedSubject !== subject) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center">
         <Spinner size="lg" />
@@ -149,14 +157,15 @@ export default function PrintInvoicePage({
 
   if (error || !invoice) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center">
-        <p className="text-slate-500">{error || 'الفاتورة غير موجودة'}</p>
+      <div className="min-h-screen bg-slate-100 flex flex-col gap-4 items-center justify-center">
+        <p role="status" className="text-slate-500">{error || (params.locale === 'ar' ? 'المستند غير متاح لهذا الحساب.' : 'This document is unavailable for this account.')}</p>
+        <Link href={`/${params.locale}/invoices`} className="rounded-lg border px-4 py-2 text-brand-700">{params.locale === 'ar' ? 'العودة إلى الفواتير' : 'Back to invoices'}</Link>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 py-6">
+    <div className="min-h-screen min-w-0 bg-slate-100 py-3 sm:py-6">
       <PrintableInvoice invoice={invoice} />
     </div>
   );

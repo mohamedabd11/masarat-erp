@@ -5,6 +5,8 @@ import { readForAgency } from '@/lib/db-context';
 import { BusinessError, handleApiError, verifyAuth } from '@/lib/api-auth';
 import { developerZatcaEnabled, parseZatcaEnvironment, readZatcaProfile } from '@/lib/zatca-profile';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: Request) {
   try {
     const { agencyId, role } = await verifyAuth(request);
@@ -26,7 +28,7 @@ export async function GET(request: Request) {
       certWarning: daysUntilExpiry !== null && daysUntilExpiry <= 30 ? 'شهادة ZATCA تحتاج إلى تجديد' : null,
       vatNumber: environment === 'developer' ? profile?.vatNumber ?? null : profile?.vatNumber ?? agency.vatNumber,
       isVatRegistered: agency.isVatRegistered, isReady: status === 'production', isComplianceMode: status === 'compliance',
-    });
+    }, {headers: {'Cache-Control': 'private, no-store', Vary: 'Authorization'}});
   } catch (err) {
     return handleApiError(err, 'zatca_status_failed');
   }

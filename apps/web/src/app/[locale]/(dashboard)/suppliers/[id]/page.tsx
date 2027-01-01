@@ -1,5 +1,7 @@
 'use client';
 
+import { useDocumentPrint } from '@/hooks/useDocumentPrint';
+import { makePrintTable } from '@/lib/print-table';
 import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -23,6 +25,7 @@ export default function SupplierStatement({ params }: { params: { locale: string
 function StatementContent({ params }: { params: { locale: string; id: string } }) {
   const isAr = params.locale === 'ar';
   const { user } = useAuth();
+  const documentPrint = useDocumentPrint(['accounting', 'suppliers'], params.locale, params.id);
   const [result, setResult] = useState<Statement | null>(null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
@@ -40,8 +43,18 @@ function StatementContent({ params }: { params: { locale: string; id: string } }
     return () => abort.abort();
   }, [params.id, user, reload]);
 
+  function printStatement() { void documentPrint.print(async signal => {
+    const [document, { agency }] = await Promise.all([apiFetch<Statement>(`/api/suppliers/${encodeURIComponent(params.id)}/statement`, { signal, cache: 'no-store' }), apiFetch<{ agency: { nameAr: string; nameEn?: string } }>('/api/settings?view=document', { signal, cache: 'no-store' })]);
+    return { element: makePrintTable({ fields: [[isAr ? 'المورد' : 'Supplier', isAr ? document.supplier.nameAr : document.supplier.nameEn || document.supplier.nameAr]],
+      columns: isAr ? ['التاريخ','المستند','النوع','مدين','دائن'] : ['Date','Document','Type','Debit','Credit'],
+      rows: document.rows.map(row => [row.date, row.number || '—', row.type, money(row.debitHalalas), money(row.creditHalalas)]),
+      totals: [[isAr ? 'رصيد المورد' : 'Supplier balance', money(document.supplier.balanceHalalas)], [isAr ? 'الرصيد الموثق' : 'Documented balance', money(document.documentedHalalas)], [isAr ? 'الفرق' : 'Difference', money(document.differenceHalalas)]],
+    }), options: { title: isAr ? 'كشف حساب المورد' : 'Supplier statement', agencyName: isAr ? agency.nameAr : agency.nameEn || agency.nameAr, subtitle: 'SAR' } };
+  }); }
   return <div className="space-y-5">
     <Link href={`/${params.locale}/suppliers`} className="text-sm font-semibold text-brand-700 print:hidden">{isAr ? 'الموردون' : 'Suppliers'}</Link>
+    {documentPrint.error && <p role="alert" className="text-red-700">{documentPrint.error}</p>}
+    <Button className="print:hidden" onClick={printStatement} disabled={!result || failed || documentPrint.busy}>{isAr ? 'طباعة الكشف' : 'Print statement'}</Button>
     <h1 className="text-xl font-bold">{isAr ? 'كشف حساب المورد' : 'Supplier statement'}</h1>
     {failed ? <div role="alert" className="space-y-3 text-red-700">
       <p>{isAr ? 'تعذّر تحميل كشف الحساب' : 'Unable to load the statement'}</p>

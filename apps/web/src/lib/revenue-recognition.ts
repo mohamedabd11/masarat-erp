@@ -1,3 +1,4 @@
+import { todayIsoDate } from '@/lib/report-dates';
 import { and, asc, eq, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { db, type Tx } from './db';
 import { withAgencyContext } from './db-context';
@@ -62,7 +63,7 @@ async function outstanding(tx: Tx, agencyId: string, inv: typeof invoices.$infer
 }
 
 async function postOne(tx: Tx, agencyId: string, id: string, userId: string, now: Date) {
-  const today = now.toISOString().slice(0, 10);
+  const today = todayIsoDate(now);
   await assertPeriodOpen(agencyId, today, tx);
   // Recheck status, type, date and agency under the write lock. Any failure
   // after this point rolls the claim and the journal back together.
@@ -104,7 +105,7 @@ async function postOne(tx: Tx, agencyId: string, id: string, userId: string, now
 export function recognizeAgencyRevenue(agencyId: string, uid: string, ids?: string[], now = new Date()) {
   return withAgencyContext(agencyId, async tx => {
     const due = await tx.select({ id: invoices.id }).from(invoices)
-      .where(and(eq(invoices.agencyId, agencyId), dueOn(now.toISOString().slice(0, 10)),
+      .where(and(eq(invoices.agencyId, agencyId), dueOn(todayIsoDate(now)),
         ids ? inArray(invoices.id, ids) : undefined)).orderBy(asc(invoices.id));
     const recognized = [];
     for (const inv of due) {
@@ -177,7 +178,7 @@ function deferOnInvoice(agencyId: string, id: string, today: string) {
 // enters with its creation time. Rejected items move behind existing work,
 // but remain eligible for retry after an operator corrects the source data.
 export async function recognizeDueRevenue(now = new Date(), deadline = Date.now() + 40_000): Promise<RevenueRecognitionResult> {
-  const today = now.toISOString().slice(0, 10);
+  const today = todayIsoDate(now);
   const fallbackTime = sql`timestamp 'epoch' + ${agencyCounters.currentValue} * interval '1 millisecond'`;
   const utc = sql`now() at time zone 'UTC'`;
   const due = await db.select({

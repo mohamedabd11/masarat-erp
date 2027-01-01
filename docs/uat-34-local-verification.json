@@ -1,0 +1,106 @@
+{
+  "scope": "local synthetic developer verification; not independent UAT",
+  "fullSuite": {
+    "passed": 1415,
+    "files": 129
+  },
+  "targeted": {
+    "passed": 88,
+    "files": 4
+  },
+  "ui": {
+    "passed": 100,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "widths": [
+      390,
+      1363
+    ],
+    "finalChartAndSupplierRecheck": {
+      "passed": 20,
+      "chartCategories": 18,
+      "chartWidths": [
+        360,
+        390,
+        430,
+        1363
+      ]
+    },
+    "subscriptionActivationConfirmation": {
+      "passed": 4,
+      "mutations": 0
+    }
+  },
+  "print": {
+    "pdfFiles": 32,
+    "pages": 44,
+    "allWordsInsidePaper": true,
+    "shortDocumentsOnePage": true,
+    "longLinesOnceAndInOrder": true,
+    "qrDecodes": 48,
+    "qrDpi": [
+      96,
+      150,
+      300
+    ],
+    "englishTotalLabelChecks": 16,
+    "minimumTotalLabelGapPoints": 9.26,
+    "syntheticOnly": true,
+    "nativeUserPrintProven": false,
+    "lastPageContainsLinesAndTotals": true
+  },
+  "screen": [
+    {
+      "locale": "ar",
+      "width": 360,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 390,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 430,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 1280,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 360,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 390,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 430,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 1280,
+      "noHorizontalOverflow": true
+    }
+  ],
+  "independentUat": {
+    "pass": 66,
+    "fail": 11,
+    "partial": 4,
+    "total": 81
+  },
+  "releaseDecision": "NO-GO",
+  "sourceCommit": "0403a6a15bdec35c46acea6ae7e42555b3f65108",
+  "typeScript": true,
+  "scopedEslint": true
+}

@@ -1,5 +1,9 @@
 'use client';
+import { MASARAT_SUPPORT_POLICY, supportPageHref } from '@/lib/support-policy';
 
+import { AppLoadingState } from '@/components/ui/AppLoadingState';
+import { useRef } from 'react';
+import { useAuth } from '@masarat/firebase';
 import { useLocale } from 'next-intl';
 import Link from 'next/link';
 import { AccessDenied } from './SectionAccess';
@@ -12,24 +16,25 @@ interface UpgradeGateProps {
   children: React.ReactNode;
 }
 
-const WHATSAPP_NUMBER = '249969837823';
 
 export function UpgradeGate({ feature, children }: UpgradeGateProps) {
-  const { canAccess, hasSectionPermission, isLoading } = useSubscription();
+  const { canAccess, hasSectionPermission, isLoading, accountStatusUnavailable, preserveDrafts } = useSubscription();
+  const { user } = useAuth();
+  const identity = user ? JSON.stringify([user.uid, user.agencyId, user.claims?.role]) : null;
+  const grantScope = identity ? JSON.stringify([identity, feature]) : null;
+  const granted = useRef<string | null>(null);
   const locale = useLocale();
   const isAr = locale === 'ar';
 
-  if (isLoading) return null;
+  const allowed = !isLoading && hasSectionPermission(feature) && canAccess(feature);
+  const retained = !!identity && granted.current === grantScope && accountStatusUnavailable && preserveDrafts;
+  if (allowed) granted.current = grantScope;
+  else if (!retained) granted.current = null;
+  if (allowed || retained) return <div key={identity} hidden={!allowed}>{children}</div>;
+  if (isLoading) return <AppLoadingState locale={locale} />;
   if (!hasSectionPermission(feature)) return <AccessDenied />;
-  if (canAccess(feature)) return <>{children}</>;
 
   const label = FEATURE_LABEL[feature];
-  const waMsg = encodeURIComponent(
-    isAr
-      ? `مرحباً فريق مسارات، أرغب في تفعيل ميزة ${label.ar} لوكالتي.`
-      : `Hello Masarat team, I'd like to enable the ${label.en} feature for my agency.`,
-  );
-
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] px-6">
       <div className="max-w-sm w-full text-center space-y-6">
@@ -51,13 +56,11 @@ export function UpgradeGate({ feature, children }: UpgradeGateProps) {
 
         <div className="flex flex-col gap-3">
           <a
-            href={`https://wa.me/${WHATSAPP_NUMBER}?text=${waMsg}`}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={supportPageHref(locale)}
             className="flex items-center justify-center gap-2 px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl transition-colors"
           >
             <MessageCircle size={18} />
-            {isAr ? 'تواصل لتفعيل اشتراكك' : 'Activate Your Subscription'}
+            {MASARAT_SUPPORT_POLICY.subscriptionAction[isAr?'ar':'en']}
           </a>
 
           {canAccess('settings') && <Link

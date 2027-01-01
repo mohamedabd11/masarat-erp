@@ -1,0 +1,44 @@
+{
+  "syntheticOnly": true,
+  "nativeUserPrintReinspected": false,
+  "bundle": "evidence/uat-37-local-evidence.zip",
+  "bundleBytes": 288016,
+  "bundleSha256": "e77b969176150111beb23c6ee27d48b32fadf105da37ad08660c2434889de581",
+  "files": [
+    {
+      "file": "reports-ar-dark-360.png",
+      "bytes": 84700,
+      "sha256": "bde3065704d4103d5029b216b10f80f5013dac1f0a7f9760139be473a6fb6b7f"
+    },
+    {
+      "file": "reports-en-light-390.png",
+      "bytes": 79070,
+      "sha256": "e3c1cba2325248a0f5f427c7a5c1fb5097df9b2705a7a908a7e343d1ba6a0892"
+    },
+    {
+      "file": "form-ar-dark-430.png",
+      "bytes": 55597,
+      "sha256": "db1b75db581f0e98c946ec4eb0def8fb4681fb225b19f9831d9211bafc08aa5f"
+    },
+    {
+      "file": "detail-en-dark-430.png",
+      "bytes": 73202,
+      "sha256": "1f6603378384f2cb6fbf1bf24c9b0cb72a14b370f645c5dc2ebd2ebfe54dfb37"
+    },
+    {
+      "file": "payment-ar-dark-390.png",
+      "bytes": 13793,
+      "sha256": "933aab24c93868dc58297272fae2c6e798750cb430122160e3f6d27f18a80be9"
+    },
+    {
+      "file": "request-comparison.json",
+      "bytes": 784,
+      "sha256": "00d40e3c9314916729c344f20ce410ef526f791b8c9ec7c5add5ddd43d828e83"
+    },
+    {
+      "file": "print-layout-verification.json",
+      "bytes": 509,
+      "sha256": "9e8f2eb87ef0eb3f90012c558c67fe944daefc1c8abd11e02f19eb25c789f88d"
+    }
+  ]
+}

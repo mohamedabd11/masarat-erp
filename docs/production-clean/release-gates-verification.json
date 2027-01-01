@@ -1,0 +1,393 @@
+{
+  "decision": "NO-GO",
+  "acceptedPreviewSource": "0b44b678478f59d793abff96067e8929dadb505c",
+  "activePreview": {
+    "name": "masarat-erp-preview-1339",
+    "id": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+    "target": "preview",
+    "readyState": "READY"
+  },
+  "releaseGates": {
+    "r02": "TECHNICAL ACCEPTED; INDEPENDENT ACCOUNTING SIGN-OFF OPEN",
+    "r01": "PARTIAL; LIVE QUOTA VERIFIED; MATCHED BEFORE/AFTER OPEN",
+    "cleanProduction": "BLOCKED",
+    "managedRecovery": "OPEN"
+  },
+  "billing": {
+    "period": {
+      "from": "2026-12-01T20:10:56.351Z",
+      "to": "2026-12-31T20:10:56.351Z"
+    },
+    "plan": "hobby",
+    "activeCpu": {
+      "unit": "hours",
+      "used": 3.397999722222222,
+      "included": 4,
+      "percentUsed": 84.94999305555555,
+      "overage": "blocked",
+      "groups": [
+        {
+          "id": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+          "name": "masarat-erp-preview-1339",
+          "used": 3.0129247222222224,
+          "percentUsed": 75.32311805555555
+        },
+        {
+          "id": "prj_AWSUJgvFhQTPtf75ZRTG6B2LpRH5",
+          "name": "masarat-erp",
+          "used": 0.38326666666666664,
+          "percentUsed": 9.581666666666667
+        },
+        {
+          "id": "prj_NRQBp5qMOaFqsC57Rt8H0gsm2ivT",
+          "name": "masarat-uat35-isolated",
+          "used": 0.0013611111111111111,
+          "percentUsed": 0.034027777777777775
+        },
+        {
+          "id": "prj_S7RhGbf9Phprj41PHYPjrSl55y5t",
+          "name": "masarat-uat35-restore",
+          "used": 0.0004472222222222222,
+          "percentUsed": 0.011180555555555556
+        }
+      ]
+    }
+  },
+  "observability": {
+    "queryId": "observability-api-85b95f33-7c06-4a03-a36c-041c81454454",
+    "window": {
+      "start": "2026-12-31T19:46:29.000Z",
+      "end": "2026-12-31T20:14:30.000Z"
+    },
+    "scope": {
+      "ownerId": "team_c4TrdGnWLAqAGuT9scWsdfUQ",
+      "projectIds": [
+        "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW"
+      ]
+    },
+    "groupBy": [
+      "route",
+      "deploymentId"
+    ],
+    "rows": [
+      {
+        "route": "/[locale]/accounting",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 61,
+        "invocations": 3,
+        "p50Ms": 20,
+        "p95Ms": 20,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/admin",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 411,
+        "invocations": 1,
+        "p50Ms": 1409,
+        "p95Ms": 1409,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/audit-log",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 52,
+        "invocations": 1,
+        "p50Ms": 35,
+        "p95Ms": 35,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/banking",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 59,
+        "invocations": 3,
+        "p50Ms": 14,
+        "p95Ms": 16,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/cheques",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 102,
+        "invocations": 3,
+        "p50Ms": 14,
+        "p95Ms": 41,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/customers",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 31,
+        "invocations": 2,
+        "p50Ms": 13,
+        "p95Ms": 14,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/dashboard",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 1102,
+        "invocations": 8,
+        "p50Ms": 26,
+        "p95Ms": 1366,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/employees",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 39,
+        "invocations": 2,
+        "p50Ms": 13,
+        "p95Ms": 14,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/help",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 20,
+        "invocations": 1,
+        "p50Ms": 12,
+        "p95Ms": 12,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/invoices",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 509,
+        "invocations": 4,
+        "p50Ms": 15,
+        "p95Ms": 1374,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/payments",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 41,
+        "invocations": 3,
+        "p50Ms": 13,
+        "p95Ms": 16,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/receipt-vouchers",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 50,
+        "invocations": 3,
+        "p50Ms": 14,
+        "p95Ms": 18,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/reports",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 1844,
+        "invocations": 7,
+        "p50Ms": 28,
+        "p95Ms": 1398,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/reports/financial-statements",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 2368,
+        "invocations": 7,
+        "p50Ms": 38,
+        "p95Ms": 1412,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/settings",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 84,
+        "invocations": 2,
+        "p50Ms": 20,
+        "p95Ms": 21,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/supplier-payments",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 60,
+        "invocations": 3,
+        "p50Ms": 14,
+        "p95Ms": 20,
+        "errors": 0
+      },
+      {
+        "route": "/[locale]/suppliers",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 40,
+        "invocations": 2,
+        "p50Ms": 13,
+        "p95Ms": 14,
+        "errors": 0
+      },
+      {
+        "route": "/api/accounting/trial-balance",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 1624,
+        "invocations": 6,
+        "p50Ms": 163,
+        "p95Ms": 1687,
+        "errors": 0
+      },
+      {
+        "route": "/api/accounting/vat-status",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 770,
+        "invocations": 10,
+        "p50Ms": 40,
+        "p95Ms": 598,
+        "errors": 0
+      },
+      {
+        "route": "/api/auth/sync",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 842,
+        "invocations": 10,
+        "p50Ms": 132,
+        "p95Ms": 623,
+        "errors": 0
+      },
+      {
+        "route": "/api/dashboard/stats",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 125,
+        "invocations": 5,
+        "p50Ms": 66,
+        "p95Ms": 73,
+        "errors": 0
+      },
+      {
+        "route": "/api/invoices",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 207,
+        "invocations": 6,
+        "p50Ms": 72,
+        "p95Ms": 147,
+        "errors": 0
+      },
+      {
+        "route": "/api/notifications",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 1359,
+        "invocations": 6,
+        "p50Ms": 127,
+        "p95Ms": 3939,
+        "errors": 0
+      },
+      {
+        "route": "/api/reports/access",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 967,
+        "invocations": 3,
+        "p50Ms": 218,
+        "p95Ms": 634,
+        "errors": 0
+      },
+      {
+        "route": "/api/reports/balance-sheet",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 224,
+        "invocations": 4,
+        "p50Ms": 144,
+        "p95Ms": 158,
+        "errors": 0
+      },
+      {
+        "route": "/api/reports/financial-statements",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 2743,
+        "invocations": 11,
+        "p50Ms": 281,
+        "p95Ms": 4081,
+        "errors": 0
+      },
+      {
+        "route": "/api/reports/financial-statements",
+        "deploymentId": "dpl_HjYWaWruhygSKJVGMxRtqZnShEaV",
+        "cpuMs": 976,
+        "invocations": 1,
+        "p50Ms": 1634,
+        "p95Ms": 1634,
+        "errors": 0
+      },
+      {
+        "route": "/api/reports/financial-statements/review",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 643,
+        "invocations": 3,
+        "p50Ms": 13,
+        "p95Ms": 776,
+        "errors": 0
+      },
+      {
+        "route": "/api/service-types",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 1275,
+        "invocations": 5,
+        "p50Ms": 121,
+        "p95Ms": 3807,
+        "errors": 0
+      },
+      {
+        "route": "/api/settings",
+        "deploymentId": "dpl_FHNrbj3vavuYyiVPAXGsTwtGqMRs",
+        "cpuMs": 6714,
+        "invocations": 33,
+        "p50Ms": 66,
+        "p95Ms": 575,
+        "errors": 0
+      }
+    ]
+  },
+  "vercelInventory": [
+    {
+      "id": "prj_S7RhGbf9Phprj41PHYPjrSl55y5t",
+      "name": "masarat-uat35-restore"
+    },
+    {
+      "id": "prj_NRQBp5qMOaFqsC57Rt8H0gsm2ivT",
+      "name": "masarat-uat35-isolated"
+    },
+    {
+      "id": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+      "name": "masarat-erp-preview-1339"
+    },
+    {
+      "id": "prj_AWSUJgvFhQTPtf75ZRTG6B2LpRH5",
+      "name": "masarat-erp"
+    }
+  ],
+  "isolatedRehearsal": {
+    "scope": "local synthetic PostgreSQL, Firebase Auth emulator and private filesystem exercise",
+    "cleanTables": 60,
+    "cleanBusinessRows": 0,
+    "referenceRows": 7,
+    "forcedTenantTables": 56,
+    "tenantTablesWithoutForcedRls": [
+      "idempotency_keys"
+    ],
+    "restoredTableDigests": 60,
+    "restoredNonEmptyTables": 7,
+    "restoredAttachments": 2,
+    "restoredFreshSignIns": 2,
+    "scopedTenantSeparationPassed": true,
+    "missingContextReadableTables": [
+      "users",
+      "documents",
+      "journal_entries"
+    ],
+    "capturedAt": "2026-12-31T20:18:06.140Z",
+    "observedPostCheckpointWriteAt": "2026-12-31T20:18:13.503Z",
+    "lastCheckpointWriteRestored": true,
+    "postCheckpointWriteExcluded": true,
+    "localRestoreAndVerificationSeconds": 9.919
+  },
+  "verification": {
+    "targetedTests": 59,
+    "checkCleanTargetPending": "BLOCKED",
+    "deploymentAuthorized": false
+  }
+}

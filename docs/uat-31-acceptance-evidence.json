@@ -1,0 +1,26 @@
+{
+  "fileCount": 36,
+  "totalPages": 54,
+  "zipBytes": 4461403,
+  "zipSha256": "56fee86d11bf643b73d9978c97427a8f1e8dc1490cbffe0eacd009f9d8558ad5",
+  "archiveIntegrity": "passed",
+  "applicationSourceCommit": "bcca799e3bd63dfecfe91fa81a8367a1cd442abf",
+  "syntheticDataOnly": true,
+  "nativePrintDialogAcceptance": false,
+  "liveQrAcceptance": false,
+  "userAcceptanceCases": {
+    "total": 20,
+    "passed": 19,
+    "partial": 1,
+    "failed": 0
+  },
+  "samePreviewDeploymentVerified": true,
+  "databaseHealth": "connected",
+  "newDeploymentCreated": false,
+  "applicationCodeChanged": false,
+  "existingUsersChanged": false,
+  "historicalRecordsChanged": false,
+  "liveFinancialWritesPerformed": false,
+  "externalSubmissionsPerformed": false,
+  "liveUatPerformed": false
+}

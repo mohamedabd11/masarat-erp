@@ -606,13 +606,13 @@ export function ChartOfAccountsClient({ locale }: ChartOfAccountsClientProps) {
       ) : (
         <Card padding="none">
           {/* Summary bar */}
-          <div className="px-5 py-3 border-b border-surface-border bg-slate-50/60 flex items-center justify-between">
+          <div className="px-5 py-3 border-b border-surface-border bg-slate-50/60 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500">
               {isAr
                 ? `${filtered.length} حساب${typeFilter !== 'all' || search ? ' (مُصفَّى)' : ''}`
                 : `${filtered.length} account${filtered.length !== 1 ? 's' : ''}${typeFilter !== 'all' || search ? ' (filtered)' : ''}`}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {ACCOUNT_TYPES.map((t) => {
                 const count = accounts.filter((a) => a.type === t).length;
                 return (
@@ -803,8 +803,8 @@ export function ChartOfAccountsClient({ locale }: ChartOfAccountsClientProps) {
           <div className="px-5 py-3 border-t border-surface-border bg-slate-50/40">
             <p className="text-xs text-slate-400">
               {isAr
-                ? `إجمالي ${accounts.length} حساب — محدَّث في الوقت الفعلي`
-                : `${accounts.length} total accounts — live updates`}
+                ? `عدد الحسابات: ${accounts.length}`
+                : `Accounts: ${accounts.length}`}
             </p>
           </div>
         </Card>

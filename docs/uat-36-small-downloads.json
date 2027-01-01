@@ -1,0 +1,24 @@
+{
+  "sourceCommit": "a284596e76339ee97a54b6fc78253f6884cb502b",
+  "buildId": "uat36-erp-a284596e",
+  "archives": [
+    {
+      "file": "evidence/uat-36-long-commercial.zip",
+      "bytes": 577966,
+      "sha256": "e16774e94077466c3a2853e43fbba7f2de71a7ffc27e5e9efc22e55e0ebc2cc0",
+      "syntheticOnly": true
+    },
+    {
+      "file": "evidence/uat-36-long-commercial-credit.zip",
+      "bytes": 617178,
+      "sha256": "df79019ae70d2f8234a93d0f264bf2320b3e161f286632a4e6e158656e528e27",
+      "syntheticOnly": true
+    },
+    {
+      "file": "evidence/uat-36-long-tax.zip",
+      "bytes": 648050,
+      "sha256": "ca3461b7c6051b016e07613247e18921e0316a1fae923d01ac8b56fdc81f5e6e",
+      "syntheticOnly": true
+    }
+  ]
+}

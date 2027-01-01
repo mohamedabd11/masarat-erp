@@ -5,6 +5,7 @@ import { useLocale } from 'next-intl';
 import { useCreateInvoice } from '@/hooks/useCloudFunctions';
 import { Button } from '@/components/ui/Button';
 import { FileText, CheckCircle2, AlertCircle } from 'lucide-react';
+import { formatCurrency } from '@/lib/utils';
 
 interface CreateInvoiceButtonProps {
   bookingId: string;
@@ -52,7 +53,11 @@ export function CreateInvoiceButton({
   const isLoading = isVatRegistered === null;
 
   async function handleClick() {
-    if (!canCreate) return;
+    if (!canCreate || loading || showSuccess) return;
+    const amount = grandTotalHalalas == null ? '' : ` — ${formatCurrency(grandTotalHalalas, isAr ? 'ar-SA' : 'en-SA')}`;
+    if (!window.confirm(isAr
+      ? `تأكيد إصدار الفاتورة${amount}؟ سيُنشأ مستند مالي وقيد محاسبي. راجع العميل والخدمات والضريبة قبل التأكيد.`
+      : `Issue this invoice${amount}? This creates a financial document and journal. Review the customer, services and tax before confirming.`)) return;
     try {
       const result = await createInvoice(bookingId, agencyId, grandTotalHalalas);
       setShowSuccess(true);

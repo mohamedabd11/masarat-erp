@@ -1,8 +1,10 @@
 'use client';
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { useRouter } from 'next/navigation';
 import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useState, useEffect } from 'react';
+import { CustomerOpeningSection } from '@/components/customers/CustomerOpeningSection';
 import Link from 'next/link';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { Card } from '@/components/ui/Card';
@@ -12,8 +14,12 @@ import { Spinner } from '@/components/ui/Spinner';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@masarat/firebase';
-import { apiFetch } from '@/lib/api-client';
-import { isCreditNote, signedInvoiceTotal } from '@/lib/invoice-presentation';
+import { apiFetch, ApiError } from '@/lib/api-client';
+import { customerStatementEntries, type CustomerStatementSource } from '@/lib/customer-statement-model';
+import { useDocumentPrint } from '@/hooks/useDocumentPrint';
+import { makePrintTable } from '@/lib/print-table';
+import { reportCurrencyLabel } from '@/lib/report-heading';
+import { todayIsoDate } from '@/lib/report-dates';
 import { NationalAddressInputs } from '@/components/customers/NationalAddressInputs';
 import { BUYER_ADDRESS_ERROR_AR, BUYER_ADDRESS_ERROR_EN, buyerAddressFromForm, buyerAddressText, readBuyerAddress, type BuyerAddress } from '@/lib/buyer-address';
 import {
@@ -40,6 +46,7 @@ interface StatementEntry {
 
 interface CustomerData {
   id: string;
+  updatedAt:string;
   nameAr: string;
   nameEn: string;
   phone: string;
@@ -52,6 +59,7 @@ interface CustomerData {
   totalBookings: number;
   totalSpentHalalas: number;
   totalPaid: number;
+  unappliedReceiptHalalas: number;
   truncated: boolean;
   outstandingHalalas: number;
   refundableCreditHalalas: number;
@@ -70,24 +78,11 @@ const TIER_META: Record<string, { ar: string; en: string; icon: typeof Users; bg
   platinum: { ar: 'بلاتيني', en: 'Platinum', icon: Crown,  bg: 'bg-purple-100', text: 'text-purple-700' },
 };
 
-const ENTRY_META: Record<EntryType, { ar: string; en: string; color: string }> = {
-  invoice:    { ar: 'فاتورة',  en: 'Invoice',    color: 'text-red-600' },
-  payment:    { ar: 'دفعة',    en: 'Payment',    color: 'text-emerald-600' },
-  refund:     { ar: 'استرداد', en: 'Refund',     color: 'text-sky-600' },
-  adjustment: { ar: 'تسوية',   en: 'Adjustment', color: 'text-amber-600' },
-};
-
-const METHOD_AR: Record<string, string> = {
-  cash:          'نقداً',
-  bank_transfer: 'تحويل بنكي',
-  card:          'بطاقة ائتمان',
-  online:        'دفع إلكتروني',
-};
-
 // ─── API response types ────────────────────────────────────────────────────────
 
 interface ApiCustomer {
   id: string;
+  updatedAt:string;
   nameAr: string;
   nameEn: string | null;
   phone: string | null;
@@ -124,6 +119,7 @@ interface ApiPayment {
   voucherNumber: string | null;
   date: string;
   createdAt: string;
+  unapplied?: boolean;
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -137,16 +133,20 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
   const isAr     = locale === 'ar';
   const fmtLoc   = isAr ? 'ar-SA' : 'en-SA';
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
+  const documentPrint = useDocumentPrint(['customers', 'invoices', 'payments'], locale, id);
   const { user } = useAuth();
 
-  const { canAccess, isLoading } = useSubscription();
+  const { canAccess, canWrite, isLoading } = useSubscription();
   const canReadStatement = !isLoading && canAccess('invoices') && canAccess('payments');
+  const [reloadCustomer,setReloadCustomer]=useState(0);
+  const canPostOpening=!isLoading&&canAccess('accounting')&&['owner','admin','manager','accountant'].includes(user?.claims?.role??'');
   const canReadBookings = !isLoading && canAccess('bookings');
   const [customer, setCustomer]               = useState<CustomerData | null>(null);
   const [loading, setLoading]                 = useState(true);
   const [error, setError]                     = useState('');
   const [showFullStatement, setShowFullStatement] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [editVersion,setEditVersion]=useState<string|null>(null);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState('');
   const router = useRouter();
@@ -165,8 +165,8 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
         return;
       }
       const isActive = recordAction === 'restore';
-      await apiFetch(`/api/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
-      setCustomer(current => current && { ...current, isActive });
+      const {customer:saved}=await apiFetch<{customer:ApiCustomer}>(`/api/customers/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
+      setCustomer(current => current && { ...current, isActive,updatedAt:saved.updatedAt });
       setRecordAction(null);
     } catch (err) {
       setRecordError(isAr && err instanceof Error ? err.message
@@ -192,13 +192,13 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
     setEditError('');
     try {
       const { customer: saved } = await apiFetch<{ customer: ApiCustomer }>(`/api/customers/${id}`, {
-        method: 'PATCH', body: JSON.stringify({ ...fields, nationalAddress }),
+        method: 'PATCH', body: JSON.stringify({ ...fields, nationalAddress,expectedUpdatedAt:editVersion }),
       });
       setCustomer(current => current && { ...current, nameAr: saved.nameAr, nameEn: saved.nameEn ?? '',
-        phone: saved.phone ?? '', email: saved.email ?? '', vatNumber: saved.vatNumber, nationalAddress: saved.nationalAddress });
+        updatedAt:saved.updatedAt, phone: saved.phone ?? '', email: saved.email ?? '', vatNumber: saved.vatNumber, nationalAddress: saved.nationalAddress });
       setEditing(false);
     } catch (err) {
-      setEditError(isAr && err instanceof Error ? err.message : (isAr ? 'تعذّر حفظ بيانات العميل' : 'Unable to save customer details'));
+      setEditError(err instanceof ApiError&&err.code==='customer_version_conflict'?(isAr?'تغيرت بيانات العميل في نافذة أخرى. أعد تحميل البيانات قبل حفظ التعديل.':'Customer details changed in another tab. Reload before saving your changes.'):err instanceof Error?err.message:(isAr?'تعذّر حفظ بيانات العميل':'Unable to save customer details'));
     } finally {
       setSaving(false);
     }
@@ -211,99 +211,34 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
 
     async function load() {
       try {
-        // 1. Customer
         const custRes = await apiFetch<{
           customer: ApiCustomer;
           statement?: {
             totalInvoiced: number; totalPaid: number; outstanding: number; openingBalanceHalalas: number;
             netBalanceHalalas: number; refundableCreditHalalas: number;
+            unappliedReceiptHalalas: number;
           };
-          appliedReceipts?: ApiPayment[];
-          receiptsTruncated: boolean;
+          recentInvoices?: ApiInvoice[];
+          recentPayments?: ApiPayment[];
+          recentReceipts?: ApiPayment[];
+          openingEntries?: {id:string;date:string;entryNumber:string;reference:string|null;source:string;debitHalalas:number;creditHalalas:number}[];
+          statementTruncated?: boolean;
         }>(`/api/customers/${id}`);
         if (cancelled) return;
         const cust = custRes.customer;
 
-        // 2. Bookings, invoices, and payments in parallel
-        const [bookingsRes, invoicesRes, paymentsRes] = await Promise.all([
-          canReadBookings ? apiFetch<{ bookings: ApiBooking[]; pagination?: { total: number } }>(`/api/bookings?customerId=${id}`)
-            : { bookings: [], pagination: { total: 0 } },
-          canReadStatement ? apiFetch<{ invoices: ApiInvoice[]; pagination: { total: number } }>(`/api/invoices?customerId=${id}`)
-            : { invoices: [], pagination: { total: 0 } },
-          canReadStatement ? apiFetch<{ payments: ApiPayment[]; pagination: { total: number } }>(`/api/payments?customerId=${id}`)
-            : { payments: [], pagination: { total: 0 } },
-        ]);
+        const bookingsRes = canReadBookings
+          ? await apiFetch<{ bookings: ApiBooking[]; pagination?: { total: number } }>(`/api/bookings?customerId=${id}`)
+          : { bookings: [], pagination: { total: 0 } };
         if (cancelled) return;
 
         const bookingList = bookingsRes.bookings;
-        const invoiceList = invoicesRes.invoices;
-        const paymentList = [...paymentsRes.payments, ...(custRes.appliedReceipts ?? [])];
-        const truncated = custRes.receiptsTruncated || invoicesRes.pagination.total > invoiceList.length
-          || paymentsRes.pagination.total > paymentsRes.payments.length;
-
-        // 3. Build statement entries
-        const statement: StatementEntry[] = [];
-
-        if (custRes.statement?.openingBalanceHalalas) {
-          statement.push({
-            id: 'opening', date: new Date(0), type: 'adjustment', reference: '—',
-            descAr: 'رصيد افتتاحي', descEn: 'Opening balance',
-            debitH: custRes.statement.openingBalanceHalalas, creditH: 0,
-          });
-        }
-
-        for (const inv of invoiceList) {
-          if (inv.status === 'cancelled' || inv.status === 'draft') continue;
-          const issueDate = inv.issueDate
-            ? new Date(inv.issueDate)
-            : new Date(inv.createdAt);
-          const invNumber = inv.invoiceNumber ?? inv.id;
-
-          const creditNote = isCreditNote(inv);
-          const signedTotal = signedInvoiceTotal(inv);
-          statement.push({
-            id:        `inv-${inv.id}`,
-            date:      issueDate,
-            createdAt: inv.createdAt,
-            type:      creditNote ? 'adjustment' : 'invoice',
-            descAr:    creditNote ? `إشعار دائن — ${invNumber}` : `فاتورة — ${invNumber}`,
-            descEn:    creditNote ? `Credit Note — ${invNumber}` : `Invoice — ${invNumber}`,
-            reference: invNumber,
-            debitH:    creditNote ? 0 : Math.max(0, signedTotal),
-            creditH:   creditNote ? Math.abs(signedTotal) : 0,
-          });
-        }
-
-        for (const pay of paymentList) {
-          const amount       = pay.amountHalalas ?? 0;
-          const amountAbs    = Math.abs(amount);
-          const receivedAt   = pay.date ? new Date(pay.date) : new Date(pay.createdAt);
-          const method        = pay.method ?? 'cash';
-          const methodAr      = METHOD_AR[method] ?? 'دفعة';
-          const receiptNumber = pay.voucherNumber ?? pay.id;
-          const isRefund      = amount < 0;
-
-          statement.push({
-            id:       `pay-${pay.id}`,
-            date:     receivedAt,
-            createdAt: pay.createdAt,
-            type:     isRefund ? 'refund' : 'payment',
-            descAr:   isRefund
-              ? `استرداد — ${receiptNumber}`
-              : `دفعة — ${methodAr} — ${receiptNumber}`,
-            descEn:   isRefund
-              ? `Refund — ${receiptNumber}`
-              : `Payment — ${method} — ${receiptNumber}`,
-            reference: receiptNumber,
-            debitH:   isRefund ? amountAbs : 0,
-            creditH:  isRefund ? 0 : amountAbs,
-          });
-        }
+        const statement = customerStatementEntries(custRes);
 
         // 4. KPIs
         const { totalInvoiced: totalSpentHalalas, outstanding: outstandingHalalas,
-          totalPaid, refundableCreditHalalas, netBalanceHalalas } = custRes.statement ?? {
-            totalInvoiced: 0, outstanding: 0, totalPaid: 0, refundableCreditHalalas: 0, netBalanceHalalas: 0,
+          totalPaid, unappliedReceiptHalalas, refundableCreditHalalas, netBalanceHalalas } = custRes.statement ?? {
+            totalInvoiced: 0, outstanding: 0, totalPaid: 0, unappliedReceiptHalalas: 0, refundableCreditHalalas: 0, netBalanceHalalas: 0,
           };
 
         setCustomer({
@@ -320,11 +255,13 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           totalBookings:     bookingsRes.pagination?.total ?? bookingList.length,
           totalSpentHalalas,
           totalPaid,
-          truncated,
+          unappliedReceiptHalalas,
+          truncated: custRes.statementTruncated ?? false,
           outstandingHalalas,
           refundableCreditHalalas,
           netBalanceHalalas,
           createdAt:         new Date(cust.createdAt),
+          updatedAt: cust.updatedAt,
           statement,
           isActive: cust.isActive,
         });
@@ -342,7 +279,27 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
 
     void load();
     return () => { cancelled = true; };
-  }, [id, user, isAr, isLoading, canReadStatement, canReadBookings]);
+  }, [id, user, isAr, isLoading, canReadStatement, canReadBookings, reloadCustomer]);
+
+  function printStatement() {
+    void documentPrint.print(async signal => {
+      const [source, { agency }] = await Promise.all([
+        apiFetch<CustomerStatementSource & { customer: ApiCustomer; statementTruncated?: boolean;
+          statement?: { openingBalanceHalalas: number; totalInvoiced: number; totalPaid: number; netBalanceHalalas: number } }>(`/api/customers/${encodeURIComponent(id)}`, { signal, cache: 'no-store' }),
+        apiFetch<{ agency: { nameAr: string; nameEn?: string } }>('/api/settings?view=document', { signal, cache: 'no-store' }),
+      ]);
+      if (source.customer.id !== id || !source.statement) throw Error('Statement unavailable');
+      let balance = 0;
+      const rows = customerStatementEntries(source).sort((a, b) => a.date.getTime() - b.date.getTime() || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id));
+      const money = (amount: number) => formatCurrency(amount, fmtLoc);
+      return { element: makePrintTable({ fields: [[isAr ? 'العميل' : 'Customer', isAr ? source.customer.nameAr : source.customer.nameEn || source.customer.nameAr]],
+        columns: isAr ? ['التاريخ', 'البيان', 'المرجع', 'مدين', 'دائن', 'الرصيد'] : ['Date', 'Description', 'Reference', 'Debit', 'Credit', 'Balance'],
+        rows: rows.map(row => { balance += row.debitH - row.creditH; return [row.date.getTime() ? formatDate(row.date, fmtLoc) : '—', isAr ? row.descAr : row.descEn, row.reference, money(row.debitH), money(row.creditH), source.statementTruncated ? '—' : money(balance)]; }),
+        totals: [[isAr ? 'صافي الفوترة' : 'Net invoiced', money(source.statement.totalInvoiced)], [isAr ? 'صافي المحصل' : 'Net collected', money(source.statement.totalPaid)], [isAr ? 'الرصيد' : 'Balance', money(source.statement.netBalanceHalalas)]],
+        notes: source.statementTruncated ? [isAr ? 'الحركات الأخيرة فقط. الأرصدة تشمل كامل السجل؛ الرصيد الجاري غير معروض.' : 'Recent entries only. Balances cover all activity; running balance is not shown.'] : [],
+      }), options: { title: isAr ? 'كشف حساب العميل' : 'Customer Account Statement', agencyName: isAr ? agency.nameAr : agency.nameEn || agency.nameAr, subtitleLines: [`${isAr?'تاريخ الاستخراج':'Generated on'}: ${formatDate(todayIsoDate(), fmtLoc)}`, reportCurrencyLabel(isAr)], centerHeading: true } };
+    });
+  }
 
   // ── Loading state ─────────────────────────────────────────────────────────
 
@@ -386,6 +343,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
   return (
     <div className="max-w-5xl mx-auto space-y-6">
 
+      {documentPrint.error && <p role="alert" className="text-red-700">{documentPrint.error}</p>}
       {/* Header */}
       <div className="flex items-center gap-4">
         <Link
@@ -409,7 +367,7 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          {canEdit && <Button size="sm" variant="outline" onClick={() => { setEditError(''); setEditing(true); }}>
+          {canEdit && <Button size="sm" variant="outline" onClick={() => { setEditError(''); setEditVersion(customer.updatedAt); setEditing(true); }}>
             {isAr ? 'تعديل العميل' : 'Edit customer'}
           </Button>}
           {canManageRecord && <>
@@ -421,13 +379,13 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
             </Button>
           </>}
           {canReadStatement && <button
-            onClick={() => window.print()}
+            onClick={printStatement}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
           >
             <Printer size={14} />
             {isAr ? 'طباعة الكشف' : 'Print Statement'}
           </button>}
-          {canReadBookings && customer.isActive && <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
+          {canWrite('bookings') && customer.isActive && <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
             <Button size="sm">
               <BookOpen size={14} />
               {isAr ? 'حجز جديد' : 'New Booking'}
@@ -468,18 +426,16 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
         </form>
       </Card>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6">
+      <div className="space-y-6">
 
-        {/* Left: Profile + KPIs */}
-        <div className="space-y-4">
-          <Card>
-            <div className="flex flex-col items-center text-center pb-4 border-b border-surface-border mb-4">
-              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-brand-400 to-brand-700 flex items-center justify-center text-2xl font-bold text-white mb-3 shadow-sm">
+        {/* Profile and metrics share the available width above the statement. */}
+        <div className="space-y-3">
+          <Card className="sm:grid sm:grid-cols-2 sm:items-center sm:gap-4" padding="sm">
+            <div className="flex flex-wrap items-center gap-3 border-b border-surface-border pb-3 mb-3 sm:border-0 sm:pb-0 sm:mb-0">
+              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-brand-400 to-brand-700 flex items-center justify-center text-2xl font-bold text-white shadow-sm">
                 {customer.nameAr[0] ?? '؟'}
               </div>
-              <h2 className="text-base font-bold text-slate-900">
-                {isAr ? customer.nameAr : (customer.nameEn || customer.nameAr)}
-              </h2>
+
               {customer.nationality && (
                 <p className="text-sm text-slate-500 mt-0.5">{customer.nationality}</p>
               )}
@@ -518,17 +474,20 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
 
           {/* KPIs */}
           <div className="space-y-3">
-            {[
+            {canReadStatement && <MetricInfo isAr={isAr}><p className="text-xs text-slate-500">{isAr
+              ? 'صافي الفواتير يشمل تخفيض الإشعارات الدائنة ويستبعد المسودات والملغاة؛ يختلف عن قيمة الحجوزات غير الملغاة في القائمة وعن المحصّل النقدي.'
+              : 'Net invoices deduct credit notes and exclude drafts and cancelled invoices; this differs from non-cancelled booking value in the directory and from cash collected.'}</p></MetricInfo>}
+            <div className={cn('grid grid-cols-1 gap-3', canReadStatement && 'sm:grid-cols-3')}>{[
               {
                 icon: <BookOpen size={16} />,
                 bg: 'bg-brand-50', color: 'text-brand-600',
-                label: isAr ? 'إجمالي الحجوزات' : 'Total Bookings',
+                label: isAr ? 'كل الحجوزات (بما فيها الملغاة)' : 'All Bookings (Including Cancelled)',
                 value: customer.totalBookings.toString(),
               },
               {
                 icon: <TrendingUp size={16} />,
                 bg: 'bg-emerald-50', color: 'text-emerald-600',
-                label: isAr ? 'إجمالي الإنفاق' : 'Total Spent',
+                label: isAr ? 'صافي الفواتير بعد الإشعارات' : 'Net Invoices after Credit Notes',
                 value: formatCurrency(customer.totalSpentHalalas, fmtLoc),
               },
               {
@@ -549,10 +508,10 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                 </div>
                 <div className="min-w-0">
                   <p className="text-xs text-slate-400 font-semibold uppercase tracking-wide">{k.label}</p>
-                  <p className="text-sm font-bold text-slate-900 tabular-nums truncate">{k.value}</p>
+                  <p className="text-sm font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]">{k.value}</p>
                 </div>
               </div>
-            ))}
+            ))}</div>
           </div>
         </div>
 
@@ -584,14 +543,16 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                 <p className="text-slate-400 text-sm font-medium">
                   {isAr ? 'لا توجد معاملات بعد' : 'No transactions yet'}
                 </p>
-                <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
+                {canWrite('bookings') && <Link href={`/${locale}/bookings/new?customerId=${customer.id}`}>
                   <Button size="sm" variant="outline">
                     {isAr ? 'إنشاء حجز جديد' : 'Create First Booking'}
                   </Button>
-                </Link>
+                </Link>}
               </div>
             </Card>
           )}
+
+          {canPostOpening&&<CustomerOpeningSection customerId={id} isAr={isAr} onChanged={()=>setReloadCustomer(n=>n+1)} />}
 
           {/* Statement table */}
           {enriched.length > 0 && (
@@ -604,33 +565,29 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                   <p className="text-xs text-slate-500 mt-0.5">
                     {customer.truncated
                       ? (isAr ? 'الحركات الأخيرة فقط. الإجماليات تشمل كامل السجل، والرصيد الجاري مخفي.' : 'Recent entries only. Totals cover all activity. Running balance hidden.')
-                      : (isAr ? 'صافي الحركات مع سندات القبض المخصصة والسارية' : 'Net activity including active applied receipts')}
+                      : (isAr ? 'صافي الحركات شاملاً سندات القبض السارية' : 'Net activity including active receipts')}
                   </p>
                 </div>
-                <button
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-                >
-                  <Printer size={12} />{isAr ? 'طباعة' : 'Print'}
-                </button>
+
               </div>
 
               {/* Summary row */}
-              <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-3">
+              <div data-customer-statement-summary className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-px bg-slate-100">
                 {[
                   { labelAr: 'صافي الفواتير',   labelEn: 'Net Invoiced', amount: customer.totalSpentHalalas,  color: 'text-red-600' },
                   { labelAr: 'صافي المدفوعات',   labelEn: 'Net Paid',    amount: customer.totalPaid, color: 'text-emerald-600' },
+                  { labelAr: 'سندات قبض غير مخصصة', labelEn: 'Unapplied receipts', amount: customer.unappliedReceiptHalalas, color: 'text-emerald-700' },
                   { labelAr: 'مستحق الفواتير المفتوحة والرصيد الافتتاحي', labelEn: 'Open invoices and opening balance', amount: customer.outstandingHalalas,
                     color: customer.outstandingHalalas > 0 ? 'text-red-700' : 'text-emerald-700' },
                   { labelAr: 'رصيد دائن قابل للاسترداد', labelEn: 'Refundable customer credit', amount: customer.refundableCreditHalalas, color: 'text-emerald-700' },
                   { labelAr: 'صافي رصيد الكشف', labelEn: 'Net statement balance', amount: customer.netBalanceHalalas,
                     color: customer.netBalanceHalalas > 0 ? 'text-red-700' : 'text-emerald-700' },
-                ].map(s => (
+                ].filter(s => s.labelEn !== 'Unapplied receipts' || s.amount !== 0).map(s => (
                   <div key={s.labelEn} className="bg-white px-4 py-3 text-center">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       {isAr ? s.labelAr : s.labelEn}
                     </p>
-                    <p className={cn('text-sm font-extrabold tabular-nums mt-0.5', s.color)}>
+                    <p className={cn('text-sm font-extrabold tabular-nums mt-0.5', s.amount===0?'text-content-primary':s.color)}>
                       {formatCurrency(s.amount, fmtLoc)}
                     </p>
                   </div>
@@ -664,7 +621,6 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                   </thead>
                   <tbody className="divide-y divide-surface-border">
                     {displayedEntries.map(entry => {
-                      const m = ENTRY_META[entry.type];
                       return (
                         <tr
                           key={entry.id}
@@ -681,12 +637,10 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                             <p className="text-sm font-medium text-slate-800">
                               {isAr ? entry.descAr : entry.descEn}
                             </p>
-                            <span className={cn('text-[11px] font-semibold', m.color)}>
-                              {isAr ? m.ar : m.en}
-                            </span>
+
                           </td>
-                          <td className="px-3 py-3.5 hidden md:table-cell">
-                            <span className="text-xs font-mono text-slate-400">{entry.reference}</span>
+                          <td className="px-3 py-3.5">
+                            {entry.id.startsWith('inv-') && canReadStatement ? <Link className="text-xs font-mono text-brand-700 underline" href={`/${locale}/invoices/${encodeURIComponent(entry.id.slice(4))}`}><bdi>{entry.reference}</bdi></Link> : <bdi className="text-xs font-mono text-content-secondary">{entry.reference}</bdi>}
                           </td>
                           <td className="px-3 py-3.5 text-end">
                             {entry.debitH > 0 ? (
@@ -713,10 +667,10 @@ function CustomerDetail({ params }: { params: { locale: string; id: string } }) 
                             )}>
                               {entry.balance !== 0 ? formatCurrency(Math.abs(entry.balance), fmtLoc) : '—'}
                               {entry.balance > 0 && (
-                                <span className="text-[9px] ms-0.5 text-red-400">{isAr ? 'مدين' : 'DR'}</span>
+                                <span className="text-[9px] ms-0.5 text-red-400">{' '}{isAr ? 'مدين' : 'DR'}</span>
                               )}
                               {entry.balance < 0 && (
-                                <span className="text-[9px] ms-0.5 text-emerald-400">{isAr ? 'دائن' : 'CR'}</span>
+                                <span className="text-[9px] ms-0.5 text-emerald-400">{' '}{isAr ? 'دائن' : 'CR'}</span>
                               )}
                             </span>
                           </td>

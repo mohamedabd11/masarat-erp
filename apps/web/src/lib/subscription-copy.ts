@@ -16,3 +16,11 @@ export function remainingDaysUnit(days: number, locale: string): string {
   if (days >= 3 && days <= 10) return 'أيام متبقية';
   return 'يومًا متبقيًا';
 }
+
+export function formatSubscriptionDaysRemaining(days: number, locale: string): string {
+  if (locale !== 'ar') return `${days} day${days === 1 ? '' : 's'} remaining`;
+  if (days === 1) return 'المتبقي: يوم واحد';
+  if (days === 2) return 'المتبقي: يومان';
+  if (days >= 3 && days <= 10) return `المتبقي: ${days} أيام`;
+  return `المتبقي: ${days} يومًا`;
+}

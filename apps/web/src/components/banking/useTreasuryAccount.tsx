@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
+import { Select } from '@/components/ui/Select';
 
 type Account = { id: string; type: string; currency: string; isActive: boolean; nameAr: string; nameEn?: string };
 
@@ -29,14 +30,9 @@ export function useTreasuryAccount(method: string, isAr: boolean, control?: { va
   const field = !visible ? null : failed ? (
     <p role="alert" className="text-sm text-red-600">{isAr ? 'تعذر تحميل الحسابات' : 'Unable to load accounts'}</p>
   ) : matches.length === 0 ? null : (
-    <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-      {label}
-      <select required className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 dark:bg-slate-900"
-        value={value} onChange={e => setSelected(e.target.value)}>
-        <option value="">{isAr ? 'اختر حسابًا نشطًا بالريال' : 'Select an active SAR account'}</option>
-        {choices.map(a => <option key={a.id} value={a.id}>{isAr ? a.nameAr : a.nameEn || a.nameAr}</option>)}
-      </select>
-    </label>
+    <Select required label={label} value={value} onChange={e => setSelected(e.target.value)}
+      options={[{ value: '', label: isAr ? 'اختر حسابًا نشطًا بالريال' : 'Select an active SAR account' },
+        ...choices.map(a => ({ value: a.id, label: isAr ? a.nameAr : a.nameEn || a.nameAr }))]} />
   );
   return { field, bankAccountId: visible && value ? value : undefined };
 }

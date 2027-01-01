@@ -1,4 +1,11 @@
 'use client';
+import { FinancialReportHeader } from '@/components/reports/FinancialReportHeader';
+
+import { ReconciliationDetails } from '@/components/ui/ReportDisclosure';
+import { useReportReadiness, type ReportReadyChange } from '@/hooks/useReportReadiness';
+import { readReportAsOf, writeReportQuery } from '@/lib/report-location';
+import { reportTitle, reportFileName } from '@/lib/report-catalog';
+import { todayIsoDate } from '@/lib/report-dates';
 
 import { useMemo, useState } from 'react';
 import { useLocale } from 'next-intl';
@@ -6,19 +13,23 @@ import { AlertTriangle, CheckCircle2, Download, RefreshCw, Search } from 'lucide
 import { useArAging } from '@/hooks/useArAging';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
-import { formatCurrency } from '@/lib/utils';
+import { formatDate, formatCurrency } from '@/lib/utils';
 import { useReportOutput } from '@/hooks/useReportOutput';
 
-export function ArAgingTab() {
+export function ArAgingTab({ onOutputReady }: { onOutputReady?: ReportReadyChange } = {}) {
   const locale = useLocale();
   const isAr = locale === 'ar';
   const fmtLocale = isAr ? 'ar-SA' : 'en-SA';
-  const today = new Date().toISOString().slice(0, 10);
-  const [selectedDate, setSelectedDate] = useState(today);
-  const [asOf, setAsOf] = useState(today);
-  const { downloadCSV } = useReportOutput('standard', isAr, asOf);
+  const today = todayIsoDate();
+  const [selectedDate, setSelectedDate] = useState(() => readReportAsOf('ar', today));
+  const [asOf, setAsOf] = useState(() => readReportAsOf('ar', today));
+
   const [search, setSearch] = useState('');
   const { rows, summary, reconciliation, deposits, detailSnapshotDate, historicalDetailAvailable, loading, error, reload } = useArAging(asOf);
+
+  const ready = !loading && !error && !!reconciliation && asOf === selectedDate;
+  useReportReadiness(ready, onOutputReady);
+  const { downloadCSV } = useReportOutput('standard', isAr, JSON.stringify([asOf, search]), ready);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -39,6 +50,11 @@ export function ArAgingTab() {
 
   function exportCsv() {
     downloadCSV([
+      [reportTitle('ar', isAr)],
+      [isAr ? 'كما في تاريخ' : 'As of date', asOf],
+      [isAr ? 'نطاق تفاصيل العملاء' : 'Customer detail scope', search.trim() ? (isAr ? 'نتائج البحث' : 'Search results') : (isAr ? 'كل العملاء' : 'All customers')],
+      [isAr ? 'عدد العملاء في الملف' : 'Customers in this file', filtered.length],
+      [isAr ? 'رصيد الفواتير المفتوحة للوكالة (ر.س)' : 'Agency open invoice balance (SAR)', summary.totalOutstanding / 100],
       [isAr ? 'العميل' : 'Customer', isAr ? 'عدد الفواتير' : 'Invoices', isAr ? 'حالي وحتى 30' : 'Current to 30', '31-60', '61-90', '91+', isAr ? 'الإجمالي' : 'Total'],
       ...filtered.map((row) => [
         isAr ? row.customerNameAr : (row.customerNameEn || row.customerNameAr),
@@ -50,7 +66,8 @@ export function ArAgingTab() {
         row.totalOutstanding / 100,
       ]),
       [],
-      [isAr ? 'رصيد دفتر الحسابات 1120' : 'GL account 1120', '', '', '', '', '', (reconciliation?.glReceivableBalance ?? 0) / 100],
+      [isAr ? 'مطابقة دفتر الأستاذ لكامل الوكالة' : 'Agency-wide ledger reconciliation'],
+      [isAr ? 'رصيد دفتر الحسابات 1120' : 'GL account 1120', (reconciliation?.glReceivableBalance ?? 0) / 100],
       ...(reconciliation && reconciliation.difference !== null ? [
         [isAr ? 'الافتتاحي دون تاريخ استحقاق' : 'Unaged opening', reconciliation.openingBalanceHalalas / 100],
         [isAr ? 'إجمالي ذمم الوكالة' : 'Agency receivables', reconciliation.subledgerTotal / 100],
@@ -62,25 +79,26 @@ export function ArAgingTab() {
         ['GL 2300', deposits.glBalance / 100],
         [isAr ? 'فرق الودائع' : 'Deposit difference', deposits.difference / 100],
       ] : []),
-    ], `ذمم-العملاء-${asOf}.csv`);
+    ], reportFileName('ar', isAr, asOf));
   }
 
   return (
     <div className="space-y-5">
+      {ready && <FinancialReportHeader id="ar" isAr={isAr} period={{kind:"asOf",asOf}} />}
       <Card padding="sm">
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="text-xs font-medium text-slate-600 block mb-1">{isAr ? 'كما في تاريخ' : 'As of date'}</label>
-            <input type="date" value={selectedDate} max={today} onChange={(event) => setSelectedDate(event.target.value)}
+            <input type="date" lang={locale} dir="ltr" value={selectedDate} max={today} onChange={(event) => setSelectedDate(event.target.value)}
               className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
-          <button type="button" onClick={() => selectedDate === asOf ? reload() : setAsOf(selectedDate)} disabled={loading || !selectedDate}
+          <button type="button" onClick={() => { writeReportQuery({ arAsOf: selectedDate }); selectedDate === asOf ? reload() : setAsOf(selectedDate); }} disabled={loading || !selectedDate}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium hover:bg-brand-700 disabled:opacity-50">
             <RefreshCw size={14} />{isAr ? 'تحديث' : 'Refresh'}
           </button>
-          <button type="button" onClick={exportCsv} disabled={loading || !reconciliation}
+          <button type="button" onClick={exportCsv} disabled={!ready}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-medium hover:bg-slate-50 disabled:opacity-50">
-            <Download size={14} />CSV
+            <Download size={14} />{isAr ? 'تصدير CSV' : 'Export CSV'}
           </button>
         </div>
       </Card>
@@ -89,6 +107,7 @@ export function ArAgingTab() {
       {loading ? <div className="flex justify-center py-20"><Spinner size="lg" /></div> : null}
 
       {!loading && reconciliation && reconciliation.difference !== null ? (
+        <ReconciliationDetails isAr={isAr} warning={!reconciliation.reconciled} summary={<>{isAr ? 'فرق مطابقة الذمم: ' : 'Receivables reconciliation difference: '}<bdi>{formatCurrency(reconciliation.difference, fmtLocale)}</bdi>{reconciliation.reconciled ? (isAr ? ' — مطابقة' : ' — reconciled') : (isAr ? ' — يحتاج مراجعة' : ' — review required')}</>}>
         <div className={`flex items-start gap-3 px-4 py-3 rounded-xl border text-sm ${reconciliation.reconciled ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
           {reconciliation.reconciled ? <CheckCircle2 size={18} className="mt-0.5 flex-shrink-0" /> : <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" />}
           <div>
@@ -105,9 +124,11 @@ export function ArAgingTab() {
             </p>
           </div>
         </div>
+        </ReconciliationDetails>
       ) : null}
 
       {!loading && deposits && (
+        <ReconciliationDetails isAr={isAr} warning={!deposits.reconciled} summary={<>{isAr ? 'ودائع العملاء: ' : 'Customer deposits: '}<bdi>{formatCurrency(deposits.glBalance, fmtLocale)}</bdi>{deposits.reconciled ? (isAr ? ' — مطابقة' : ' — reconciled') : <>{isAr ? ' — فرق يحتاج مراجعة: ' : ' — difference requires review: '}<bdi>{formatCurrency(deposits.difference, fmtLocale)}</bdi></>}</>}>
         <div className={`rounded-xl border px-4 py-3 text-sm ${deposits.reconciled ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-amber-50 border-amber-300 text-amber-800'}`}>
           <p className="font-bold">{deposits.reconciled
             ? (isAr ? 'ودائع العملاء مطابقة لدفتر الحسابات' : 'Customer deposits reconcile to the ledger')
@@ -119,6 +140,7 @@ export function ArAgingTab() {
             {' · '}{isAr ? 'الفرق: ' : 'Difference: '}{formatCurrency(deposits.difference, fmtLocale)}
           </p>
         </div>
+        </ReconciliationDetails>
       )}
 
       {!loading && !historicalDetailAvailable ? (
@@ -126,8 +148,8 @@ export function ArAgingTab() {
           <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" />
           <p>
             {isAr
-              ? `تفاصيل العملاء تعتمد حالة السداد المحفوظة بتاريخ ${detailSnapshotDate}. التوزيع تقريبي والمطابقة التاريخية غير متاحة.`
-              : `Customer detail uses payment state saved at ${detailSnapshotDate}. Allocation is approximate and historical reconciliation is unavailable.`}
+              ? `تفاصيل العملاء تعتمد حالة السداد المحفوظة بتاريخ ${formatDate(detailSnapshotDate, fmtLocale)}. التوزيع تقريبي والمطابقة التاريخية غير متاحة.`
+              : `Customer detail uses payment state saved at ${formatDate(detailSnapshotDate, fmtLocale)}. Allocation is approximate and historical reconciliation is unavailable.`}
             {reconciliation && <span className="block">GL 1120 · {formatCurrency(reconciliation.glReceivableBalance, fmtLocale)}</span>}
           </p>
         </div>

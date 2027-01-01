@@ -11,6 +11,7 @@ export function incomeStatementPeriod(year: number, quarter: 0 | 1 | 2 | 3 | 4, 
 }
 
 export interface ProfitLossResponse {
+  presentation?:{reviewRevision:number;grossProfit:number|null;classificationPending:boolean};
   from: string; to: string;
   revenue: { code: string; nameAr: string; nameEn: string | null; balance: number }[];
   expenses: { code: string; nameAr: string; nameEn: string | null; balance: number }[];

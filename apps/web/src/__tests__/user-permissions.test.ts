@@ -9,6 +9,7 @@ import {
   moduleEnabled,
   parseEnabledModules,
   sanitizeEnabledModules,
+  agencyModuleAllowsFeature,
 } from '@/lib/user-permissions';
 
 describe('userHasFeature', () => {
@@ -39,6 +40,18 @@ describe('userHasFeature', () => {
   it('empty permission list blocks every non-common section', () => {
     expect(userHasFeature('agent', [], 'bookings')).toBe(false);
     expect(userHasFeature('agent', [], 'invoices')).toBe(false);
+  });
+
+  it.each(['agent', 'staff', 'viewer'])('%s cannot inherit stored finance or HR grants', role => {
+    for (const feature of ['invoices','payments','accounting','banking','payroll','employees','reports','vat'] as const) {
+      expect(userHasFeature(role, [feature], feature), feature).toBe(false);
+    }
+    expect(userHasFeature(role, ['bookings'], 'bookings')).toBe(true);
+  });
+
+  it('preserves finance grants for accountants and custom managerial grants', () => {
+    expect(userHasFeature('accountant', ['invoices'], 'invoices')).toBe(true);
+    expect(userHasFeature('manager', ['employees'], 'employees')).toBe(true);
   });
 });
 
@@ -124,7 +137,15 @@ describe('agency modules', () => {
     expect(s).toContain('flights');
   });
   it('parse drops unknown module ids', () => {
-    expect(parseEnabledModules('["flights","__x__"]')).toEqual(['flights']);
+    expect(parseEnabledModules('["flights","__x__"]')).toEqual(['flights', 'accounting']);
     expect(parseEnabledModules(null)).toBeNull();
+  });
+  it('distinguishes an explicit accounting opt-out from an old module list', () => {
+    const legacy = parseEnabledModules('["flights"]');
+    const disabled = parseEnabledModules('{"enabled":["flights"]}');
+    expect(agencyModuleAllowsFeature(legacy, 'invoices')).toBe(true);
+    expect(agencyModuleAllowsFeature(disabled, 'invoices')).toBe(false);
+    expect(agencyModuleAllowsFeature(disabled, 'reports')).toBe(false);
+    expect(agencyModuleAllowsFeature(disabled, 'bookings')).toBe(true);
   });
 });

@@ -1,0 +1,100 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_GrUDVELpUN2Zr2hSBtZWArYHbyQA",
+  "deploymentUrl": "https://masarat-erp-preview-1339-iqpmvy1ek-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "72060faa0358148253ebfeb9afc2b431dd3ff078",
+  "buildId": "uat37-erp-72060faa",
+  "sourceMatchedFiles": 1038,
+  "sourceMismatches": 0,
+  "privateStorageVerified": true,
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "buildIdVerifiedInServedAssets": true,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "schemaChanged": false,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicBuildIdVerifiedInServedAssets": true,
+  "productionChanged": false,
+  "teamId": "team_c4TrdGnWLAqAGuT9scWsdfUQ",
+  "privateBlobProbe": {
+    "authenticatedRead": true,
+    "temporaryObjectDeleted": true,
+    "unsignedReadDenied": true
+  },
+  "liveUserUatPerformedByCodex": false,
+  "accountsOrFinancialRecordsModified": false,
+  "limitedVerification": {
+    "baselineProtectedReads": 4,
+    "firstUnreleasedCandidateProtectedReads": 8,
+    "finalCandidateProtectedReads": 10,
+    "stableFinalProtectedReads": 4,
+    "candidateChecks": [
+      {
+        "identity": "A",
+        "path": "/api/invoices",
+        "status": 200
+      },
+      {
+        "identity": "A",
+        "path": "/api/accounting/trial-balance",
+        "status": 200
+      },
+      {
+        "identity": "B",
+        "path": "/api/invoices",
+        "status": 200
+      },
+      {
+        "identity": "B",
+        "path": "/api/accounting/trial-balance",
+        "status": 200
+      },
+      {
+        "identity": "A",
+        "path": "/api/settings",
+        "status": 200
+      },
+      {
+        "identity": "A",
+        "path": "/api/agencies/my-features",
+        "status": 200
+      },
+      {
+        "identity": "A",
+        "path": "/api/invoices/[foreign-id]",
+        "status": 404
+      },
+      {
+        "identity": "B",
+        "path": "/api/settings",
+        "status": 200
+      },
+      {
+        "identity": "B",
+        "path": "/api/agencies/my-features",
+        "status": 200
+      },
+      {
+        "identity": "B",
+        "path": "/api/invoices/[foreign-id]",
+        "status": 404
+      }
+    ],
+    "financialSnapshotsMatchBefore": true,
+    "featureOverridesMatchLegacyBothAgencies": true,
+    "crossAgencyInvoiceDeniedBothWays": true,
+    "largeLoadRepeatedOnHobby": false,
+    "totalProtectedReadsAcrossBothCandidatesAndBaseline": 26,
+    "stableFinancialSnapshotsMatch": true
+  }
+}

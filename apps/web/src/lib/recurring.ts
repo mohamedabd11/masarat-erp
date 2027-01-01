@@ -1,3 +1,4 @@
+import { todayIsoDate } from '@/lib/report-dates';
 /**
  * Recurring invoice scheduling + generation.
  *
@@ -71,7 +72,7 @@ export interface RecurringRunResult {
 }
 
 export async function generateDueRecurringInvoices(now: Date = new Date(), agencyId?: string): Promise<RecurringRunResult> {
-  const today = now.toISOString().split('T')[0]!;
+  const today = todayIsoDate(now);
 
   // Active schedules due today (or overdue), not past their end date.
   const due = await db
@@ -122,7 +123,7 @@ export function recurringTotal(subtotal: number, vat: number, total = subtotal +
 // A manual run consumes the same due occurrence as the scheduler. Submission
 // to external services remains a separate scheduler-only step.
 export async function issueRecurringInvoice(r: typeof recurringInvoices.$inferSelect, now: Date, userId?: string) {
-  const today = now.toISOString().slice(0, 10);
+  const today = todayIsoDate(now);
   if (!r.isActive || r.nextIssueAt > today || (r.endDate && r.endDate < today)) return null;
   recurringTotal(r.subtotalHalalas, r.vatHalalas, r.totalHalalas);
   return db.transaction(async tx => {

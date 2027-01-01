@@ -2,7 +2,8 @@
 
 import { SectionAccess } from '@/components/ui/SectionAccess';
 import { useSubscription } from '@/providers/SubscriptionProvider';
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { CustomerOpeningFields, openingDocumentFromForm } from '@/components/customers/CustomerOpeningFields';
 import { useLocale } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -30,8 +31,9 @@ function NewCustomerForm() {
   const router      = useRouter();
   const isAr        = locale === 'ar';
   const { user }    = useAuth();
-  const { canAccess, isLoading } = useSubscription();
-  const canManageBalance = !isLoading && canAccess('accounting');
+  const { canAccess, canWrite, isLoading } = useSubscription();
+  const canManageBalance = !isLoading && canAccess('accounting') && ['owner','admin','manager','accountant'].includes(user?.claims?.role ?? '');
+  const requestKey = useRef<{intent:string;key:string}|null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState('');
 
@@ -62,9 +64,9 @@ function NewCustomerForm() {
     setSubmitting(true);
     setServerError('');
     try {
-      const result = await apiFetch<{ id: string; warning?: string; warningMessage?: string }>('/api/customers', {
-        method: 'POST',
-        body: JSON.stringify({
+      const openingBalanceHalalas = canManageBalance ? Math.round((data.openingBalanceSar ?? 0) * 100) : 0;
+      const opening = openingBalanceHalalas ? openingDocumentFromForm(fields) : undefined;
+      const payload = {
           nameAr:         data.nameAr,
           nameEn:         data.nameEn || data.nameAr,
           phone:          data.phone || null,
@@ -76,9 +78,11 @@ function NewCustomerForm() {
           vatNumber:           data.type === 'company' ? data.vatNumber || null : null,
           nationalAddress,
           notes:               data.notes || null,
-          openingBalanceHalalas: canManageBalance ? Math.round((data.openingBalanceSar ?? 0) * 100) : undefined,
-        }),
-      });
+          openingBalanceHalalas, opening,
+      };
+      const intent=JSON.stringify(payload);
+      if(requestKey.current?.intent!==intent)requestKey.current={intent,key:crypto.randomUUID()};
+      const result=await apiFetch<{ id:string; warningMessage?:string }>('/api/customers',{method:'POST',body:JSON.stringify({...payload,idempotencyKey:requestKey.current.key})});
       // OPS-1: non-blocking notice — the customer is created either way; we only
       // flag that another customer already carries the same VAT number.
       if (result.warningMessage) window.alert(result.warningMessage);
@@ -92,6 +96,9 @@ function NewCustomerForm() {
       setSubmitting(false);
     }
   }
+
+  if (isLoading) return null;
+  if (!canWrite('customers')) return <p role="status">{isAr ? 'هذه الصفحة غير متاحة للقراءة فقط.' : 'Creating customers is not available with read-only access.'}</p>;
 
   return (
     <div className="max-w-2xl mx-auto space-y-5 pb-10">
@@ -364,6 +371,7 @@ function NewCustomerForm() {
               dir="ltr"
               {...register('openingBalanceSar')}
             />
+            {Number(watch('openingBalanceSar'))>0&&<CustomerOpeningFields isAr={isAr} />}
           </div>
         </Card>)}
 

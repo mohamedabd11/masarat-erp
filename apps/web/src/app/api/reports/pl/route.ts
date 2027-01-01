@@ -1,3 +1,5 @@
+import { readFinancialReview } from '@/lib/financial-review-store';
+import { financialIncomePresentation } from '@/lib/financial-income-presentation';
 import { NextResponse } from 'next/server';
 import { readForAgency } from '@/lib/db-context';
 import { ApiAuthError, BusinessError } from '@/lib/api-auth';
@@ -15,10 +17,17 @@ export async function GET(request: Request) {
     }
     const validation = validateReportRange(from, to);
     if (!validation.valid) return NextResponse.json({ error: validation.error }, { status: 400 });
-    const result = await readForAgency(agencyId, tx => getProfitAndLoss(tx, agencyId, { from, to }));
+    const {result,presentation} = await readForAgency(agencyId, async tx => {
+      const result=await getProfitAndLoss(tx,agencyId,{from,to});
+      const review=await readFinancialReview(tx,agencyId,{from,to});
+      if(!review.revision)return {result,presentation:null};
+      const value=financialIncomePresentation(result,new Map(Object.entries(review.review.classes)));
+      return {result,presentation:{reviewRevision:review.revision,grossProfit:value.grossProfit,classificationPending:value.classificationPending}};
+    });
     return NextResponse.json({
       from, to, revenue: result.revenue, expenses: result.expenses,
       totalRevenue: result.totalRevenue, totalExpenses: result.totalExpenses, netIncome: result.netIncome,
+      ...(presentation?{presentation}:{}),
       ...(url.searchParams.get('groupBy') === 'serviceType' ? { byServiceType: result.byServiceType } : {}),
     });
   } catch (err) {

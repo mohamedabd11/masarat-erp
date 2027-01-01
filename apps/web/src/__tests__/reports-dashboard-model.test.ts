@@ -35,4 +35,14 @@ describe('reports dashboard periods and presentation totals', () => {
     expect(csv.at(-1)).toEqual(['الإجمالي', 2, 3, 800, 120, 920, 600, 250, 350]);
     expect(csv[5]).toEqual(['2026-02', 0, 1, -200, -30, -230, -200, -50, -150]);
   });
+  it('labels output VAT separately from the return payable while preserving signed CSV amounts', () => {
+    const row = { ...emptyDashboardMonth(1), vat: 1500 };
+    for (const isAr of [true, false]) {
+      const csv = dashboardCsvRows([row], { from: '2026-01-01', to: '2026-12-29' }, isAr);
+      expect(csv[3]).toContain(isAr ? 'صافي ضريبة المخرجات' : 'Net Output VAT');
+      expect(String(csv[2])).toContain(isAr ? 'قبل خصم المدخلات' : 'before input VAT');
+      expect(csv.at(-1)?.[4]).toBe(15);
+    }
+  });
+
 });

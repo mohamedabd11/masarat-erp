@@ -2,22 +2,26 @@
  * GET /api/reports/supplier-aging?asOf=YYYY-MM-DD
  *
  * Supplier Accounts Payable Aging Report.
- * Uses suppliers.balance_halalas (positive = agency owes supplier) and assigns
- * the open balance to invoice obligations by FIFO settlement. Payment dates are
- * not obligation dates and must never be used as the age basis.
+ * Ages positive supplier subledger balances using invoice dates and reconciles
+ * them to net posted trade AP, with supplier recoverables shown separately.
  *
  * Buckets: Current (0-30d), 31-60d, 61-90d, 90+d
  */
 import { NextResponse } from 'next/server';
-import { eq, and, ne, lte, inArray, notInArray, sql } from 'drizzle-orm';
+import { eq, and, lte, inArray, notInArray, sql } from 'drizzle-orm';
 import { remainingCosts, supplierCredits, type Cost } from '@/lib/supplier-control';
 import type { Tx } from '@/lib/db';
 import { readForAgency } from '@/lib/db-context';
-import { suppliers, bookingLines, invoices, journalLines, journalEntries, chartOfAccounts } from '@/lib/schema';
+import { suppliers, bookingLines, invoices, journalLines, journalEntries, chartOfAccounts, supplierPayments } from '@/lib/schema';
 import { ApiAuthError } from '@/lib/api-auth';
+import { GL } from '@/lib/gl-accounts';
+import { exactAmount } from '@/lib/statement-ledger';
 import { requireReportAccess } from '@/lib/report-access';
 import { allocateSupplierBalanceByAge, type SupplierObligation } from '@/lib/supplier-aging';
 import { isStrictIsoDate, todayIsoDate } from '@/lib/report-dates';
+import { VOUCHER_RECLASSIFICATION } from '@/lib/voucher-reclassification';
+
+const emptyTotals = { current: 0, days31_60: 0, days61_90: 0, days91plus: 0, unallocated: 0, total: 0 };
 
 export async function GET(request: Request) {
   try {
@@ -39,28 +43,37 @@ async function supplierReport(db: Tx, agencyId: string, asOf: string) {
   const balanceSnapshotDate = todayIsoDate();
   const historicalSnapshotAvailable = asOf === balanceSnapshotDate;
 
-  // ── Reconcile the subledger to the GL control account (2000) ──────────────
-  // suppliers.balanceHalalas is maintained at invoice time (CRIT-9) and on
-  // payment, but in-house/legacy lines with no supplierId book to 2000 without a
-  // supplier attribution. Surface the difference between Σ subledger balances and
-  // the GL AP balance so it can never silently diverge.
-  const apGlRows = await db
-    .select({ netCredit: sql<number>`cast(coalesce(sum(${journalLines.creditHalalas} - ${journalLines.debitHalalas}), 0) as bigint)` })
+  // Use the same posted, as-of basis as the trial balance. Only identify GL-only
+  // vouchers when the journal has a durable link to a voucher without a supplier.
+  const apCode = GL.payableSupplier.code;
+  const netCredit = sql`${journalLines.creditHalalas} - ${journalLines.debitHalalas}`;
+  const unlinkedVoucher = sql`exists (select 1 from ${supplierPayments}
+    where ${supplierPayments.agencyId} = ${agencyId}
+      and ${supplierPayments.id} = ${journalEntries.sourceId}
+      and ${supplierPayments.supplierId} is null
+      and ((${journalEntries.source} = 'payment' and ${supplierPayments.journalEntryId} = ${journalEntries.id})
+        or ${journalEntries.source} = ${VOUCHER_RECLASSIFICATION}))`;
+  const [apGl] = await db
+    .select({
+      netCredit: sql<string>`coalesce(sum(${netCredit}), 0)`,
+      unlinkedVoucherNet: sql<string>`coalesce(sum(${netCredit}) filter (where ${unlinkedVoucher}), 0)`,
+    })
     .from(journalLines)
     .innerJoin(journalEntries, eq(journalLines.entryId, journalEntries.id))
     .where(and(
       eq(journalLines.agencyId, agencyId),
       eq(journalEntries.agencyId, agencyId),
       eq(journalEntries.isPosted, true),
-      ne(journalEntries.source, 'closing'),
-      sql`${journalLines.accountCode} = '2000'`,
-      lte(sql`${journalEntries.date}`, sql`${asOf}`),
+      eq(journalLines.accountCode, apCode),
+      lte(journalEntries.date, asOf),
     ));
   const [openingRow] = await db
-    .select({ opening: chartOfAccounts.openingBalanceHalalas })
+    .select({ opening: chartOfAccounts.openingBalanceHalalas, type: chartOfAccounts.type })
     .from(chartOfAccounts)
-    .where(and(eq(chartOfAccounts.agencyId, agencyId), eq(chartOfAccounts.code, '2000')));
-  const apGlBalance = Number(apGlRows[0]?.netCredit ?? 0) + Number(openingRow?.opening ?? 0);
+    .where(and(eq(chartOfAccounts.agencyId, agencyId), eq(chartOfAccounts.code, apCode)));
+  const opening = exactAmount(openingRow?.opening ?? 0);
+  const debitNormal = openingRow?.type === 'asset' || openingRow?.type === 'expense';
+  const apGlBalance = exactAmount(exactAmount(apGl?.netCredit ?? 0) + (debitNormal ? -opening : opening));
 
   const supBalRows = await db
     .select({
@@ -69,17 +82,29 @@ async function supplierReport(db: Tx, agencyId: string, asOf: string) {
     })
     .from(suppliers)
     .where(eq(suppliers.agencyId, agencyId));
-  const supplierBalanceTotal = Number(supBalRows[0]?.total ?? 0);
+  const supplierBalanceTotal = exactAmount(supBalRows[0]?.total ?? 0);
+  const recoverableHalalas = exactAmount(supBalRows[0]?.recoverable ?? 0);
+  const unlinkedVoucherNetHalalas = exactAmount(apGl?.unlinkedVoucherNet ?? 0);
+  const difference = historicalSnapshotAvailable ? exactAmount(apGlBalance - supplierBalanceTotal) : null;
 
   const reconciliation = {
     supplierBalanceTotal,
     apGlBalance,
-    recoverableHalalas: Number(supBalRows[0]?.recoverable ?? 0),
-    difference: historicalSnapshotAvailable ? apGlBalance - supplierBalanceTotal : null,
-    reconciled: historicalSnapshotAvailable && apGlBalance === supplierBalanceTotal,
+    recoverableHalalas,
+    grossPayablesHalalas: exactAmount(supplierBalanceTotal + recoverableHalalas),
+    unlinkedVoucherNetHalalas,
+    unassignedInvoiceCostHalalas: 0,
+    unassignedCostDocuments: [] as { invoiceId: string; number: string; amountHalalas: number }[],
+    unexplainedDifference: difference === null ? null : exactAmount(difference - unlinkedVoucherNetHalalas),
+    difference,
+    reconciled: difference === 0,
     balanceSnapshotDate,
     historicalSnapshotAvailable,
   };
+
+  if (!historicalSnapshotAvailable) {
+    return NextResponse.json({ asOf, rows: [], totals: emptyTotals, reconciliation });
+  }
 
   // Inactive suppliers may still have a payable. Never hide a real liability
   // merely because the supplier master record was deactivated.
@@ -91,14 +116,14 @@ async function supplierReport(db: Tx, agencyId: string, asOf: string) {
       sql`${suppliers.balanceHalalas} > 0`,
     ));
 
-  if (allSuppliers.length === 0) {
-    return NextResponse.json({ asOf, rows: [], totals: { current: 0, days31_60: 0, days61_90: 0, days91plus: 0, unallocated: 0, total: 0 }, reconciliation });
-  }
-
   // Compute the remaining amount of each sale before allocating FIFO.
-  const credits = supplierCredits(db, agencyId).as('credits');
+  const credits = supplierCredits(db, agencyId, undefined, asOf).as('credits');
   const lots = await db.select({
-    id: invoices.id, date: invoices.issueDate, reversed: credits.reversed,
+    id: invoices.id, number: invoices.invoiceNumber, date: invoices.issueDate, reversed: credits.reversed,
+    postedCost: sql<string>`(select coalesce(sum(l.credit_halalas - l.debit_halalas), 0)
+      from journal_lines l join journal_entries e on e.id = l.entry_id and e.agency_id = l.agency_id
+      where l.agency_id = ${agencyId} and l.account_code = ${apCode}
+        and e.id = ${invoices.journalEntryId} and e.is_posted and e.date <= ${asOf})`,
     base: invoices.supplierReversalBaseHalalas,
     supplierId: bookingLines.supplierId,
     totalCostHalalas: sql<string>`sum(${bookingLines.totalCostHalalas})`,
@@ -111,20 +136,33 @@ async function supplierReport(db: Tx, agencyId: string, asOf: string) {
       eq(bookingLines.status, 'active'), eq(bookingLines.isLegacy, false),
       lte(invoices.issueDate, asOf), sql`${bookingLines.totalCostHalalas} > 0`,
     )).groupBy(invoices.id, invoices.issueDate, credits.reversed, bookingLines.supplierId);
-  const sales = new Map<string, { date: string; reversed: number; base: number | null; costs: Cost[] }>();
+  const sales = new Map<string, { number: string; date: string; reversed: number; base: number | null; postedCost: number; costs: Cost[] }>();
   for (const lot of lots) {
-    const sale = sales.get(lot.id) ?? { date: lot.date, base: lot.base, reversed: Number(lot.reversed ?? 0), costs: [] as Cost[] };
+    const sale = sales.get(lot.id) ?? { number: lot.number, date: lot.date, base: lot.base,
+      postedCost: exactAmount(lot.postedCost), reversed: Number(lot.reversed ?? 0), costs: [] as Cost[] };
     sale.costs.push({ supplierId: lot.supplierId, totalCostHalalas: Number(lot.totalCostHalalas) });
     sales.set(lot.id, sale);
   }
   const obligationMap = new Map<string, SupplierObligation[]>();
-  for (const sale of sales.values()) {
-    for (const [id, amountHalalas] of remainingCosts(sale.costs, sale.reversed, sale.base)) {
+  for (const [invoiceId, sale] of sales) {
+    const sourceCost = sale.costs.reduce((sum, cost) => sum + cost.totalCostHalalas, 0);
+    for (const [id, amountHalalas] of remainingCosts(sale.costs, sale.reversed, sale.base, true)) {
+      if (id === '') {
+        // Explain only a durable posted invoice whose AP matches its cost lots.
+        // Unknown legacy/mismatched allocations remain an unexplained difference.
+        if (amountHalalas > 0 && sale.postedCost === sourceCost && sale.reversed >= 0 && sale.reversed <= sourceCost) {
+          reconciliation.unassignedCostDocuments.push({ invoiceId, number: sale.number, amountHalalas });
+          reconciliation.unassignedInvoiceCostHalalas += amountHalalas;
+        }
+        continue;
+      }
       const existing = obligationMap.get(id) ?? [];
       existing.push({ date: sale.date, amountHalalas });
       obligationMap.set(id, existing);
     }
   }
+  reconciliation.unassignedCostDocuments.sort((a, b) => a.number.localeCompare(b.number));
+  reconciliation.unexplainedDifference = exactAmount(difference! - unlinkedVoucherNetHalalas - reconciliation.unassignedInvoiceCostHalalas);
 
   const rows = allSuppliers.map(s => {
     const buckets = allocateSupplierBalanceByAge(
@@ -151,7 +189,7 @@ async function supplierReport(db: Tx, agencyId: string, asOf: string) {
       unallocated: acc.unallocated + r.unallocated,
       total:      acc.total      + r.total,
     }),
-    { current: 0, days31_60: 0, days61_90: 0, days91plus: 0, unallocated: 0, total: 0 },
+    emptyTotals,
   );
 
   return NextResponse.json({ asOf, rows, totals, reconciliation });

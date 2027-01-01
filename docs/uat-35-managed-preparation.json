@@ -1,0 +1,367 @@
+{
+  "bootstrap": {
+    "migrations": 16,
+    "bootMigrationsSource": "1cb142bbd268029d5d26cc369558f8423dcaf3d2",
+    "publicTables": 59,
+    "runtimeRole": {
+      "role": "masarat_uat35_runtime",
+      "rolsuper": false,
+      "rolbypassrls": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false
+    },
+    "sharedDatabaseTouched": false,
+    "bootMigrations": {
+      "event": "db_migrations_applied",
+      "total": 183,
+      "failed": 0
+    },
+    "authConfigured": false
+  },
+  "preparedState": {
+    "verifiedAt": "2026-12-28T21:11:08.957Z",
+    "loadBusinessRows": {
+      "agencies": 0,
+      "users": 0,
+      "customers": 0,
+      "invoices": 0,
+      "payments": 0,
+      "journals": 0,
+      "can_create_tables": false
+    },
+    "forcedRlsTables": 55,
+    "restorePublicTables": 0,
+    "authProjectSharedByUserDecision": true,
+    "authUsersCreated": 0,
+    "sharedABDatabaseTouched": false,
+    "applicationDeployed": false,
+    "loadExecuted": false,
+    "recoveryExecuted": false,
+    "missingConfiguration": "FIREBASE_SERVICE_ACCOUNT_JSON in the two new Preview projects"
+  },
+  "environmentConfiguration": {
+    "firebaseProjectId": "masarat-staging",
+    "sharedFirebaseExplicitlyAcceptedByUser": true,
+    "existingABIdentitiesCopied": false,
+    "createdAccounts": 0,
+    "missing": [
+      "FIREBASE_SERVICE_ACCOUNT_JSON"
+    ],
+    "environments": {
+      "load": {
+        "keys": [
+          "NEXT_PUBLIC_FIREBASE_API_KEY",
+          "NEXT_PUBLIC_FIREBASE_APP_ID",
+          "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+          "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
+          "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+          "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET",
+          "ENCRYPTION_KEY",
+          "CRON_SECRET",
+          "REGISTRATION_SECRET",
+          "SUPER_ADMIN_EMAIL",
+          "NEXT_PUBLIC_SUPER_ADMIN_EMAIL",
+          "BLOB_STORE_ID",
+          "ADMIN_DATABASE_URL",
+          "NEXT_PUBLIC_MASARAT_BUILD_ID",
+          "DATABASE_URL"
+        ],
+        "target": "preview",
+        "sharedDatabase": false,
+        "sharedBlob": false
+      },
+      "restore": {
+        "keys": [
+          "NEXT_PUBLIC_FIREBASE_API_KEY",
+          "NEXT_PUBLIC_FIREBASE_APP_ID",
+          "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+          "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
+          "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+          "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET",
+          "ENCRYPTION_KEY",
+          "CRON_SECRET",
+          "REGISTRATION_SECRET",
+          "SUPER_ADMIN_EMAIL",
+          "NEXT_PUBLIC_SUPER_ADMIN_EMAIL",
+          "BLOB_STORE_ID",
+          "ADMIN_DATABASE_URL",
+          "NEXT_PUBLIC_MASARAT_BUILD_ID"
+        ],
+        "target": "preview",
+        "sharedDatabase": false,
+        "sharedBlob": false
+      }
+    }
+  },
+  "previewEnvironmentVerification": [
+    {
+      "kind": "load",
+      "key": "NEXT_PUBLIC_FIREBASE_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "NEXT_PUBLIC_FIREBASE_APP_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "ENCRYPTION_KEY",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "CRON_SECRET",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "REGISTRATION_SECRET",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "SUPER_ADMIN_EMAIL",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "NEXT_PUBLIC_SUPER_ADMIN_EMAIL",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "BLOB_STORE_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "ADMIN_DATABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "NEXT_PUBLIC_MASARAT_BUILD_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "load",
+      "key": "DATABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "NEXT_PUBLIC_FIREBASE_API_KEY",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "NEXT_PUBLIC_FIREBASE_APP_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "ENCRYPTION_KEY",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "CRON_SECRET",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "REGISTRATION_SECRET",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "SUPER_ADMIN_EMAIL",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "NEXT_PUBLIC_SUPER_ADMIN_EMAIL",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "BLOB_STORE_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "ADMIN_DATABASE_URL",
+      "target": [
+        "preview"
+      ],
+      "sensitive": true,
+      "configured": true
+    },
+    {
+      "kind": "restore",
+      "key": "NEXT_PUBLIC_MASARAT_BUILD_ID",
+      "target": [
+        "preview"
+      ],
+      "sensitive": false,
+      "configured": true
+    }
+  ],
+  "applicationSourceCommit": "1cb142bbd268029d5d26cc369558f8423dcaf3d2",
+  "releaseDecision": "NO-GO",
+  "userAcceptanceUnchanged": {
+    "PASS": 52,
+    "FAIL": 0,
+    "PARTIAL": 2
+  },
+  "newManagedMeasurements": false
+}

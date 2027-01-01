@@ -2,7 +2,7 @@ import { userHasFeature, type FeatureKey } from '@/lib/user-permissions';
 import { GL } from '@/lib/gl-accounts';
 import { incomingParts, applyIncoming, chequeVoucherId, createChequeVoucher } from '@/lib/cheque-allocation';
 import { moveFunds, treasuryAccount } from '@/lib/treasury';
-import { isStrictIsoDate } from '@/lib/report-dates';
+import { todayIsoDate, isStrictIsoDate } from '@/lib/report-dates';
 import { NextResponse } from 'next/server';
 import { eq, desc, count, and, sql, inArray, ilike, or } from 'drizzle-orm';
 import { db } from '@/lib/db';
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     }
 
     const chequeType = body.type ?? 'incoming';
-    const today = new Date().toISOString().slice(0,10);
+    const today = todayIsoDate();
     const date = body.issueDate ?? today;
     if (!['incoming','outgoing'].includes(chequeType) || (body.status ?? 'pending') !== 'pending' ||
         !isStrictIsoDate(date) || date > today || (body.dueDate != null && (!isStrictIsoDate(body.dueDate) || body.dueDate < date))) {

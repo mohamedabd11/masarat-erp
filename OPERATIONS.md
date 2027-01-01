@@ -175,24 +175,7 @@ If that doesn't fix it:
 
 ### Backup & Recovery
 
-**Automatic backups:** Neon retains 7-day point-in-time restore on Launch/Scale plans. No action needed.
-
-**How to restore to a specific timestamp:**
-1. Open Neon Console → your project → **Branches**
-2. Click **Restore** → select timestamp (e.g., 1 hour before incident)
-3. A new branch is created from that snapshot
-4. Update `DATABASE_URL` in Vercel to point to the restored branch
-5. Verify data, then promote the branch to replace `main`
-
-**Recovery time objective (RTO):** ~15 minutes for a point-in-time restore
-**Recovery point objective (RPO):** Neon continuous WAL → effectively 0 data loss
-
-**Monthly restore drill (recommended):**
-```bash
-# 1. Create a restore branch from 24 hours ago in Neon Console
-# 2. Run a read-only query to confirm agency count matches expected value
-# 3. Delete the test branch
-```
+Confirm the actual Neon restore window, scheduled backup status and authorized recovery roles from the selected provider accounts. Establish one recovery procedure across PostgreSQL, Firebase Auth and private Blob attachments. Begin with an isolated destination, reconcile the restored data and identities, and record actual recovery time and any missing writes before considering a cutover. The launch gates remain open pending a managed drill and agreed RTO and RPO. [Recovery procedure and current evidence](docs/production-clean/release-gates.md#التعافي-المُدار)
 
 **Environment variable to protect setup-db route:**
 ```

@@ -1193,7 +1193,7 @@ CREATE INDEX IF NOT EXISTS idx_docs_agency_time ON documents(agency_id, created_
 `;
 
 export async function POST(req: NextRequest) {
-  // Accept either the setup secret header OR a Firebase auth token (admin/owner role)
+  // Global DDL requires the setup secret or a freshly verified platform account.
   const secret     = req.headers.get('x-setup-secret');
   const authHeader = req.headers.get('Authorization') ?? '';
   const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
@@ -1208,16 +1208,11 @@ export async function POST(req: NextRequest) {
     authorized = true;
   } else if (bearerToken) {
     try {
-      const { ensureAdminApp } = await import('@/lib/firebase-admin');
-      ensureAdminApp();
-      const { getAuth } = await import('firebase-admin/auth');
-      const decoded = await getAuth().verifyIdToken(bearerToken);
-      const SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL;
-      if (!SUPER_ADMIN_EMAIL || decoded.email !== SUPER_ADMIN_EMAIL) {
-        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-      }
+      const { requirePlatformAdmin } = await import('@/lib/platform-admin-auth');
+      await requirePlatformAdmin(req);
       authorized = true;
-    } catch {
+    } catch (error) {
+      if ((error as Error)?.message === 'FORBIDDEN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       // invalid token — fall through to 401
     }
   }

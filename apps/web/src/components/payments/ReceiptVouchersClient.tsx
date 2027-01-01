@@ -34,6 +34,8 @@ interface VoucherRow {
   invoiceId?:     string;
   bookingId?:     string;
   isRefund:       boolean;
+  reversed?:      boolean;
+  refundableHalalas?: number;
 }
 
 type MethodFilter = 'all' | 'check' | 'cash' | 'bank_transfer' | 'card' | 'online';
@@ -356,12 +358,12 @@ export function ReceiptVouchersClient() {
                         className="inline-flex items-center gap-1 text-xs text-brand-600 font-medium">
                         <Printer size={13} />{isAr ? 'طباعة' : 'Print'}
                       </Link>
-                      {!r.isRefund && r.kind === 'payment' && r.invoiceId && r.bookingId && (
+                      {!r.isRefund && r.kind === 'payment' && r.invoiceId && r.bookingId && (r.refundableHalalas ?? 0) > 0 && (
                         <button onClick={() => void openRefund(r)} disabled={checkingRefund} className="inline-flex items-center gap-1 text-xs text-red-500 font-medium">
                           <RotateCcw size={13} />{isAr ? 'استرداد' : 'Refund'}
                         </button>
                       )}
-                      {!r.isRefund && r.kind === 'receipt' && !r.id.startsWith('cq-') && (
+                      {!r.isRefund && !r.reversed && r.kind === 'receipt' && !r.id.startsWith('cq-') && (
                         <button onClick={() => setShowReverse(r)} className="inline-flex items-center gap-1 text-xs text-red-500 font-medium">
                           <RotateCcw size={13} />{isAr ? 'عكس' : 'Reverse'}
                         </button>
@@ -468,7 +470,7 @@ export function ReceiptVouchersClient() {
                           </Link>
 
                           {/* Refund (booking-linked payment) */}
-                          {!r.isRefund && r.kind === 'payment' && r.invoiceId && r.bookingId && (
+                          {!r.isRefund && r.kind === 'payment' && r.invoiceId && r.bookingId && (r.refundableHalalas ?? 0) > 0 && (
                             <button
                               onClick={() => void openRefund(r)} disabled={checkingRefund}
                               className="inline-flex items-center gap-1 text-xs text-red-500 hover:text-red-700 font-medium transition-colors"
@@ -478,8 +480,9 @@ export function ReceiptVouchersClient() {
                             </button>
                           )}
 
+                          {!r.isRefund && r.kind === 'payment' && r.invoiceId && (r.refundableHalalas ?? 0) === 0 && <span className="text-xs text-content-secondary">{isAr ? 'لا يوجد مبلغ متاح للاسترداد' : 'No amount available to refund'}</span>}
                           {/* Reverse (standalone receipt) */}
-                          {!r.isRefund && r.kind === 'receipt' && !r.id.startsWith('cq-') && (
+                          {!r.isRefund && !r.reversed && r.kind === 'receipt' && !r.id.startsWith('cq-') && (
                             <button
                               onClick={() => setShowReverse(r)}
                               className="inline-flex items-center gap-1 text-xs text-red-500 hover:text-red-700 font-medium transition-colors"

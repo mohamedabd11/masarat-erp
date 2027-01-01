@@ -1,0 +1,75 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_GtPJBZM4fp5HQExf1DbnoGpRYmGT",
+  "deploymentUrl": "https://masarat-erp-preview-1339-iu07baaak-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "c2761640a37f51002ee981be8779c6599d5fd5d5",
+  "buildId": "uat46-erp-c2761640",
+  "sourceMatchedFiles": 1160,
+  "sourceMismatches": 0,
+  "developerAllowlistNamePreserved": true,
+  "privateStorageVerified": true,
+  "storageChecks": [
+    {
+      "event": "private_storage_verified",
+      "environment": "preview",
+      "unsignedHttpStatus": 403,
+      "authenticatedRead": true,
+      "temporaryObjectDeleted": true
+    }
+  ],
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "buildIdVerifiedInServedAssets": true,
+  "uatPerformed": false,
+  "configOverrides": [
+    "vercel.json",
+    "apps/web/vercel.json"
+  ],
+  "applicationCodeChanged": true,
+  "schemaChanged": false,
+  "excludedNonRuntimeArtifacts": [
+    "docs/evidence/*.zip"
+  ],
+  "productionChanged": false,
+  "publicInformationRoutesChecked": [
+    "/ar/terms",
+    "/ar/privacy",
+    "/ar/support",
+    "/en/terms",
+    "/en/privacy",
+    "/en/support"
+  ],
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "publicBuildIdVerifiedInServedAssets": true,
+  "publicDatabaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "publicRoutesChecked": [
+    "/ar/reports"
+  ],
+  "financialWrites": false,
+  "liveABFinancialReadPerformed": true,
+  "liveABProtectedReadsFinal": 6,
+  "liveABFinancialBaselineUnchanged": true,
+  "totalProtectedFinancialReads": 12,
+  "currentComparisonProtectedFinancialReads": 12,
+  "priorSessionProtectedFinancialReads": 0,
+  "userUatPerformed": false,
+  "supersededUnaliasedCandidate": {
+    "deploymentId": "dpl_6D8freexTZZybD2nwHKR8h6fm499",
+    "sourceCommit": "45a639e5a01f85e10c89630a1fdf53a97ee0c141",
+    "reason": "Long-number overflow caught before alias switch; replaced with adaptive equal-column minimum width",
+    "aliasAssigned": false,
+    "protectedFinancialReads": 0
+  }
+}

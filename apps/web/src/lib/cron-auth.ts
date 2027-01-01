@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { beginRequestScope } from './tenant-context';
 
 /**
  * Authentication gate for cron/job routes (Authorization: Bearer ${CRON_SECRET}).
@@ -12,6 +13,7 @@ import { NextResponse } from 'next/server';
  * Returns a 401 NextResponse when unauthorized, or null when the caller may proceed.
  */
 export async function requireCronAuth(request: Request, route: string): Promise<NextResponse | null> {
+  const scope = beginRequestScope();
   const secret = process.env['CRON_SECRET'];
   if (!secret) {
     console.error(JSON.stringify({ event: 'cron_misconfigured', route, reason: 'CRON_SECRET not set' }));
@@ -22,6 +24,7 @@ export async function requireCronAuth(request: Request, route: string): Promise<
     console.error(JSON.stringify({ event: 'cron_auth_failed', route }));
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  scope.authorizeService('scheduled-job');
   return null;
 }
 

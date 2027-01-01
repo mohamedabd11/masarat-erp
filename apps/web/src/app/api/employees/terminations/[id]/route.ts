@@ -1,3 +1,5 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -116,7 +118,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       if (termination.status !== 'approved') throw new BusinessError('يجب اعتماد التسوية قبل دفعها', 409);
       const paymentMethod = body.paymentMethod ?? 'bank_transfer';
       if (typeof paymentMethod !== 'string' || !Object.prototype.hasOwnProperty.call(PAYMENT_ACCOUNTS, paymentMethod)) throw new BusinessError('طريقة الدفع غير صالحة');
-      const paymentDate = body.paymentDate ?? new Date().toISOString().slice(0, 10);
+      const paymentDate = body.paymentDate ?? todayIsoDate();
       if (!isIsoDate(paymentDate) || paymentDate < termination.terminationDate) throw new BusinessError('تاريخ الدفع غير صالح أو يسبق نهاية الخدمة');
       await assertPeriodOpen(agencyId, paymentDate, tx);
       if (termination.settlementHalalas > 0) {

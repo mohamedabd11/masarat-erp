@@ -6,10 +6,11 @@ import Link from 'next/link';
 import { useAuth } from '@masarat/firebase';
 import { CreateInvoiceButton } from './CreateInvoiceButton';
 import { ProcessPaymentModal } from './ProcessPaymentModal';
-import { ProcessRefundModal } from './ProcessRefundModal';
 import { SupplierPaymentModal } from './SupplierPaymentModal';
 import { Button } from '@/components/ui/Button';
-import { RotateCcw, Banknote } from 'lucide-react';
+import { Banknote } from 'lucide-react';
+import { useSubscription } from '@/providers/SubscriptionProvider';
+import { SectionAccess } from '@/components/ui/SectionAccess';
 
 interface BookingActionsProps {
   bookingId: string;
@@ -18,8 +19,9 @@ interface BookingActionsProps {
   existingInvoiceId?: string;
   grandTotalHalalas: number;
   paidHalalas: number;
+  creditedHalalas?: number;
   onPaidChange?: (paidHalalas: number) => void;
-  onRefunded?: () => void;
+  onInvoiceCreated?: (invoiceId: string, invoiceNumber: string) => void;
 }
 
 export function BookingActions({
@@ -29,17 +31,18 @@ export function BookingActions({
   existingInvoiceId,
   grandTotalHalalas,
   paidHalalas,
+  creditedHalalas = 0,
   onPaidChange,
-  onRefunded,
+  onInvoiceCreated,
 }: BookingActionsProps) {
   const locale = useLocale();
   const isAr = locale === 'ar';
   const { user } = useAuth();
-  const canWriteInvoices = !!user;
+  const { canAccess, canWrite } = useSubscription();
+  const canWriteInvoices = !!user && canWrite('invoices');
   const [invoiceId, setInvoiceId] = useState(existingInvoiceId);
   const [paid, setPaid] = useState(paidHalalas);
   const [showPayment, setShowPayment]           = useState(false);
-  const [showRefund, setShowRefund]             = useState(false);
   const [showSupplierPayment, setShowSupplierPayment] = useState(false);
 
   useEffect(() => setInvoiceId(existingInvoiceId), [existingInvoiceId]);
@@ -49,12 +52,13 @@ export function BookingActions({
     invoiceId: string; paid: number; due: number;
   } | null>(null);
   const useRecoveredDue = recoveredBalance?.invoiceId === invoiceId && recoveredBalance?.paid === paid;
-  const remaining = useRecoveredDue ? recoveredBalance.due : grandTotalHalalas - paid;
+  const remaining = useRecoveredDue ? recoveredBalance.due : Math.max(0, grandTotalHalalas - paid - creditedHalalas);
   const isFullyPaid = remaining <= 0;
   const isCancelled = bookingStatus === 'cancelled';
 
-  function handleInvoiceCreated(newInvoiceId: string) {
+  function handleInvoiceCreated(newInvoiceId: string, invoiceNumber: string) {
     setInvoiceId(newInvoiceId);
+    onInvoiceCreated?.(newInvoiceId, invoiceNumber);
   }
 
   return (
@@ -70,7 +74,7 @@ export function BookingActions({
                 bookingStatus={bookingStatus}
                 existingInvoiceId={invoiceId}
                 grandTotalHalalas={grandTotalHalalas}
-                onSuccess={(id) => handleInvoiceCreated(id)}
+                onSuccess={handleInvoiceCreated}
               />
             )}
 
@@ -85,22 +89,15 @@ export function BookingActions({
               </Button>
             )}
 
-            {/* Refund action — only when something was paid */}
-            {!isCancelled && invoiceId && paid > 0 && (
-              <Button
-                fullWidth
-                size="sm"
-                variant="ghost"
-                onClick={() => setShowRefund(true)}
-                className="text-red-600 hover:bg-red-50"
-              >
-                <RotateCcw size={13} />
-                {isAr ? 'استرداد / إلغاء' : 'Refund / Cancel'}
-              </Button>
+            {!isCancelled && invoiceId && (
+              <Link href={`/${locale}/invoices/${encodeURIComponent(invoiceId)}`}
+                className="block rounded-lg border border-slate-200 p-2 text-center text-sm text-brand-700 hover:underline">
+                {isAr ? 'الإشعار الدائن والاسترداد من الفاتورة' : 'Credit note and refund on the invoice'}
+              </Link>
             )}
 
             {/* Payment voucher - general */}
-            {!isCancelled && (
+            {!isCancelled && canAccess('supplier_payments') && (
               <Button
                 fullWidth
                 size="sm"
@@ -118,7 +115,7 @@ export function BookingActions({
         )}
 
         {/* Quick link to invoice page when exists */}
-        {invoiceId && (
+        {invoiceId && canAccess('invoices') && (
           <Link
             href={`/${locale}/invoices/${invoiceId}`}
             className="block text-center text-xs text-brand-600 hover:underline"
@@ -128,7 +125,7 @@ export function BookingActions({
         )}
       </div>
 
-      {showPayment && invoiceId && (
+      {showPayment && invoiceId && !isFullyPaid && !isCancelled && (
         <ProcessPaymentModal
           bookingId={bookingId}
           invoiceId={invoiceId}
@@ -146,30 +143,14 @@ export function BookingActions({
         />
       )}
 
-      {showRefund && invoiceId && (
-        <ProcessRefundModal
-          bookingId={bookingId}
-          invoiceId={invoiceId}
-          agencyId={agencyId}
-          paidAmountHalalas={paid}
-          cancelledTotalHalalas={grandTotalHalalas}
-          onClose={() => setShowRefund(false)}
-          onSuccess={() => {
-            setRecoveredBalance(null);
-            setPaid(0);
-            setShowRefund(false);
-            onPaidChange?.(0);
-            onRefunded?.();
-          }}
-        />
-      )}
-
       {showSupplierPayment && (
+        <SectionAccess feature="supplier_payments" fallback={null}>
         <SupplierPaymentModal
           bookingId={bookingId}
           agencyId={agencyId}
           onClose={() => setShowSupplierPayment(false)}
         />
+        </SectionAccess>
       )}
     </>
   );

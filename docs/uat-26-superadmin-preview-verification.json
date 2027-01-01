@@ -1,0 +1,42 @@
+{
+  "status": "READY",
+  "deploymentId": "dpl_5KoxR5w9Jrs6FaBEhE2tyFVTkToR",
+  "deploymentUrl": "https://masarat-erp-preview-1339-ql0drts3k-masarat-projects.vercel.app",
+  "projectId": "prj_bo2oCPYyCVU3TrXe7CB1SZtMBJrW",
+  "target": "preview",
+  "sourceCommit": "961c7bf025d11ce56bc904366ff5177379df7330",
+  "buildId": "uat26-admin-961c7bf0",
+  "sourceMatchedFiles": 916,
+  "sourceMismatches": 0,
+  "privateStorageVerified": true,
+  "databaseHealth": {
+    "ok": true,
+    "db": "connected",
+    "missing": [],
+    "fix": null
+  },
+  "buildIdVerifiedInServedAssets": true,
+  "stableAlias": "masarat-erp-preview-1339.vercel.app",
+  "aliasVerified": true,
+  "applicationCodeUnchanged": true,
+  "configurationScope": "preview only",
+  "configurationKeys": [
+    "SUPER_ADMIN_EMAIL",
+    "NEXT_PUBLIC_SUPER_ADMIN_EMAIL"
+  ],
+  "superAdminAccessStatus": 200,
+  "ordinaryAdminAccessStatus": 403,
+  "unauthenticatedAccessStatus": 403,
+  "frontendIdentityConfigured": true,
+  "publicVerification": {
+    "publicSuperAdminStatus": 200,
+    "publicOrdinaryAdminStatus": 403,
+    "publicAdminPageStatus": 200,
+    "publicAssetsMatchCandidate": true
+  },
+  "registrationRemainsClosed": true,
+  "productionChanged": false,
+  "existingUsersChanged": false,
+  "financialOperationsPerformed": false,
+  "credentialsIncluded": false
+}

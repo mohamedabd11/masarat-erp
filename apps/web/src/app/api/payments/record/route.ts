@@ -1,9 +1,12 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
+import { reservePaymentReference } from '@/lib/payment-reference';
 import { treasuryAccount, moveFunds } from '@/lib/treasury';
 import { NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
 import { readForAgency } from '@/lib/db-context';
 import { invoiceOutstanding, invoiceSettlementStatus } from '@/lib/invoice-presentation';
-import { invoices, payments, journalEntries, journalLines } from '@/lib/schema';
+import { auditLog, invoices, payments, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, assertRole, ApiAuthError, BusinessError, ROLES_ACCOUNTANT_UP } from '@/lib/api-auth';
 import { acknowledge, deliveryUser } from '@/lib/posting-delivery';
 import { postOnce } from '@/lib/post-once';
@@ -48,9 +51,10 @@ export async function POST(request: Request) {
     }
 
     const { result, delivery } = await postOnce(agencyId, 'processPayment', body, async tx => {
+      const reservedReference = await reservePaymentReference(tx, agencyId, paymentMethod, reference);
       const now = new Date();
-      const year = now.getFullYear();
-      const today = now.toISOString().split('T')[0]!;
+      const year = Number(todayIsoDate(now).slice(0, 4));
+      const today = todayIsoDate(now);
       await assertPeriodOpen(agencyId, today, tx);
       const invoice = await lockReceivable(tx, agencyId, invoiceId);
       if (bookingId && invoice.bookingId !== bookingId) throw new BusinessError('الفاتورة لا تنتمي لهذا الحجز', 400);
@@ -72,7 +76,7 @@ export async function POST(request: Request) {
         customerName:  invoice.buyerNameAr ?? '',
         amountHalalas,
         method:        paymentMethod,
-        reference:     reference ?? null,
+        reference:     reservedReference,
         voucherNumber: receiptNumber,
         date:          today,
         notes:         notes ?? null,
@@ -88,6 +92,7 @@ export async function POST(request: Request) {
         descriptionAr:      `استلام دفعة — ${invoice.invoiceNumber} — ${receiptNumber}`,
         source:             'payment',
         sourceId:           paymentId,
+        reference:          reservedReference,
         isPosted:           true,
         totalDebitHalalas:  amountHalalas,
         totalCreditHalalas: amountHalalas,
@@ -102,6 +107,11 @@ export async function POST(request: Request) {
         })),
       );
 
+      await tx.insert(auditLog).values({
+        id: crypto.randomUUID(), agencyId, userId: uid, action: 'create', resource: 'payment', resourceId: paymentId,
+        after: { invoiceNumber: invoice.invoiceNumber, voucherNumber: receiptNumber, amountHalalas, reference: reservedReference, date: today, method: paymentMethod },
+        metadata: { invoiceNumber: invoice.invoiceNumber, voucherNumber: receiptNumber, reference: reservedReference, journalEntryId: jeId },
+      });
       return {
         paymentId, receiptNumber,
         remainingDueHalalas: updated.totalHalalas - updated.paidHalalas - updated.creditedHalalas,
@@ -131,7 +141,7 @@ export async function POST(request: Request) {
     if (err instanceof BusinessError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error(JSON.stringify({ event: 'process_payment_failed', error: String(err) }));
+    console.error(JSON.stringify({ event: 'process_payment_failed' }));
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
   }
 }

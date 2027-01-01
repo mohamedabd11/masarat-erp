@@ -1,5 +1,9 @@
 import { afterEach, afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
+import { POST as ownerFunding, GET as alignment } from '@/app/api/banking/ledger-alignment/route';
+import { GET as journalList } from '@/app/api/accounting/journal/route';
+import { employeeContracts, payslips, journalEntries } from '@/lib/schema';
+import { todayIsoDate } from '@/lib/report-dates';
 import { getTestDb, closeTestDb, SKIP_IF_NO_DB, sql } from './test-db';
 import { agencies, bankAccounts, bankTransactions, employees, employeeTerminations,
   salaryAdvanceInstallments, salaryAdvances, chartOfAccounts } from '@/lib/schema';
@@ -51,7 +55,7 @@ describe.skipIf(SKIP_IF_NO_DB)('payroll and treasury in PostgreSQL',()=>{
   afterEach(async()=>{
     vi.restoreAllMocks();
     for(const t of ['audit_log','bank_transactions','bank_accounts','employee_terminations','salary_payments',
-      'salary_advance_installments','payslips','salary_advances','employees','journal_lines','journal_entries',
+      'salary_advance_installments','payslips','salary_advances','employee_contracts','employees','journal_lines','journal_entries',
       'agency_counters','accounting_periods','idempotency_keys','cheques','chart_of_accounts']) {
       await sql(`DELETE FROM ${t} WHERE agency_id='${agencyId}'`);
     }
@@ -80,6 +84,53 @@ describe.skipIf(SKIP_IF_NO_DB)('payroll and treasury in PostgreSQL',()=>{
     expect([await ledger('1100'),await ledger('1110')]).toEqual([5000,55000]);
     expect([await balance(cash),await balance(bank)]).toEqual([5000,55000]);
     expect(await moves()).toHaveLength(4);
+  });
+
+  it('posts owner funding 5.55 to GL, treasury and the journal register together',async()=>{
+    await getTestDb().insert(chartOfAccounts).values({id:agencyId+'capital',agencyId,code:'3100',nameAr:'رأس المال',type:'equity'});
+    const result=await ok(ownerFunding(req({action:'fund',accountId:bank,amountHalalas:555,reference:'UAT22-5.55',idempotencyKey:crypto.randomUUID()})));
+    expect(result.entryNumber).toBeTruthy();
+    expect(await ledger('1110')).toBe(555);
+    expect(await ledger('3100')).toBe(-555);
+    expect(await balance(bank)).toBe(555);
+    const control=await ok(alignment(new Request('http://localhost/api/banking/ledger-alignment')));
+    expect(control.balances.find((row:{code:string})=>row.code==='1110')).toMatchObject({booksHalalas:555,ledgerHalalas:555,differenceHalalas:0});
+    const list=await ok(journalList(new Request('http://localhost/api/accounting/journal?lines=1')));
+    expect(list.summary).toMatchObject({total:1,totalDebit:555,totalCredit:555});
+    expect(list.entries[0]).toMatchObject({source:'owner_funding',date:todayIsoDate()});
+    expect(list.entries[0].lines).toHaveLength(2);
+  });
+
+  it('counts and sums all journals while returning bounded pages',async()=>{
+    await getTestDb().insert(journalEntries).values(Array.from({length:105},(_,i)=>({
+      id:agencyId+'j'+String(i).padStart(3,'0'),agencyId,entryNumber:'TEST-'+i,date:todayIsoDate(),
+      totalDebitHalalas:100,totalCreditHalalas:100,isPosted:true,
+    })));
+    const read=(page:number)=>ok(journalList(new Request('http://localhost/api/accounting/journal?lines=1&page='+page)));
+    const first=await read(1),second=await read(2);
+    expect(first.entries).toHaveLength(100);
+    expect(second.entries).toHaveLength(5);
+    expect(first.summary).toMatchObject({total:105,totalDebit:10500,totalCredit:10500,balanced:105});
+    expect(first.pagination).toMatchObject({total:105,totalPages:2});
+    expect(new Set([...first.entries,...second.entries].map((row:{id:string})=>row.id)).size).toBe(105);
+  });
+
+  it('includes allowances and saved adjustments in salary expense and clears the deducted advance',async()=>{
+    await fund(bank,200000);await fund(cash,10000);
+    await getTestDb().insert(employeeContracts).values({id:agencyId+'contract',agencyId,employeeId,contractNumber:'C1',
+      startDate:'2024-01-01',type:'full_time',status:'active',baseSalaryHalalas:100000,housingAllowanceHalalas:25000,
+      transportAllowanceHalalas:10000,otherAllowancesHalalas:5000});
+    const advance=await ok(issue({bankAccountId:cash}));
+    const created=await ok(accrue(req({employeeId,month,baseSalaryHalalas:100000,otherAllowancesHalalas:2000,deductionsHalalas:500})));
+    const [persisted]=await getTestDb().select().from(payslips).where(eq(payslips.id,created.id));
+    expect(persisted).toMatchObject({grossHalalas:142000,otherAllowancesHalalas:7000,deductionsHalalas:500,advanceDeductionHalalas:5000,netHalalas:136500});
+    expect(await ledger('6100')).toBe(142000);
+    expect(await ledger('1140')).toBe(0);
+    expect((await getTestDb().select().from(salaryAdvances).where(eq(salaryAdvances.id,advance.id)))[0]).toMatchObject({remainingHalalas:0,status:'deducted'});
+    await ok(payNet(created.netHalalas,{bankAccountId:bank}));
+    expect(await ledger('2310')).toBe(0);
+    expect(await ledger('1110')).toBe(await balance(bank));
+    expect(await ledger('1100')).toBe(await balance(cash));
   });
   it('repays once into the selected bank after issue from the cash drawer',async()=>{
     await fund(cash,10000);

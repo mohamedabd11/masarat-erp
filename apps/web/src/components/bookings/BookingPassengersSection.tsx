@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Users, Plus, Pencil, Trash2, AlertTriangle, Check, X } from 'lucide-react';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
+import { useSubscription } from '@/providers/SubscriptionProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -178,6 +179,8 @@ export function BookingPassengersSection({
   bookingId, locale, isCancelled = false,
 }: BookingPassengersSectionProps) {
   const isAr = locale === 'ar';
+  const { canWrite } = useSubscription();
+  const readOnly = !canWrite('bookings');
 
   const [passengers,  setPassengers]  = useState<Passenger[]>([]);
   const [loading,     setLoading]     = useState(true);
@@ -296,6 +299,7 @@ export function BookingPassengersSection({
   // ── Delete ───────────────────────────────────────────────────────────────────
 
   async function handleDelete(passengerId: string) {
+    if (deletingId || !window.confirm(isAr ? 'تأكيد حذف المسافر من هذا الحجز؟' : 'Remove this passenger from the booking?')) return;
     setDeletingId(passengerId);
     try {
       await apiFetch(`/api/bookings/${bookingId}/passengers/${passengerId}`, {
@@ -325,7 +329,7 @@ export function BookingPassengersSection({
                   : `Passengers${passengers.length > 0 ? ` (${passengers.length})` : ''}`}
               </span>
             </div>
-            {!isCancelled && !showAddForm && (
+            {!readOnly && !isCancelled && !showAddForm && (
               <Button
                 variant="outline"
                 size="sm"
@@ -362,7 +366,7 @@ export function BookingPassengersSection({
             const typeInfo = TYPE_LABEL[p.type] ?? TYPE_LABEL['ADT']!;
             const expiryStatus = passportExpiryWarning(p.passportExpiry);
 
-            if (editingId === p.id) {
+            if (!readOnly && editingId === p.id) {
               return (
                 <div key={p.id}>
                   {editError && (
@@ -396,9 +400,9 @@ export function BookingPassengersSection({
                 {/* Main info */}
                 <div className="flex-1 min-w-0 space-y-0.5">
                   <p className="text-sm font-semibold text-slate-900 leading-tight">
-                    {isAr ? (p.nameAr || p.nameEn) : (p.nameEn || p.nameAr)}
+                    <bdi>{isAr ? (p.nameAr || p.nameEn) : (p.nameEn || p.nameAr)}</bdi>
                     {p.nameEn && p.nameAr && (
-                      <span className="text-xs text-slate-400 font-normal ms-2">
+                      <span className="block text-xs text-slate-500 font-normal" dir={isAr ? 'ltr' : 'rtl'}>
                         {isAr ? p.nameEn : p.nameAr}
                       </span>
                     )}
@@ -432,7 +436,7 @@ export function BookingPassengersSection({
                 </div>
 
                 {/* Actions */}
-                {!isCancelled && (
+                {!readOnly && !isCancelled && (
                   <div className="flex items-center gap-1 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                     <button
                       onClick={() => startEdit(p)}
@@ -459,7 +463,7 @@ export function BookingPassengersSection({
       )}
 
       {/* Add form */}
-      {showAddForm && (
+      {!readOnly && showAddForm && (
         <div className="mt-3">
           {addError && (
             <p className="text-sm text-red-600 mb-2">{addError}</p>

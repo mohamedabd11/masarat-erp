@@ -14,6 +14,9 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { rateDateStatus } from '@/lib/fx-evidence';
+import { todayIsoDate } from '@/lib/report-dates';
+import { formatDate } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import {
   DollarSign,
@@ -46,6 +49,8 @@ export interface ExchangeRate {
   sellRate: number;
   isActive: boolean;
   updatedAt: number;
+  effectiveDate?: string;
+  source?: 'manual' | 'unrecorded';
   agencyId: string;
 }
 
@@ -63,6 +68,8 @@ interface ApiExchangeRate {
   isActive: boolean;
   effectiveDate: string;
   createdAt: string;
+  source?: 'manual' | 'unrecorded';
+  recordedAt?: string | null;
 }
 
 // ─── Default currencies ────────────────────────────────────────────────────────
@@ -107,7 +114,8 @@ function mapApiRate(r: ApiExchangeRate): ExchangeRate {
     buyRate: (r.buyRate ?? r.rate) / 10000,
     sellRate: (r.sellRate ?? r.rate) / 10000,
     isActive: r.isActive ?? true,
-    updatedAt: new Date(r.createdAt).getTime(),
+    updatedAt: new Date(r.recordedAt || r.createdAt).getTime(),
+    effectiveDate: r.effectiveDate, source: r.source || 'unrecorded',
   };
 }
 
@@ -327,7 +335,7 @@ function AddCurrencyForm({ isAr, onAdd, onCancel, existingCodes }: AddCurrencyFo
 interface EditableRateRowProps {
   rate: ExchangeRate;
   isAr: boolean;
-  onSave: (id: string, data: { rateToSAR: number; buyRate: number; sellRate: number }) => Promise<void>;
+  onSave: (id: string, data: { rateToSAR: number; buyRate: number; sellRate: number; effectiveDate?: string }) => Promise<void>;
   onToggle: (id: string, current: boolean) => Promise<void>;
 }
 
@@ -336,6 +344,7 @@ function EditableRateRow({ rate, isAr, onSave, onToggle }: EditableRateRowProps)
   const [rateVal, setRateVal] = useState(String(rate.rateToSAR));
   const [buyVal, setBuyVal] = useState(String(rate.buyRate));
   const [sellVal, setSellVal] = useState(String(rate.sellRate));
+  const [effectiveDate, setEffectiveDate] = useState(rate.effectiveDate || todayIsoDate());
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState(false);
 
@@ -343,6 +352,7 @@ function EditableRateRow({ rate, isAr, onSave, onToggle }: EditableRateRowProps)
     setRateVal(String(rate.rateToSAR));
     setBuyVal(String(rate.buyRate));
     setSellVal(String(rate.sellRate));
+    setEffectiveDate(rate.effectiveDate || todayIsoDate());
     setEditing(true);
   }
 
@@ -354,10 +364,10 @@ function EditableRateRow({ rate, isAr, onSave, onToggle }: EditableRateRowProps)
     const r = parseFloat(rateVal);
     const b = parseFloat(buyVal);
     const s = parseFloat(sellVal);
-    if (isNaN(r) || r <= 0 || isNaN(b) || b <= 0 || isNaN(s) || s <= 0) return;
+    if (isNaN(r) || r <= 0 || isNaN(b) || b <= 0 || isNaN(s) || s <= 0 || !effectiveDate || effectiveDate > todayIsoDate()) return;
     setSaving(true);
     try {
-      await onSave(rate.id, { rateToSAR: r, buyRate: b, sellRate: s });
+      await onSave(rate.id, { rateToSAR: r, buyRate: b, sellRate: s, effectiveDate });
       setEditing(false);
     } finally {
       setSaving(false);
@@ -454,10 +464,11 @@ function EditableRateRow({ rate, isAr, onSave, onToggle }: EditableRateRowProps)
       </td>
 
       {/* Last updated */}
-      <td className="px-3 py-3.5 hidden md:table-cell">
-        <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+      <td className="px-3 py-3.5">
+        {editing && <label className="grid gap-1 text-xs">{isAr ? 'تاريخ سريان السعر' : 'Rate effective date'}<input type="date" value={effectiveDate} required max={todayIsoDate()} onChange={event => setEffectiveDate(event.target.value)} className={cellInput} /></label>}
+        <span className="inline-flex flex-col gap-1 text-xs text-content-secondary">
           <Clock size={11} />
-          {relativeTime(rate.updatedAt, isAr)}
+          <><span className="block">{isAr ? 'سريان: ' : 'Effective: '}{rate.effectiveDate ? formatDate(rate.effectiveDate, isAr ? 'ar-SA' : 'en-SA') : '—'}</span><span className="block">{rate.source === 'manual' ? (isAr ? 'إدخال يدوي موثق' : 'Recorded manual entry') : (isAr ? 'المصدر غير موثق' : 'Source unrecorded')}</span>{rateDateStatus(rate.effectiveDate || '', todayIsoDate()) !== 'same-date' && <span className="block text-amber-800">{isAr ? 'سعر سابق / يحتاج مراجعة' : 'Earlier rate / review needed'}</span>}</>
         </span>
       </td>
 
@@ -521,7 +532,7 @@ interface ExchangeRatesTabProps {
   isAr: boolean;
   loading: boolean;
   lastRefreshed: number | null;
-  onUpdateRate: (id: string, data: { rateToSAR: number; buyRate: number; sellRate: number }) => Promise<void>;
+  onUpdateRate: (id: string, data: { rateToSAR: number; buyRate: number; sellRate: number; effectiveDate?: string }) => Promise<void>;
   onToggle: (id: string, current: boolean) => Promise<void>;
   onAddCurrency: (data: Omit<ExchangeRate, 'id' | 'agencyId' | 'updatedAt'>) => Promise<void>;
 }
@@ -539,6 +550,7 @@ function ExchangeRatesTab({
 
   const activeCount = rates.filter((r) => r.isActive).length;
   const existingCodes = rates.map((r) => r.code);
+  const hasLoaded = lastRefreshed !== null;
 
   return (
     <div className="space-y-6">
@@ -550,7 +562,7 @@ function ExchangeRatesTab({
           </div>
           <div>
             <p className="text-xs text-slate-500 mb-0.5">{isAr ? 'إجمالي العملات' : 'Total Currencies'}</p>
-            <p className="text-xl font-bold text-slate-900">{rates.length}</p>
+            <p className="text-xl font-bold text-slate-900">{hasLoaded ? rates.length : '—'}</p>
           </div>
         </Card>
         <Card className="flex items-start gap-3">
@@ -559,7 +571,7 @@ function ExchangeRatesTab({
           </div>
           <div>
             <p className="text-xs text-slate-500 mb-0.5">{isAr ? 'عملات نشطة' : 'Active Currencies'}</p>
-            <p className="text-xl font-bold text-slate-900">{activeCount}</p>
+            <p className="text-xl font-bold text-slate-900">{hasLoaded ? activeCount : '—'}</p>
           </div>
         </Card>
         <Card className="flex items-start gap-3 col-span-2 sm:col-span-1">
@@ -567,9 +579,9 @@ function ExchangeRatesTab({
             <Clock size={18} className="text-amber-600" />
           </div>
           <div>
-            <p className="text-xs text-slate-500 mb-0.5">{isAr ? 'آخر تحديث' : 'Last Refreshed'}</p>
+            <p className="text-xs text-slate-500 mb-0.5">{isAr ? 'آخر قراءة للأسعار المخزنة' : 'Last stored-rate read'}</p>
             <p className="text-sm font-semibold text-slate-700">
-              {lastRefreshed ? relativeTime(lastRefreshed, isAr) : (isAr ? 'جارٍ التحميل...' : 'Loading...')}
+              {lastRefreshed ? relativeTime(lastRefreshed, isAr) : (loading ? (isAr ? 'جارٍ التحميل…' : 'Loading…') : '—')}
             </p>
           </div>
         </Card>
@@ -589,10 +601,6 @@ function ExchangeRatesTab({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
-              <RefreshCw size={12} />
-              {isAr ? 'تحديث تلقائي' : 'Live updates'}
-            </span>
             <Button size="sm" onClick={() => setShowAdd(!showAdd)}>
               <Plus size={14} />
               {isAr ? 'إضافة عملة' : 'Add Currency'}
@@ -619,6 +627,7 @@ function ExchangeRatesTab({
         )}
 
         {/* Table */}
+        {!loading && rates.length > 0 && <p className="mb-2 text-xs text-content-secondary sm:hidden">{isAr ? 'مرّر الجدول لعرض السريان والمصدر وبقية الأعمدة.' : 'Scroll to view effective dates, sources and remaining columns.'}</p>}
         <Card padding="none">
           {loading && rates.length === 0 ? (
             <div className="flex justify-center py-16">
@@ -628,18 +637,18 @@ function ExchangeRatesTab({
             <EmptyState
               icon={<Globe2 size={48} />}
               title={isAr ? 'لا توجد عملات' : 'No Currencies'}
-              description={isAr ? 'جارٍ تهيئة العملات الافتراضية...' : 'Seeding default currencies...'}
+              description={isAr ? 'لا توجد أسعار صرف مخزنة بعد.' : 'No exchange rates have been stored yet.'}
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={isAr ? 'جدول أسعار الصرف — مرر لعرض جميع الأعمدة' : 'Exchange rates — scroll to view every column'}>
+              <table className="w-full min-w-[640px]">
                 <thead>
                   <tr className="border-b border-surface-border bg-slate-50/60">
                     <th className="text-start ps-5 pe-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                       {isAr ? 'العملة' : 'Currency'}
                     </th>
                     <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      {isAr ? 'سعر الريال' : 'Rate/SAR'}
+                      {isAr ? 'ريال سعودي لكل وحدة' : 'SAR per unit'}
                     </th>
                     <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">
                       <span className="text-emerald-600">{isAr ? 'سعر الشراء' : 'Buy Rate'}</span>
@@ -647,8 +656,8 @@ function ExchangeRatesTab({
                     <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">
                       <span className="text-rose-600">{isAr ? 'سعر البيع' : 'Sell Rate'}</span>
                     </th>
-                    <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">
-                      {isAr ? 'آخر تحديث' : 'Last Updated'}
+                    <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider ">
+                      {isAr ? 'السريان والمصدر' : 'Effective Date and Source'}
                     </th>
                     <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                       {isAr ? 'الحالة' : 'Status'}
@@ -724,8 +733,8 @@ function ConverterTab({ rates, isAr }: ConverterTabProps) {
   // Buy/Sell context: what does the agency pay/receive
   // "Buy" from agency perspective: agency buys fromCode → uses buyRate
   // "Sell" from agency perspective: agency sells fromCode → uses sellRate
-  const buyConverted = toRate.rateToSAR === 0 ? 0 : (amountNum * fromRate.buyRate) / toRate.rateToSAR;
-  const sellConverted = toRate.rateToSAR === 0 ? 0 : (amountNum * fromRate.sellRate) / toRate.rateToSAR;
+  const buyConverted = toRate.sellRate === 0 ? 0 : (amountNum * fromRate.buyRate) / toRate.sellRate;
+  const sellConverted = toRate.buyRate === 0 ? 0 : (amountNum * fromRate.sellRate) / toRate.buyRate;
 
   function swap() {
     setFromCode(toCode);
@@ -961,45 +970,27 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
 
   // ── REST fetch & bootstrap ──────────────────────────────────────────────────
 
-  const fetchRates = useCallback(async () => {
+  const fetchRates = useCallback(async (signal: AbortSignal) => {
     if (!user?.agencyId) return;
     try {
-      const data = await apiFetch<{ accounts: unknown[]; transactions: unknown[]; rates: ApiExchangeRate[] }>('/api/banking');
+      const data = await apiFetch<{ accounts: unknown[]; transactions: unknown[]; rates: ApiExchangeRate[] }>('/api/banking/rates?view=stored', { signal });
+      if (signal.aborted) return;
       const latest = new Map<string, ApiExchangeRate>();
       for (const row of data.rates) {
-        if (row.toCurrency !== 'SAR') continue;
+        if (row.toCurrency !== 'SAR' || row.effectiveDate > todayIsoDate()) continue;
         const existing = latest.get(row.fromCurrency);
         if (!existing || row.effectiveDate > existing.effectiveDate) latest.set(row.fromCurrency, row);
       }
       const mapped = Array.from(latest.values(), mapApiRate);
       mapped.sort((a, b) => a.code.localeCompare(b.code));
 
-      // Seed defaults if empty
-      if (mapped.length === 0) {
-        const today = new Date().toISOString().slice(0, 10);
-        await Promise.all(
-          DEFAULT_CURRENCIES.map(cur =>
-            apiFetch('/api/banking/rates', {
-              method: 'POST',
-              body: JSON.stringify({
-                fromCurrency: cur.code,
-                toCurrency: 'SAR',
-                rate: cur.rateToSAR,
-                buyRate: cur.buyRate,
-                sellRate: cur.sellRate,
-                effectiveDate: today,
-              }),
-            })
-          )
-        );
-        setTick(t => t + 1);
-        return;
-      }
 
+      setError(null);
       setRates(mapped);
       setLastRefreshed(Date.now());
       setLoading(false);
     } catch (ex) {
+      if (signal.aborted) return;
       console.error('Fetch rates error:', ex);
       setError(isAr ? 'خطأ في تحميل أسعار الصرف' : 'Failed to load exchange rates');
       setLoading(false);
@@ -1008,31 +999,33 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
 
   useEffect(() => {
     if (!user?.agencyId) return;
-    setLoading(true);
-    void fetchRates();
+    const controller = new AbortController();
+    setLoading(true); setRates([]); setLastRefreshed(null); setError(null);
+    void fetchRates(controller.signal);
+    return () => controller.abort();
   }, [user?.agencyId, fetchRates, tick]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
   async function handleUpdateRate(
     id: string,
-    data: { rateToSAR: number; buyRate: number; sellRate: number },
+    data: { rateToSAR: number; buyRate: number; sellRate: number; effectiveDate?: string },
   ) {
     if (!user?.agencyId) return;
-    await apiFetch(`/api/banking/rates/${id}`, {
+    try { await apiFetch(`/api/banking/rates/${id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ rate: data.rateToSAR, buyRate: data.buyRate, sellRate: data.sellRate }),
+      body: JSON.stringify({ rate: data.rateToSAR, buyRate: data.buyRate, sellRate: data.sellRate, effectiveDate: data.effectiveDate }),
     });
-    setTick(t => t + 1);
+    setTick(t => t + 1); } catch { setError(isAr ? 'تعذّر حفظ سعر الصرف. لم يتأكد الحفظ؛ حدّث الصفحة للتحقق.' : 'Could not confirm the rate change. Refresh to check the stored value.'); }
   }
 
   async function handleToggle(id: string, current: boolean) {
     if (!user?.agencyId) return;
-    await apiFetch(`/api/banking/rates/${id}`, {
+    try { await apiFetch(`/api/banking/rates/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ isActive: !current }),
     });
-    setTick(t => t + 1);
+    setTick(t => t + 1); } catch { setError(isAr ? 'تعذّر حفظ سعر الصرف. لم يتأكد الحفظ؛ حدّث الصفحة للتحقق.' : 'Could not confirm the rate change. Refresh to check the stored value.'); }
   }
 
   async function handleAddCurrency(
@@ -1111,8 +1104,8 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
         </div>
         {lastRefreshed && (
           <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            {isAr ? 'تحديث مباشر' : 'Live sync'}
+            <span className="w-2 h-2 rounded-full bg-slate-500" />
+            {isAr ? 'قراءة أسعار مخزنة — لا مزود مباشر' : 'Stored rates — no live provider'}
             <span className="text-emerald-500">
               {relativeTime(lastRefreshed, isAr)}
             </span>
@@ -1120,6 +1113,9 @@ export function CurrenciesClient({ locale }: CurrenciesClientProps) {
         )}
       </div>
 
+      <p role="note" className="rounded-xl border border-surface-border bg-surface-elevated p-3 text-sm text-content-secondary">
+        {isAr ? 'وقت القراءة ليس وقت تحديث سوقي. السعر بالريال السعودي لكل وحدة عملة. راجع تاريخ السريان والمصدر قبل الفوترة أو التسوية أو إعادة التقييم؛ لا يُفترض أن السعر التاريخي خاطئ بسبب عطلة أو قدمه وحده.' : 'Read time is not a market update. Quotes are SAR per currency unit. Review effective dates and sources before invoicing, settlement or revaluation; an earlier or holiday rate is not automatically incorrect.'}
+      </p>
       {/* Tabs */}
       <div>
         {/* Tab bar */}

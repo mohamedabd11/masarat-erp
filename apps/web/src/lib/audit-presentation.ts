@@ -1,3 +1,16 @@
+import { FEATURE_LABEL, type FeatureKey } from './plan-features';
+
+export function auditEntryCountLabel(count: number, isAr: boolean): string {
+  if (!isAr) return `${count} ${count === 1 ? 'entry' : 'entries'}`;
+  switch (new Intl.PluralRules('ar').select(count)) {
+    case 'zero': return 'لا سجلات';
+    case 'one': return 'سجل واحد';
+    case 'two': return 'سجلان';
+    case 'few': return `${count} سجلات`;
+    case 'many': return `${count} سجلًا`;
+    default: return `${count} سجل`;
+  }
+}
 export const ACTION_AR: Record<string, string> = {
   create:  'إنشاء',
   update:  'تعديل',
@@ -59,6 +72,10 @@ export const RESOURCE_AR: Record<string, string> = {
 };
 
 const FIELD_LABELS: Record<string, [string, string]> = {
+  targetUserId: ['معرّف المستخدم المستهدف', 'Target user ID'],
+  targetUserNameAr: ['المستخدم المستهدف', 'Target user'],
+  role: ['الدور', 'Role'],
+  permissions: ['صلاحيات الأقسام', 'Section permissions'],
   nameAr: ['الاسم', 'Name'],
   nameEn: ['الاسم بالإنجليزية', 'Name in English'],
   descriptionAr: ['البيان', 'Description'],
@@ -70,6 +87,9 @@ const FIELD_LABELS: Record<string, [string, string]> = {
   status: ['الحالة', 'Status'],
   isActive: ['التفعيل', 'Active'],
   entryNumber: ['رقم القيد', 'Journal number'],
+  reference: ['المرجع', 'Reference'],
+  method: ['طريقة الدفع', 'Payment method'],
+  originalInvoiceNumber: ['الفاتورة الأصلية', 'Original invoice'],
   invoiceNumber: ['رقم الفاتورة', 'Invoice number'],
   bookingNumber: ['رقم الحجز', 'Booking number'],
   voucherNumber: ['رقم السند', 'Voucher number'],
@@ -100,6 +120,13 @@ export function presentAuditDetails(raw: unknown, isAr: boolean): { label: strin
   const record = raw as Record<string, unknown>;
   return Object.entries(FIELD_LABELS).flatMap(([key, labels]) => {
     const value = record[key];
+    if (key === 'permissions' && Object.hasOwn(record, key)) {
+      let permissions: unknown = value;
+      try { if (typeof value === 'string') permissions = JSON.parse(value); } catch { return []; }
+      const text = permissions === null ? (isAr ? 'افتراضي الدور / جميع الأقسام للمدير' : 'Role default / all sections for admin')
+        : Array.isArray(permissions) ? permissions.filter((x): x is FeatureKey => typeof x === 'string' && Object.hasOwn(FEATURE_LABEL, x)).map(x => FEATURE_LABEL[x][isAr ? 'ar' : 'en']).join('، ') || (isAr ? 'بلا صلاحيات أقسام' : 'No section permissions') : '';
+      return text ? [{ label: labels[isAr ? 0 : 1], value: text }] : [];
+    }
     if (typeof value !== 'boolean' && typeof value !== 'number' && typeof value !== 'string') return [];
     if (typeof value === 'string' && !value.trim()) return [];
     let display = String(value);
@@ -109,6 +136,7 @@ export function presentAuditDetails(raw: unknown, isAr: boolean): { label: strin
         minimumFractionDigits: 2, maximumFractionDigits: 2,
       });
     }
+    if (isAr && key === 'role') display = ({ owner: 'مالك', admin: 'مدير', manager: 'مشرف', accountant: 'محاسب', agent: 'موظف حجوزات', staff: 'موظف', viewer: 'مشاهد' } as Record<string, string>)[display] ?? display;
     if (isAr && key === 'status') display = STATUS_AR[display] ?? 'غير مصنفة';
     return [{ label: labels[isAr ? 0 : 1], value: display.slice(0, 250) }];
   });

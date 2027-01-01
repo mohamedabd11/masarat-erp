@@ -5,6 +5,7 @@ import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@masarat/firebase';
 import { apiFetch } from '@/lib/api-client';
+import { todayIsoDate } from '@/lib/report-dates';
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -22,7 +23,7 @@ import {
 type ChequeDirection = 'incoming' | 'outgoing';
 type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'cancelled' | 'deposited';
 type Target = { id: string; customerId?: string | null; number?: string; name: string; amount: number };
-type FilterTab = 'all' | 'incoming' | 'outgoing' | 'pending' | 'bounced';
+type FilterTab = 'all' | 'incoming' | 'outgoing' | 'pending' | 'bounced' | 'overdue';
 
 interface ChequeDoc {
   id: string;
@@ -76,6 +77,7 @@ const FILTER_TABS: { key: FilterTab; ar: string; en: string }[] = [
   { key: 'all',      ar: 'الكل',    en: 'All' },
   { key: 'incoming', ar: 'الواردة', en: 'Incoming' },
   { key: 'outgoing', ar: 'الصادرة', en: 'Outgoing' },
+  { key: 'overdue', ar: 'متأخرة', en: 'Overdue' },
   { key: 'pending',  ar: 'معلقة',   en: 'Pending' },
   { key: 'bounced',  ar: 'مرتجعة',  en: 'Bounced' },
 ];
@@ -111,7 +113,7 @@ function StatusBadge({
   return (
     <div ref={ref} className="relative inline-block">
       <button
-        disabled={cheque.status !== 'pending' && !allowReturn}
+        disabled={!['pending', 'deposited'].includes(cheque.status) && !allowReturn}
         onClick={() => setOpen(p => !p)}
         className={cn(
           'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border cursor-pointer transition-opacity hover:opacity-80',
@@ -123,7 +125,10 @@ function StatusBadge({
       </button>
       {open && (
         <div className="absolute z-50 top-full mt-1 start-0 bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden min-w-[110px]">
-          {((allowReturn ? ['bounced'] : canReverse ? ['cleared','bounced','cancelled'] : ['cleared']) as ChequeStatus[]).map(s => (
+          {((allowReturn ? ['bounced'] : [
+            ...(cheque.type === 'incoming' && cheque.status === 'pending' ? ['deposited'] : []),
+            'cleared', ...(canReverse ? ['bounced','cancelled'] : []),
+          ]) as ChequeStatus[]).map(s => (
             <button
               key={s}
               onClick={() => { onStatusChange(cheque.id, s); setOpen(false); }}
@@ -171,20 +176,25 @@ function AddChequeForm({
   onSave,
   onCancel,
   saving,
+  error,
 }: {
   isAr: boolean;
   onSave: (form: FormState) => void;
   onCancel: () => void;
   saving: boolean;
+  error: string;
 }) {
   const treasury = useTreasuryAccount('bank_transfer', isAr);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setForm] = useState<FormState>(() => ({ ...EMPTY_FORM, chequeDate: todayIsoDate(), dueDate: todayIsoDate() }));
 
-  const [query, setQuery] = useState('');
-  const [targets, setTargets] = useState<Target[]>([]);
-  const [fetching, setFetching] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [search, setSearch] = useState({ query: '' });
+  const [result, setResult] = useState<{ search: typeof search; direction: ChequeDirection; targets: Target[] | null }>();
+  const current = result?.search === search && result.direction === form.direction ? result : undefined;
+  const targets = current?.targets ?? [];
+  const fetching = !current;
+  const failed = current?.targets === null;
   const incoming = form.direction === 'incoming';
+  const maxAmount = form.target && (incoming || form.target.amount > 0) ? form.target.amount / 100 : undefined;
   const [parts, setParts] = useState<{ target: Target; value: string }[]>([]);
   const split = parts.length > 0;
   const halalas = (value: string) => Math.round(Number(value) * 100);
@@ -197,24 +207,21 @@ function AddChequeForm({
   function appendTarget(target: Target) {
     const value = Math.min(target.amount, Math.max(remaining, 0));
     setParts(previous => [...previous, { target, value: value ? (value / 100).toFixed(2) : '' }]);
-    setQuery('');
+    setSearch({ query: '' });
     setForm(prev => ({ ...prev, target: undefined }));
   }
   const label = incoming ? (isAr ? 'فاتورة العميل' : 'Customer invoice') : (isAr ? 'المورد' : 'Supplier');
 
   useEffect(() => {
-    let live = true;
-    setTargets([]);
-    setFetching(true);
-    setFailed(false);
+    const controller = new AbortController();
+    const direction = form.direction;
     const timer = setTimeout(() => {
-      apiFetch<{ targets: Target[] }>('/api/cheques?targets=' + form.direction + '&q=' + encodeURIComponent(query))
-        .then(data => { if (live) setTargets(data.targets); })
-        .catch(() => { if (live) setFailed(true); })
-        .finally(() => { if (live) setFetching(false); });
+      apiFetch<{ targets: Target[] }>('/api/cheques?targets=' + direction + '&q=' + encodeURIComponent(search.query), { signal: controller.signal })
+        .then(data => { if (!controller.signal.aborted) setResult({ search, direction, targets: data.targets }); })
+        .catch(() => { if (!controller.signal.aborted) setResult({ search, direction, targets: null }); });
     }, 200);
-    return () => { live = false; clearTimeout(timer); };
-  }, [query, form.direction]);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [search, form.direction]);
 
   function set(field: Exclude<keyof FormState, 'target'>, value: string) {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -258,7 +265,7 @@ function AddChequeForm({
                   checked={form.direction === d}
                   onChange={() => {
                     setParts([]);
-                    setQuery('');
+                    setSearch({ query: '' });
                     setForm(prev => ({ ...prev, direction: d, target: undefined }));
                   }}
                   className="accent-brand-600 w-4 h-4"
@@ -307,7 +314,7 @@ function AddChequeForm({
               type="number"
               min="0.01"
               step="0.01"
-              max={form.target ? form.target.amount / 100 : undefined}
+              max={maxAmount}
               value={form.amount}
               onChange={e => set('amount', e.target.value)}
               className={inputCls}
@@ -321,6 +328,7 @@ function AddChequeForm({
             <input
               required
               type="date"
+              max={todayIsoDate()}
               value={form.chequeDate}
               onChange={e => set('chequeDate', e.target.value)}
               className={inputCls}
@@ -334,6 +342,7 @@ function AddChequeForm({
             <input
               required
               type="date"
+              min={form.chequeDate}
               value={form.dueDate}
               onChange={e => set('dueDate', e.target.value)}
               className={inputCls}
@@ -343,11 +352,11 @@ function AddChequeForm({
 
           <div className="sm:col-span-2 min-w-0 space-y-2">
             <label htmlFor="cheque-search" className={labelCls}>{isAr ? 'بحث' : 'Search'}</label>
-            <input id="cheque-search" type="search" className={inputCls} value={query} maxLength={80}
+            <input id="cheque-search" type="search" className={inputCls} value={search.query} maxLength={80}
               placeholder={incoming ? (isAr ? 'رقم الفاتورة أو اسم العميل' : 'Invoice number or customer name')
                 : (isAr ? 'اسم المورد أو معرّفه' : 'Supplier name or ID')}
               onChange={e => {
-                setQuery(e.target.value);
+                setSearch({ query: e.target.value });
                 setForm(prev => ({ ...prev, target: undefined }));
               }} />
             <label className={labelCls} htmlFor="cheque-target">{label}</label>
@@ -361,7 +370,8 @@ function AddChequeForm({
                 : failed ? (isAr ? 'تعذر التحميل' : 'Unable to load')
                 : choices.length ? (split ? (isAr ? 'أضف فاتورة أخرى' : 'Add another invoice') : (isAr ? 'اختر من القائمة' : 'Select an item'))
                 : split ? (isAr ? 'لا توجد فواتير أخرى ضمن النتائج' : 'No other invoices in these results')
-                : (isAr ? 'لا توجد ذمم مطابقة' : 'No matching outstanding balances')}</option>
+                : incoming ? (isAr ? 'لا توجد ذمم مطابقة' : 'No matching outstanding balances')
+                : (isAr ? 'لا يوجد موردون مطابقون' : 'No matching suppliers')}</option>
               {choices.map(row => <option key={row.id} value={row.id}>
                 {row.number ? `${row.number} · ` : ''}{row.name} · {!incoming && row.amount <= 0 ? (isAr ? 'دفعة مقدمة' : 'Advance') : formatCurrency(row.amount, isAr ? 'ar-SA' : 'en-SA')}
               </option>)}
@@ -415,6 +425,7 @@ function AddChequeForm({
         </div>
 
         {/* Actions */}
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex items-center justify-end gap-3 pt-2 border-t border-surface-border">
           <Button type="button" variant="secondary" onClick={onCancel} disabled={saving}>
             {isAr ? 'إلغاء' : 'Cancel'}
@@ -439,7 +450,7 @@ export function ChequesClient({ locale }: { locale: string }) {
   const [error, setError] = useState<string | null>(null);
 
   const [filter, setFilter] = useState<FilterTab>('all');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') || '').slice(0, 100));
   const [returning, setReturning] = useState<ChequeDoc | null>(null);
   const [reason, setReason] = useState('');
   const [writeError, setWriteError] = useState('');
@@ -488,13 +499,15 @@ export function ChequesClient({ locale }: { locale: string }) {
       (filter === 'incoming' && c.direction === 'incoming') ||
       (filter === 'outgoing' && c.direction === 'outgoing') ||
       (filter === 'pending' && c.status === 'pending') ||
-      (filter === 'bounced' && c.status === 'bounced');
+      (filter === 'bounced' && c.status === 'bounced') ||
+      (filter === 'overdue' && ['pending', 'deposited'].includes(c.status) && !!c.dueDate && c.dueDate < todayIsoDate());
 
     const searchLower = search.toLowerCase();
     const matchSearch =
       !search ||
       c.chequeNumber.toLowerCase().includes(searchLower) ||
-      c.partyName.toLowerCase().includes(searchLower);
+      c.partyName.toLowerCase().includes(searchLower) ||
+      (c.dueDate || '').includes(searchLower);
 
     return matchFilter && matchSearch;
   });
@@ -623,16 +636,18 @@ export function ChequesClient({ locale }: { locale: string }) {
       </div>
 
       {/* ── Add Form ───────────────────────────────────────────────────────── */}
-      {writeError && <p role="alert" className="text-sm text-red-600">{writeError}</p>}
+      {writeError && !showForm && !returning && <p role="alert" className="text-sm text-red-600">{writeError}</p>}
       {showForm && (
         <AddChequeForm
           isAr={isAr}
           onSave={handleSave}
           onCancel={() => setShowForm(false)}
           saving={saving}
+          error={writeError}
         />
       )}
 
+      <Card><p className="text-sm">{isAr ? 'المرشح الحالي: ' : 'Current selection: '}{filtered.length} · {isAr ? 'القيمة: ' : 'Value: '}{formatCurrency(filtered.reduce((sum, row) => sum + row.amount, 0), localeStr)} · {isAr ? 'المعلق الوارد (جميع السجلات): ' : 'Pending incoming (all records): '}{formatCurrency(cheques.filter(row => row.direction === 'incoming' && ['pending', 'deposited'].includes(row.status)).reduce((sum, row) => sum + row.amount, 0), localeStr)} · {isAr ? 'المتأخر: ' : 'Overdue: '}{cheques.filter(row => ['pending', 'deposited'].includes(row.status) && !!row.dueDate && row.dueDate < todayIsoDate()).length}</p></Card>
       {/* ── KPI Cards ──────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {/* Incoming */}
@@ -641,8 +656,8 @@ export function ChequesClient({ locale }: { locale: string }) {
             <TrendingUp size={18} className="text-emerald-600" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 truncate">{isAr ? 'إجمالي الواردة' : 'Total Incoming'}</p>
-            <p className="text-base font-bold text-slate-900 truncate">{formatCurrency(totalIncoming, localeStr)}</p>
+            <p className="text-xs text-slate-500 truncate">{isAr ? 'الواردة — تاريخي لجميع السجلات' : 'Incoming — all historical records'}</p>
+            <p className="text-base font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]">{formatCurrency(totalIncoming, localeStr)}</p>
           </div>
         </Card>
 
@@ -652,8 +667,8 @@ export function ChequesClient({ locale }: { locale: string }) {
             <TrendingDown size={18} className="text-brand-600" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 truncate">{isAr ? 'إجمالي الصادرة' : 'Total Outgoing'}</p>
-            <p className="text-base font-bold text-slate-900 truncate">{formatCurrency(totalOutgoing, localeStr)}</p>
+            <p className="text-xs text-slate-500 truncate">{isAr ? 'الصادرة — تاريخي لجميع السجلات' : 'Outgoing — all historical records'}</p>
+            <p className="text-base font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]">{formatCurrency(totalOutgoing, localeStr)}</p>
           </div>
         </Card>
 
@@ -753,6 +768,7 @@ export function ChequesClient({ locale }: { locale: string }) {
                         isIncoming ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-brand-50 text-brand-700 border-brand-200')}>
                         {isIncoming ? (isAr ? 'وارد' : 'Incoming') : (isAr ? 'صادر' : 'Outgoing')}
                       </span>
+                      {['pending', 'deposited'].includes(cheque.status) && !!cheque.dueDate && cheque.dueDate < todayIsoDate() && <span className="text-xs font-semibold text-red-700">{isAr ? 'متأخر' : 'Overdue'}</span>}
                       {cheque.dueDate && <span className="text-xs text-slate-400">{isAr ? 'استحقاق ' : 'Due '}{formatDate(cheque.dueDate, localeStr)}</span>}
                     </span>
                     <StatusBadge cheque={cheque} isAr={isAr} onStatusChange={handleStatusChange} />
@@ -834,6 +850,7 @@ export function ChequesClient({ locale }: { locale: string }) {
                       <td className="px-4 py-4">
                         <span className="text-sm text-slate-600">
                           {cheque.dueDate ? formatDate(cheque.dueDate, localeStr) : '—'}
+                          {['pending', 'deposited'].includes(cheque.status) && !!cheque.dueDate && cheque.dueDate < todayIsoDate() && <span className="block text-xs font-semibold text-red-700">{isAr ? 'متأخر' : 'Overdue'}</span>}
                         </span>
                       </td>
 

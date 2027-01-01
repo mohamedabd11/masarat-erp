@@ -1,6 +1,7 @@
+import { withAgencyContext } from '@/lib/db-context';
+import { beginRequestScope } from '@/lib/tenant-context';
 import { NextResponse } from 'next/server';
 import { ensureAdminApp } from '@/lib/firebase-admin';
-import { db } from '@/lib/db';
 import { agencies, users, chartOfAccounts } from '@/lib/schema';
 import { TRIAL_DAYS } from '@masarat/accounting';
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
@@ -22,6 +23,7 @@ interface RegisterBody {
 }
 
 export async function POST(request: Request) {
+  beginRequestScope();
   const ip = getClientIp(request);
   const rl = await checkRateLimit(ip, 'register');
   if (!rl.success) {
@@ -87,7 +89,7 @@ export async function POST(request: Request) {
 
     const trialEnd = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
-    await db.transaction(async (tx) => {
+    await withAgencyContext(agencyId, async (tx) => {
       await tx.insert(agencies).values({
         id:                 agencyId,
         nameAr:             agencyNameAr.trim(),

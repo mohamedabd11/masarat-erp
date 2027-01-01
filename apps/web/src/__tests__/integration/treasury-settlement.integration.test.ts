@@ -108,7 +108,7 @@ describe.skipIf(SKIP_IF_NO_DB)('settlements and FX presentation',()=>{
     await getTestDb().insert(exchangeRates).values({
       id:agencyId+'rate',agencyId,fromCurrency:'USD',toCurrency:'SAR',rate:37500+delta,effectiveDate:today,
     });
-    await ok(revalue(req({revaluationDate:today})));
+    await ok(revalue(req({revaluationDate:today,acknowledgeRateDates:true})));
     expect(await balance(agencyId+'fx')).toBe(37500+delta);
     expect(await moves()).toHaveLength(0);
     const report = await ok(flow(read()));

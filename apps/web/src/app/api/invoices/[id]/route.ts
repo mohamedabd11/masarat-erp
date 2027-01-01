@@ -1,9 +1,12 @@
+
+import { todayIsoDate } from '@/lib/report-dates';
 import { GL } from '@/lib/gl-accounts';
 import { reverseSupplierCosts } from '@/lib/supplier-control';
 import { NextResponse } from 'next/server';
-import { eq, and, ne } from 'drizzle-orm';
+import { eq, and, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { agencies, invoices, journalEntries, journalLines } from '@/lib/schema';
+import { readForAgency } from '@/lib/db-context';
+import { agencies, invoices, bookings, payments, journalEntries, journalLines } from '@/lib/schema';
 import { verifyAuth, ApiAuthError, BusinessError, assertRole, ROLES_MANAGER_UP } from '@/lib/api-auth';
 import { logAudit } from '@/lib/audit';
 import { assertPeriodOpen } from '@/lib/period-lock';
@@ -12,12 +15,19 @@ import { getNextJournalNumber } from '@/lib/invoice-counter';
 export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
     const { agencyId } = await verifyAuth(request);
-    const [invoice] = await db.select().from(invoices)
-      .where(and(eq(invoices.id, params.id), eq(invoices.agencyId, agencyId)));
-    if (!invoice) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 });
-    const [agency] = invoice.isEInvoice ? await db.select({ environment: agencies.zatcaEnvironment })
-      .from(agencies).where(eq(agencies.id, agencyId)) : [];
-    return NextResponse.json({ invoice, zatcaConfiguredEnvironment: agency?.environment ?? null });
+    return await readForAgency(agencyId, async tx => {
+      const [invoice] = await tx.select().from(invoices)
+        .where(and(eq(invoices.id, params.id), eq(invoices.agencyId, agencyId)));
+      if (!invoice) return NextResponse.json({ error: 'الفاتورة غير موجودة' }, { status: 404 });
+      const [booking] = invoice.bookingId ? await tx.select({ bookingNumber: bookings.bookingNumber }).from(bookings)
+        .where(and(eq(bookings.id, invoice.bookingId), eq(bookings.agencyId, agencyId))) : [];
+      const [original] = invoice.originalInvoiceId ? await tx.select({ invoiceNumber: invoices.invoiceNumber }).from(invoices).where(and(eq(invoices.id, invoice.originalInvoiceId), eq(invoices.agencyId, agencyId))) : [];
+      const [refunds] = await tx.select({ amount: sql<string>`coalesce(sum(case when ${payments.amountHalalas} < 0 then -${payments.amountHalalas} else 0 end), 0)::text` })
+        .from(payments).where(and(eq(payments.agencyId, agencyId), eq(payments.invoiceId, invoice.id)));
+      const [agency] = invoice.isEInvoice ? await tx.select({ environment: agencies.zatcaEnvironment })
+        .from(agencies).where(eq(agencies.id, agencyId)) : [];
+      return NextResponse.json({ invoice: { ...invoice, bookingNumber: booking?.bookingNumber ?? null, originalInvoiceNumber: original?.invoiceNumber ?? null, refundedHalalas: Number(refunds?.amount ?? 0) }, zatcaConfiguredEnvironment: agency?.environment ?? null });
+    });
   } catch (err) {
     if (err instanceof ApiAuthError) return NextResponse.json({ error: err.message }, { status: err.status });
     return NextResponse.json({ error: 'خطأ في الخادم' }, { status: 500 });
@@ -55,7 +65,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       if (linked) throw new BusinessError('لا يمكن إلغاء فاتورة مرتبطة بإشعار سارٍ', 409);
 
       const now = new Date();
-      const today = now.toISOString().split('T')[0]!;
+      const today = todayIsoDate(now);
       await assertPeriodOpen(agencyId, today, tx);
 
       // Atomically claim the cancellation: only transition a not-yet-cancelled,
@@ -95,7 +105,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
         for (const line of origLines) {
           if (line.accountCode === GL.payableSupplier.code) apReversal += line.creditHalalas - line.debitHalalas;
         }
-        const revJeNumber = await getNextJournalNumber(agencyId, now.getFullYear(), tx);
+        const revJeNumber = await getNextJournalNumber(agencyId, Number(todayIsoDate(now).slice(0, 4)), tx);
         const revJeId = crypto.randomUUID();
         await tx.insert(journalEntries).values({
           id: revJeId,

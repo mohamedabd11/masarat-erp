@@ -1,0 +1,93 @@
+{
+  "scope": "local synthetic developer verification; not independent UAT",
+  "unitIntegration": {
+    "files": 127,
+    "passed": 1394,
+    "database": "isolated local PostgreSQL"
+  },
+  "targeted": {
+    "files": 3,
+    "passed": 24
+  },
+  "typeScript": true,
+  "scopedEslint": true,
+  "localOptimizedBuild": true,
+  "ui": {
+    "cases": 80,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "widths": [
+      390,
+      1280
+    ]
+  },
+  "print": {
+    "pdfFiles": 32,
+    "pages": 44,
+    "allWordsInsidePaper": true,
+    "shortDocumentsOnePage": true,
+    "longLinesOnceAndInOrder": true,
+    "qrDecodes": 48,
+    "qrDpi": [
+      96,
+      150,
+      300
+    ],
+    "englishTotalLabelChecks": 16,
+    "minimumTotalLabelGapPoints": 9.26,
+    "syntheticOnly": true,
+    "nativeUserPrintProven": false
+  },
+  "screen": [
+    {
+      "locale": "ar",
+      "width": 360,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 390,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 430,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "ar",
+      "width": 1280,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 360,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 390,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 430,
+      "noHorizontalOverflow": true
+    },
+    {
+      "locale": "en",
+      "width": 1280,
+      "noHorizontalOverflow": true
+    }
+  ],
+  "financialWritesOnPreview": false,
+  "independentUat": {
+    "pass": 55,
+    "partial": 4,
+    "fail": 2,
+    "total": 61
+  },
+  "releaseDecision": "NO-GO"
+}

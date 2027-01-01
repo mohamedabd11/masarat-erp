@@ -1,0 +1,41 @@
+{
+  "targetedTests": {
+    "passed": 8,
+    "files": 1
+  },
+  "typescript": "passed",
+  "eslint": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "print": {
+    "pdfFiles": 48,
+    "pagesChecked": 66,
+    "wordsWithinPaperBounds": true,
+    "referenceOnEveryPage": true,
+    "englishTotalSeparationsChecked": 24,
+    "minimumTotalTitleGapPoints": 9.26
+  },
+  "locales": [
+    "ar",
+    "en"
+  ],
+  "viewportWidths": [
+    360,
+    390,
+    1280
+  ],
+  "syntheticDataOnly": true,
+  "browser": "Chromium 156",
+  "fullSuiteRerun": false,
+  "backendLogicChanged": false,
+  "schemaChanged": false,
+  "historicalRecordsChanged": false,
+  "existingUsersChanged": false,
+  "subscriptionChangesPerformed": false,
+  "liveFinancialWritesPerformed": false,
+  "externalSubmissionsPerformed": false,
+  "nativePrintDialogTested": false,
+  "liveQrTestedByDeveloper": false,
+  "liveUatPerformed": false
+}

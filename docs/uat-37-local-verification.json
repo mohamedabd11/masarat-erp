@@ -1,0 +1,984 @@
+{
+  "sourceCommit": "72060faa0358148253ebfeb9afc2b431dd3ff078",
+  "buildId": "uat37-erp-72060faa",
+  "tests": {
+    "passed": 1503,
+    "files": 135,
+    "scope": "isolated local PostgreSQL; not live UAT"
+  },
+  "targetedBeforeFull": {
+    "passed": 84,
+    "files": 7
+  },
+  "typeScript": true,
+  "scopedEslint": true,
+  "ui": {
+    "cases": 80,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "widths": [
+      360,
+      390,
+      430,
+      1363
+    ],
+    "formsRecovered": 8,
+    "allPassed": true,
+    "financialWrites": false,
+    "casesDetail": [
+      {
+        "kind": "reports",
+        "language": "ar",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "form",
+        "language": "ar",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 7.242510935504382
+      },
+      {
+        "kind": "detail",
+        "language": "ar",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "accounting",
+        "language": "ar",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 8.336626680909768
+      },
+      {
+        "kind": "payment",
+        "language": "ar",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 10.35474573184942
+      },
+      {
+        "kind": "reports",
+        "language": "ar",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "form",
+        "language": "ar",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": true,
+        "minimumCheckedContrast": 7.242510935504382
+      },
+      {
+        "kind": "detail",
+        "language": "ar",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "accounting",
+        "language": "ar",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 8.336626680909768
+      },
+      {
+        "kind": "payment",
+        "language": "ar",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": true,
+        "minimumCheckedContrast": 10.35474573184942
+      },
+      {
+        "kind": "reports",
+        "language": "ar",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "form",
+        "language": "ar",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 7.242510935504382
+      },
+      {
+        "kind": "detail",
+        "language": "ar",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "accounting",
+        "language": "ar",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 8.336626680909768
+      },
+      {
+        "kind": "payment",
+        "language": "ar",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 10.35474573184942
+      },
+      {
+        "kind": "reports",
+        "language": "ar",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "form",
+        "language": "ar",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 7.242510935504382
+      },
+      {
+        "kind": "detail",
+        "language": "ar",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "accounting",
+        "language": "ar",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 8.336626680909768
+      },
+      {
+        "kind": "payment",
+        "language": "ar",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 10.35474573184942
+      },
+      {
+        "kind": "reports",
+        "language": "ar",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "form",
+        "language": "ar",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "detail",
+        "language": "ar",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "accounting",
+        "language": "ar",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.706328698887876
+      },
+      {
+        "kind": "payment",
+        "language": "ar",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 6.1562226423245106
+      },
+      {
+        "kind": "reports",
+        "language": "ar",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "form",
+        "language": "ar",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": true,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "detail",
+        "language": "ar",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "accounting",
+        "language": "ar",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.706328698887876
+      },
+      {
+        "kind": "payment",
+        "language": "ar",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": true,
+        "minimumCheckedContrast": 6.1562226423245106
+      },
+      {
+        "kind": "reports",
+        "language": "ar",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "form",
+        "language": "ar",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "detail",
+        "language": "ar",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "accounting",
+        "language": "ar",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.706328698887876
+      },
+      {
+        "kind": "payment",
+        "language": "ar",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 6.1562226423245106
+      },
+      {
+        "kind": "reports",
+        "language": "ar",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "form",
+        "language": "ar",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "detail",
+        "language": "ar",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "accounting",
+        "language": "ar",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.706328698887876
+      },
+      {
+        "kind": "payment",
+        "language": "ar",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 6.1562226423245106
+      },
+      {
+        "kind": "reports",
+        "language": "en",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "form",
+        "language": "en",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 7.242510935504382
+      },
+      {
+        "kind": "detail",
+        "language": "en",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "accounting",
+        "language": "en",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 8.336626680909768
+      },
+      {
+        "kind": "payment",
+        "language": "en",
+        "theme": "light",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 10.35474573184942
+      },
+      {
+        "kind": "reports",
+        "language": "en",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "form",
+        "language": "en",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": true,
+        "minimumCheckedContrast": 7.242510935504382
+      },
+      {
+        "kind": "detail",
+        "language": "en",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "accounting",
+        "language": "en",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 8.336626680909768
+      },
+      {
+        "kind": "payment",
+        "language": "en",
+        "theme": "light",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": true,
+        "minimumCheckedContrast": 10.35474573184942
+      },
+      {
+        "kind": "reports",
+        "language": "en",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "form",
+        "language": "en",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 7.242510935504382
+      },
+      {
+        "kind": "detail",
+        "language": "en",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "accounting",
+        "language": "en",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 8.336626680909768
+      },
+      {
+        "kind": "payment",
+        "language": "en",
+        "theme": "light",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 10.35474573184942
+      },
+      {
+        "kind": "reports",
+        "language": "en",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "form",
+        "language": "en",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 7.242510935504382
+      },
+      {
+        "kind": "detail",
+        "language": "en",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 4.548363604249587
+      },
+      {
+        "kind": "accounting",
+        "language": "en",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 8.336626680909768
+      },
+      {
+        "kind": "payment",
+        "language": "en",
+        "theme": "light",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 10.35474573184942
+      },
+      {
+        "kind": "reports",
+        "language": "en",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "form",
+        "language": "en",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "detail",
+        "language": "en",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "accounting",
+        "language": "en",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.706328698887876
+      },
+      {
+        "kind": "payment",
+        "language": "en",
+        "theme": "dark",
+        "width": 360,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 6.1562226423245106
+      },
+      {
+        "kind": "reports",
+        "language": "en",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "form",
+        "language": "en",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": true,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "detail",
+        "language": "en",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "accounting",
+        "language": "en",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.706328698887876
+      },
+      {
+        "kind": "payment",
+        "language": "en",
+        "theme": "dark",
+        "width": 390,
+        "pass": true,
+        "recoveryTested": true,
+        "minimumCheckedContrast": 6.1562226423245106
+      },
+      {
+        "kind": "reports",
+        "language": "en",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "form",
+        "language": "en",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "detail",
+        "language": "en",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "accounting",
+        "language": "en",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.706328698887876
+      },
+      {
+        "kind": "payment",
+        "language": "en",
+        "theme": "dark",
+        "width": 430,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 6.1562226423245106
+      },
+      {
+        "kind": "reports",
+        "language": "en",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "form",
+        "language": "en",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "detail",
+        "language": "en",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.658215799842311
+      },
+      {
+        "kind": "accounting",
+        "language": "en",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 5.706328698887876
+      },
+      {
+        "kind": "payment",
+        "language": "en",
+        "theme": "dark",
+        "width": 1363,
+        "pass": true,
+        "recoveryTested": false,
+        "minimumCheckedContrast": 6.1562226423245106
+      }
+    ]
+  },
+  "print": {
+    "pdfFiles": 16,
+    "pages": 48,
+    "allWordsInsidePaper": true,
+    "shortDocumentsOnePage": true,
+    "longLinesOnceAndInOrder": true,
+    "qrDecodes": 24,
+    "qrDpi": [
+      96,
+      150,
+      300
+    ],
+    "englishTotalLabelChecks": 8,
+    "minimumTotalLabelGapPoints": 8.51,
+    "syntheticOnly": true,
+    "nativeUserPrintProven": false,
+    "longPageHeaderChecks": 44,
+    "singleHeaderEachLongPage": true,
+    "lastThreeAndFooterWithTotals": true,
+    "creditOriginalReferenceAndReasonChecks": 4,
+    "blankPaperWhiteChecks": 6
+  },
+  "liveUatResultUnchanged": {
+    "cases": 29,
+    "PASS": 24,
+    "FAIL": 5,
+    "defectFamilies": [
+      "F01",
+      "F02",
+      "F03"
+    ],
+    "R01CountedAsCase": false
+  },
+  "reportSha256": "2bf6079bf741053987be2c620c3f6b4354a7e0cfdf9b38600fdb5e065cbdff98",
+  "R01AddendumSha256": "7d7c25cd58311f5d09aca3348741d8370a740ad15caa309ab24478b464f4afff",
+  "additionalForms": {
+    "cases": 24,
+    "forms": [
+      "booking",
+      "customer",
+      "supplier"
+    ],
+    "allRecovered": true,
+    "languages": [
+      "ar",
+      "en"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "widths": [
+      390,
+      1363
+    ],
+    "casesDetail": [
+      {
+        "form": "customer",
+        "language": "ar",
+        "theme": "light",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "supplier",
+        "language": "ar",
+        "theme": "light",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "booking",
+        "language": "ar",
+        "theme": "light",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "customer",
+        "language": "ar",
+        "theme": "light",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "supplier",
+        "language": "ar",
+        "theme": "light",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "booking",
+        "language": "ar",
+        "theme": "light",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "customer",
+        "language": "ar",
+        "theme": "dark",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "supplier",
+        "language": "ar",
+        "theme": "dark",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "booking",
+        "language": "ar",
+        "theme": "dark",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "customer",
+        "language": "ar",
+        "theme": "dark",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "supplier",
+        "language": "ar",
+        "theme": "dark",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "booking",
+        "language": "ar",
+        "theme": "dark",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "customer",
+        "language": "en",
+        "theme": "light",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "supplier",
+        "language": "en",
+        "theme": "light",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "booking",
+        "language": "en",
+        "theme": "light",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "customer",
+        "language": "en",
+        "theme": "light",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "supplier",
+        "language": "en",
+        "theme": "light",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "booking",
+        "language": "en",
+        "theme": "light",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "customer",
+        "language": "en",
+        "theme": "dark",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "supplier",
+        "language": "en",
+        "theme": "dark",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "booking",
+        "language": "en",
+        "theme": "dark",
+        "width": 390,
+        "passed": true
+      },
+      {
+        "form": "customer",
+        "language": "en",
+        "theme": "dark",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "supplier",
+        "language": "en",
+        "theme": "dark",
+        "width": 1363,
+        "passed": true
+      },
+      {
+        "form": "booking",
+        "language": "en",
+        "theme": "dark",
+        "width": 1363,
+        "passed": true
+      }
+    ]
+  },
+  "uiEvidenceScope": "Visual and transient-outage matrices before the final confirmed-denial edge hardening; identical visual code. Final denial edge verified by targeted tests and full 1503-test suite after that change."
+}

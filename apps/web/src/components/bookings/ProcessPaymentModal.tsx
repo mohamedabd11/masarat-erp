@@ -3,7 +3,7 @@
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 
 import { useState, useMemo } from 'react';
-import { useForm } from 'react-hook-form';
+import { type SubmitHandler, useController, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useProcessPayment, type ProcessPaymentResponse } from '@/hooks/useCloudFunctions';
@@ -49,28 +49,38 @@ export function ProcessPaymentModal({
   const { processPayment, loading, error, data: payment } = useProcessPayment();
   const paymentSchema = useMemo(() => buildPaymentSchema(remainingDueHalalas / 100), [remainingDueHalalas]);
   const [success, setSuccess] = useState(false);
+  const [settled,setSettled]=useState<{scope:string;remaining:number}|null>(null);
+  const displayRemaining=settled?.scope===`${agencyId}:${invoiceId}`?settled.remaining:remainingDueHalalas;
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [receiptNumber, setReceiptNumber] = useState<string | null>(null);
 
   const {
+    control,
     register,
     handleSubmit,
+    setError,
     watch,
     formState: { errors },
   } = useForm<PaymentFormData>({
     resolver: zodResolver(paymentSchema),
     defaultValues: {
       amountSAR: remainingDueHalalas / 100,
-      paymentMethod: 'bank_transfer',
     },
   });
+  const { field: methodField } = useController({ control, name: 'paymentMethod' });
+  const paymentMethod = methodField.value ?? '';
 
   const amountSAR = watch('amountSAR') || 0;
   const amountHalalas = Math.round(amountSAR * 100);
 
-  const treasury = useTreasuryAccount(watch('paymentMethod'), isAr);
+  const treasury = useTreasuryAccount(paymentMethod, isAr);
 
-  async function onSubmit(data: PaymentFormData) {
+  const onSubmit: SubmitHandler<PaymentFormData> = async (data, event) => {
+    if (new FormData(event?.target).get('paymentMethod') !== data.paymentMethod) {
+      setError('paymentMethod', { message: isAr ? 'أعد اختيار طريقة الدفع' : 'Select the payment method again' });
+      return;
+    }
+
     try {
       const result = await processPayment({
         bookingId,
@@ -84,12 +94,13 @@ export function ProcessPaymentModal({
       });
       setPaymentId(result.paymentId);
       setReceiptNumber(result.receiptNumber ?? null);
+      setSettled({scope:`${agencyId}:${invoiceId}`,remaining:result.remainingDueHalalas});
       setSuccess(true);
       onSuccess?.(result.remainingDueHalalas, result.currentInvoice);
     } catch {
       // error state handled by hook
     }
-  }
+  };
 
   const paymentMethodOptions = [
     { value: 'cash',           label: isAr ? 'نقداً' : 'Cash' },
@@ -100,7 +111,7 @@ export function ProcessPaymentModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/50" onClick={loading ? undefined : onClose} />
       <Card className="relative z-10 w-full sm:max-w-md shadow-2xl animate-slide-up sm:animate-none rounded-t-2xl rounded-b-none sm:rounded-xl max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
@@ -111,6 +122,9 @@ export function ProcessPaymentModal({
             </h2>
           </div>
           <button
+            type="button"
+            aria-label={isAr ? 'إغلاق تسجيل الدفعة' : 'Close payment'}
+            disabled={loading}
             onClick={onClose}
             className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
           >
@@ -121,16 +135,16 @@ export function ProcessPaymentModal({
         {/* Remaining due */}
         <div className={cn(
           'rounded-xl p-4 mb-6',
-          remainingDueHalalas > 0 ? 'bg-amber-50 border border-amber-200' : 'bg-emerald-50 border border-emerald-200'
+          displayRemaining > 0 ? 'bg-amber-50 border border-amber-200' : 'bg-emerald-50 border border-emerald-200'
         )}>
           <p className="text-xs text-slate-500 mb-1">
             {isAr ? 'المبلغ المتبقي' : 'Remaining Due'}
           </p>
           <p className={cn(
             'text-2xl font-bold',
-            remainingDueHalalas > 0 ? 'text-amber-700' : 'text-emerald-700'
+            displayRemaining > 0 ? 'text-amber-700' : 'text-emerald-700'
           )}>
-            {formatCurrency(remainingDueHalalas, isAr ? 'ar-SA' : 'en-SA')}
+            {formatCurrency(displayRemaining, isAr ? 'ar-SA' : 'en-SA')}
           </p>
         </div>
 
@@ -193,11 +207,13 @@ export function ProcessPaymentModal({
             />
 
             <Select
+              {...methodField}
+              value={paymentMethod}
               label={isAr ? 'طريقة الدفع' : 'Payment Method'}
+              placeholder={isAr ? 'اختر طريقة الدفع' : 'Select a payment method'}
               required
               options={paymentMethodOptions}
               error={errors.paymentMethod?.message}
-              {...register('paymentMethod')}
             />
             {treasury.field}
 
@@ -213,6 +229,7 @@ export function ProcessPaymentModal({
               {...register('notes')}
             />
 
+            {amountHalalas > displayRemaining && <p role="alert" className="text-sm text-red-700">{isAr ? 'لا يمكن تجاوز المبلغ المتبقي' : 'Amount exceeds the remaining balance'}</p>}
             {error && (
               <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
                 <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
@@ -224,7 +241,7 @@ export function ProcessPaymentModal({
               <Button type="button" variant="outline" fullWidth onClick={onClose}>
                 {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit" fullWidth loading={loading}>
+              <Button type="submit" fullWidth loading={loading} disabled={!Number.isSafeInteger(amountHalalas) || amountHalalas <= 0 || amountHalalas > displayRemaining || !paymentMethod}>
                 {loading
                   ? (isAr ? 'جارٍ التسجيل...' : 'Processing...')
                   : (isAr ? 'تسجيل الدفعة' : 'Record Payment')}

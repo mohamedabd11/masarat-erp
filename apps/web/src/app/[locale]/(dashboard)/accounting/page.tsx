@@ -2,11 +2,13 @@
 
 // NOTE: 'use client' is required for the tab state and expandable journal entry rows.
 
+import { MetricInfo } from '@/components/ui/ReportDisclosure';
 import { Suspense, useState, useEffect, type ReactNode } from 'react';
 import { useTreasuryAccount } from '@/components/banking/useTreasuryAccount';
 import { useLocale } from 'next-intl';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { type FxRateEvidence } from '@/lib/fx-evidence';
 import { useSubscription } from '@/providers/SubscriptionProvider';
 import { useAuth } from '@masarat/firebase';
 import { Card } from '@/components/ui/Card';
@@ -17,6 +19,7 @@ import { TrialBalanceTab } from '@/components/accounting/TrialBalanceTab';
 import { MigrationTool } from '@/components/accounting/MigrationTool';
 import { CurrenciesClient } from '@/components/currencies/CurrenciesClient';
 import { formatCurrency, formatDate, formatCount } from '@/lib/utils';
+import { onDataChange } from '@/lib/data-refresh';
 import { cn } from '@/lib/utils';
 import { UpgradeGate } from '@/components/ui/UpgradeGate';
 import {
@@ -190,7 +193,7 @@ function StatCard({
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-xs text-slate-500 font-medium mb-0.5">{label}</p>
-        <p className="text-base sm:text-xl font-bold text-slate-900 truncate" title={value}>{value}</p>
+        <p className="text-base sm:text-xl font-bold text-slate-900 tabular-nums [overflow-wrap:anywhere]" title={value}>{value}</p>
         {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
       </div>
     </Card>
@@ -222,16 +225,16 @@ function EntryRow({
       {/* Main row */}
       <tr
         className={cn(
-          'hover:bg-slate-50/60 transition-colors cursor-pointer select-none',
-          expanded && 'bg-brand-50/40',
+          'hover:bg-surface-elevated transition-colors cursor-pointer select-none',
+          expanded && 'bg-surface-elevated',
         )}
         onClick={() => setExpanded((v) => !v)}
       >
         {/* Expand indicator */}
         <td className="ps-4 pe-2 py-3.5 w-8">
-          <span className="text-slate-400">
+          <button type="button" aria-expanded={expanded} aria-label={(isAr ? 'تفاصيل القيد ' : 'Journal details ') + entry.id} onClick={event => { event.stopPropagation(); setExpanded(value => !value); }} className="rounded p-1 text-content-secondary focus-visible:ring-2 focus-visible:ring-brand-500">
             {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-          </span>
+          </button>
         </td>
 
         {/* Entry # */}
@@ -378,7 +381,7 @@ function EntryRow({
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="bg-slate-100/80 border-t border-slate-200">
+                    <tr className="bg-surface-elevated border-t border-slate-200">
                       <td colSpan={3} className="ps-12 pe-4 py-2.5">
                         <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
                           {isAr ? 'الإجمالي' : 'Total'}
@@ -433,7 +436,7 @@ function JournalEntriesTab({
           icon={<TrendingUp size={20} />}
           iconBg="bg-brand-50"
           iconColor="text-brand-600"
-          label={isAr ? 'إجمالي المدين' : 'Total Debit'}
+          label={showDetails ? (isAr ? 'مدين القيد' : 'Entry debit') : (isAr ? 'مدين الصفحة' : 'Page debit')}
           value={formatCurrency(totalDebit, fmtLocale)}
           sub={`${formatCount(entries.length, fmtLocale)} ${isAr ? 'قيد' : 'entries'}`}
         />
@@ -441,7 +444,7 @@ function JournalEntriesTab({
           icon={<TrendingDown size={20} />}
           iconBg="bg-purple-50"
           iconColor="text-purple-600"
-          label={isAr ? 'إجمالي الدائن' : 'Total Credit'}
+          label={showDetails ? (isAr ? 'دائن القيد' : 'Entry credit') : (isAr ? 'دائن الصفحة' : 'Page credit')}
           value={formatCurrency(totalCredit, fmtLocale)}
           sub={
             totalDebit === totalCredit
@@ -465,16 +468,14 @@ function JournalEntriesTab({
           <h2 className="text-base font-semibold text-slate-900">
             {isAr ? 'القيود اليومية' : 'Journal Entries'}
           </h2>
-          <p className="text-xs text-slate-400">
-            {isAr ? 'انقر على القيد لعرض التفاصيل' : 'Click a row to expand details'}
-          </p>
+
         </div>
 
         <Card padding="none">
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-surface-border bg-slate-50/60">
+                <tr className="border-b border-surface-border bg-surface-elevated">
                   <th className="w-8 ps-4 pe-2 py-3" />
                   <th className="text-start px-3 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                     {isAr ? 'رقم القيد' : 'Entry #'}
@@ -515,7 +516,7 @@ function JournalEntriesTab({
                 <tr className="bg-slate-50 border-t-2 border-slate-200">
                   <td colSpan={5} className="ps-12 pe-4 py-3.5">
                     <span className="text-sm font-bold text-slate-700">
-                      {showDetails ? (isAr ? 'إجمالي القيد' : 'Entry Total') : (isAr ? 'مجموع الفترة' : 'Period Total')}
+                      {showDetails ? (isAr ? 'إجمالي القيد' : 'Entry Total') : (isAr ? 'مجموع الصفحة' : 'Page Total')}
                     </span>
                   </td>
                   <td className="px-3 py-3.5 text-end hidden lg:table-cell">
@@ -754,7 +755,7 @@ function NewEntryModal({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {lines.map((line, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
+                    <tr key={idx} className="hover:bg-surface-elevated transition-colors">
                       <td className="ps-3 pe-2 py-1.5">
                         <select aria-label={isAr ? 'الحساب' : 'Account'} value={line.accountCode} disabled={!accounts.length}
                           onChange={event => {
@@ -941,6 +942,8 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
     return () => { cancelled = true; };
   }, [agencyId]);
 
+  const billingNetHalalas=Math.round(Number(bForm.totalSales||0)*100)-Math.round(Number(bForm.totalRefunds||0)*100)-Math.round(Number(bForm.commission||0)*100);
+
   async function saveBilling() {
     setSaving(true); setErr('');
     try {
@@ -953,7 +956,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
           totalSalesHalalas:       Math.round(parseFloat(bForm.totalSales   || '0') * 100),
           totalRefundsHalalas:     Math.round(parseFloat(bForm.totalRefunds || '0') * 100),
           totalCommissionHalalas:  Math.round(parseFloat(bForm.commission   || '0') * 100),
-          netRemitHalalas:         Math.round(parseFloat(bForm.netRemit     || '0') * 100),
+          netRemitHalalas:         billingNetHalalas,
           dueDate:                 bForm.dueDate,
           reference:               bForm.reference || undefined,
           notes:                   bForm.notes     || undefined,
@@ -961,7 +964,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
       });
       setBillings(prev => [{
         id: res.id, billingPeriod: bForm.billingPeriod,
-        netRemitHalalas:        Math.round(parseFloat(bForm.netRemit    || '0') * 100),
+        netRemitHalalas:        billingNetHalalas,
         totalSalesHalalas:      Math.round(parseFloat(bForm.totalSales  || '0') * 100),
         totalRefundsHalalas:    Math.round(parseFloat(bForm.totalRefunds|| '0') * 100),
         totalCommissionHalalas: Math.round(parseFloat(bForm.commission  || '0') * 100),
@@ -1074,7 +1077,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {billings.map(b => (
-                  <tr key={b.id} className="hover:bg-slate-50/60 transition-colors">
+                  <tr key={b.id} className="hover:bg-surface-elevated transition-colors">
                     <td className="px-4 py-3 font-mono text-xs font-medium">{b.billingPeriod}</td>
                     <td className="px-4 py-3">{formatCurrency(b.totalSalesHalalas, fmtLocale)}</td>
                     <td className="px-4 py-3 text-red-600">({formatCurrency(b.totalRefundsHalalas, fmtLocale)})</td>
@@ -1130,7 +1133,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {adjs.map(a => (
-                  <tr key={a.id} className="hover:bg-slate-50/60 transition-colors">
+                  <tr key={a.id} className="hover:bg-surface-elevated transition-colors">
                     <td className="px-4 py-3">
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold ${
                         a.type === 'ADM' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
@@ -1175,7 +1178,10 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
                   <label className="block text-xs text-slate-500 mb-1">{f.label}</label>
                   <input
                     type={f.type}
-                    value={bForm[f.key as keyof typeof bForm]}
+                    value={f.key==='netRemit'?(Number.isFinite(billingNetHalalas)?(billingNetHalalas/100).toFixed(2):''):bForm[f.key as keyof typeof bForm]}
+                    readOnly={f.key==='netRemit'}
+                    min={f.type==='number'?0:undefined}
+                    step={f.type==='number'?'0.01':undefined}
                     onChange={e => setBForm(p => ({ ...p, [f.key]: e.target.value }))}
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
                   />
@@ -1189,7 +1195,7 @@ function BspTab({ isAr, agencyId }: { isAr: boolean; agencyId: string | null }) 
             </div>
             <div className="flex justify-end gap-3">
               <button onClick={() => setShowBilling(false)} className="px-4 py-2 text-sm text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">{isAr ? 'إلغاء' : 'Cancel'}</button>
-              <Button onClick={saveBilling} disabled={saving || !bForm.billingPeriod || !bForm.dueDate || !bForm.netRemit}>
+              <Button onClick={saveBilling} disabled={saving || !bForm.billingPeriod || !bForm.dueDate || !Number.isSafeInteger(billingNetHalalas) || billingNetHalalas<=0}>
                 {saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
                 {isAr ? 'حفظ' : 'Save'}
               </Button>
@@ -1280,6 +1286,8 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
   const today = new Date().toISOString().slice(0, 10);
   const [revalDate, setRevalDate] = useState(today);
   const [preview, setPreview]     = useState<FxAdjustment[] | null>(null);
+  const [rateEvidence, setRateEvidence] = useState<FxRateEvidence[]>([]);
+  const [reviewRequired, setReviewRequired] = useState(false), [acknowledged, setAcknowledged] = useState(false);
   const [loading, setLoading]     = useState(false);
   const [running, setRunning]     = useState(false);
   const [result, setResult]       = useState<{ success?: boolean; journalEntryIds?: string[]; alreadyDone?: boolean; message?: string } | null>(null);
@@ -1287,15 +1295,15 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
 
   async function runDryRun() {
     if (!agencyId) return;
-    setLoading(true); setErr(''); setPreview(null); setResult(null);
+    setLoading(true); setErr(''); setPreview(null); setResult(null); setRateEvidence([]); setAcknowledged(false);
     try {
       const { apiFetch } = await import('@/lib/api-client');
-      const data = await apiFetch<{ adjustments: FxAdjustment[] }>('/api/accounting/fx-revaluation', {
+      const data = await apiFetch<{ adjustments: FxAdjustment[]; rateEvidence?: FxRateEvidence[]; rateReviewRequired?: boolean }>('/api/accounting/fx-revaluation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ revaluationDate: revalDate, dryRun: true }),
       });
-      setPreview(data.adjustments ?? []);
+      setPreview(data.adjustments ?? []); setRateEvidence(data.rateEvidence ?? []); setReviewRequired(data.rateReviewRequired === true);
     } catch (e) {
       setErr(String(e));
     } finally {
@@ -1311,7 +1319,7 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
       const data = await apiFetch<{ success?: boolean; alreadyDone?: boolean; message?: string; journalEntryIds?: string[] }>('/api/accounting/fx-revaluation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revaluationDate: revalDate, dryRun: false }),
+        body: JSON.stringify({ revaluationDate: revalDate, dryRun: false, acknowledgeRateDates: acknowledged, reviewedRates: rateEvidence }),
       });
       setResult(data);
       setPreview(null);
@@ -1327,12 +1335,12 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
   return (
     <div className="space-y-6 max-w-3xl">
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
-        <p className="font-medium mb-1">{isAr ? 'معيار IAS 21 — إعادة تقييم العملة الأجنبية' : 'IAS 21 — Foreign Currency Revaluation'}</p>
-        <p className="text-blue-700 text-xs">
+        <p className="font-medium mb-1">{isAr ? 'إعادة تقييم أرصدة النقد والبنك بالعملة الأجنبية' : 'Foreign-currency cash and bank revaluation'}</p>
+        <MetricInfo isAr={isAr} label={isAr ? 'نطاق إعادة التقييم' : 'Revaluation scope'}><p className="text-blue-700 text-xs">
           {isAr
-            ? 'يعيد هذا الإجراء تقييم جميع الأصول والالتزامات النقدية بالعملة الأجنبية إلى سعر الصرف الحالي، ويسجل فروق العملة غير المحققة في قيود اليومية.'
-            : 'Revalues all foreign-currency monetary items (bank accounts) to the current exchange rate and records unrealised FX gains/losses as journal entries.'}
-        </p>
+            ? 'يعيد هذا الإجراء تقييم أرصدة النقد والبنك المتتبعة بالعملة الأجنبية باستخدام آخر سعر مخزن ساري في التاريخ المحدد، ويسجل فروق العملة غير المحققة. لا يشمل ذمم العملاء والموردين.'
+            : 'Revalues tracked foreign-currency cash and bank balances using the latest stored rate effective on the selected date. Records unrealised FX gains/losses; customer and supplier balances are outside this scope.'}
+        </p></MetricInfo>
       </div>
 
       <Card className="p-5 space-y-4">
@@ -1355,7 +1363,7 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
             {isAr ? 'معاينة' : 'Preview'}
           </button>
           {preview && preview.length > 0 && (
-            <Button onClick={runRevaluation} disabled={running}>
+            <Button onClick={runRevaluation} disabled={running || (reviewRequired && !acknowledged)}>
               {running ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
               {isAr ? 'تطبيق إعادة التقييم' : 'Apply Revaluation'}
             </Button>
@@ -1368,7 +1376,17 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
           </div>
         )}
 
-        {result?.alreadyDone && (
+        {preview !== null && <Card>
+        <h3 className="font-bold">{isAr ? 'الأسعار المعتمدة في المعاينة (ريال سعودي لكل وحدة)' : 'Preview rates (SAR per currency unit)'}</h3>
+        {rateEvidence.length === 0 ? <p className="text-sm">{isAr ? 'لا يوجد سعر مطبق في هذه العينة.' : 'No rate is applied in this sample.'}</p> : <ul className="space-y-2 text-sm">{rateEvidence.map(rate => <li key={rate.id}>
+          <bdi>{rate.currency} · {rate.rate} · {rate.effectiveDate}</bdi> · {rate.source === 'manual' ? (isAr ? 'إدخال يدوي موثق' : 'Recorded manual entry') : (isAr ? 'مصدر غير موثق' : 'Unrecorded source')}
+          {rate.dateStatus !== 'same-date' && <span> · {isAr ? 'سريان سابق لتاريخ التقييم / يحتاج مراجعة' : 'Earlier effective date / review needed'}</span>}
+        </li>)}</ul>}
+        <p className="mt-2 text-sm">{isAr ? 'تستخدم المعاينة آخر سعر مخزن ساري في تاريخ التقييم؛ لا تشمل ذمم العملاء والموردين بالعملات، ولا تثبت موافقة معيار أو سعر سوق.' : 'The preview uses the latest stored rate effective on the valuation date. Foreign-currency AR/AP is outside this scope; this is not a market-rate or standards-compliance assertion.'}</p>
+        <p role="note" className="mt-2 text-sm font-semibold">{isAr ? 'قبل الترحيل: يشمل النقد والبنك فقط؛ لا يشمل ذمم العملاء والموردين.' : 'Before posting: cash and bank only; customer and supplier balances are excluded.'}</p>
+        {reviewRequired && <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />{isAr ? 'راجعت تواريخ ومصادر الأسعار وملاءمتها لهذا التقييم قبل اعتماد الترحيل.' : 'I reviewed the rate dates, sources and suitability for this valuation before posting.'}</label>}
+      </Card>}
+      {result?.alreadyDone && (
           <div className="flex items-center gap-2 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700">
             <Clock size={14} /> {result.message ?? (isAr ? 'تم إعادة التقييم بالفعل في هذا التاريخ' : 'Already revalued for this date')}
           </div>
@@ -1386,7 +1404,7 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
         {preview !== null && (
           preview.length === 0 ? (
             <div className="text-center py-8 text-slate-400 text-sm">
-              {isAr ? 'لا توجد تعديلات مطلوبة — أسعار الصرف محدثة' : 'No adjustments needed — exchange rates are current'}
+              {isAr ? 'لا توجد فروق في العينة وفق الأسعار المخزنة المختارة؛ هذا لا يثبت حداثة سعر السوق.' : 'No differences for the selected stored rates; this does not establish market-rate freshness.'}
             </div>
           ) : (
             <div className="space-y-3">
@@ -1417,7 +1435,7 @@ function FxRevaluationTab({ isAr, agencyId }: { isAr: boolean; agencyId: string 
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {preview.map(a => (
-                      <tr key={a.accountId} className="hover:bg-slate-50/60">
+                      <tr key={a.accountId} className="hover:bg-surface-elevated">
                         <td className="px-4 py-3 font-medium text-slate-800">{a.accountName}</td>
                         <td className="px-4 py-3"><span className="font-mono text-xs bg-slate-100 px-2 py-0.5 rounded">{a.currency}</span></td>
                         <td className="px-4 py-3">{a.balanceFx.toLocaleString(fmtLocale, { maximumFractionDigits: 2 })}</td>
@@ -1463,6 +1481,9 @@ function AccountingContent() {
   const [defaultTab, setActiveTab] = useState<TabId>('chart');
   const activeTab = journalId ? 'journal' : defaultTab;
   const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [journalPage, setJournalPage] = useState(1);
+  const [journalSummary, setJournalSummary] = useState<{ total: number; totalDebit: number; totalCredit: number; balanced: number; drafts: number } | null>(null);
+  const [journalPages, setJournalPages] = useState(0);
   const [loadingEntries, setLoadingEntries] = useState(true);
   const [entryLoadError, setEntryLoadError] = useState(false);
   const [loadedJournalId, setLoadedJournalId] = useState<string | null>(null);
@@ -1494,10 +1515,28 @@ function AccountingContent() {
 
   const [showNewEntry, setShowNewEntry] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  useEffect(()=>onDataChange('finance',()=>setRefreshKey(k=>k+1)),[]);
   const [fixingCodes, setFixingCodes] = useState(false);
   const [fixResult, setFixResult] = useState<{ total: number } | null>(null);
 
   const mayLoadJournal = !isLoading && canAccess('accounting');
+  const [exportingJournal, setExportingJournal] = useState(false);
+  const [journalExportError, setJournalExportError] = useState('');
+
+  async function exportJournal() {
+    setExportingJournal(true);
+    setJournalExportError('');
+    try {
+      const { apiDownload } = await import('@/lib/api-client');
+      const query = new URLSearchParams({ locale });
+      if (journalId) query.set('id', journalId);
+      await apiDownload(`/api/accounting/journal/export?${query}`, 'journal.xlsx');
+    } catch {
+      setJournalExportError(isAr ? 'تعذّر تصدير اليومية. حاول مرة أخرى.' : 'Could not export the journal. Try again.');
+    } finally {
+      setExportingJournal(false);
+    }
+  }
 
   useEffect(() => {
     if (!agencyId || !mayLoadJournal) return;
@@ -1505,12 +1544,15 @@ function AccountingContent() {
     async function load() {
       setLoadingEntries(true);
       setEntryLoadError(false);
-      const query = new URLSearchParams({ lines: '1' });
+      const query = new URLSearchParams({ lines: '1', page: String(journalId ? 1 : journalPage) });
       if (journalId) query.set('id', journalId);
       try {
         const { apiFetch } = await import('@/lib/api-client');
-        const data = await apiFetch<{ entries: Record<string, unknown>[] }>(`/api/accounting/journal?${query}`);
+        const data = await apiFetch<{ entries: Record<string, unknown>[]; summary: NonNullable<typeof journalSummary>;
+          pagination: { totalPages: number } }>(`/api/accounting/journal?${query}`);
         if (cancelled) return;
+        setJournalSummary(data.summary ?? null);
+        setJournalPages(data.pagination?.totalPages ?? 0);
         const sorted = data.entries
           .map(d => fsDocToEntry(String(d['entryNumber'] ?? d['id']), d))
           .sort((a, b) => b.date.getTime() - a.date.getTime());
@@ -1529,7 +1571,7 @@ function AccountingContent() {
     }
     void load();
     return () => { cancelled = true; };
-  }, [agencyId, journalId, mayLoadJournal, refreshKey]);
+  }, [agencyId, journalId, journalPage, mayLoadJournal, refreshKey]);
 
   function selectTab(tab: TabId) {
     setActiveTab(tab);
@@ -1582,10 +1624,10 @@ function AccountingContent() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <button className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 transition-colors bg-white font-medium">
+          {mayLoadJournal && <Button variant="outline" loading={exportingJournal} onClick={() => void exportJournal()}>
             <Download size={15} />
-            {isAr ? 'تصدير Excel' : 'Export Excel'}
-          </button>
+            {isAr ? 'تصدير اليومية Excel' : 'Export Journal to Excel'}
+          </Button>}
           {activeTab === 'journal' && (
             <Button onClick={() => setShowNewEntry(true)}>
               <Plus size={15} />
@@ -1595,36 +1637,38 @@ function AccountingContent() {
         </div>
       </div>
 
+      {journalExportError && <p role="alert" className="text-sm text-red-700">{journalExportError}</p>}
+
       {/* ── Summary stats ──────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           icon={<TrendingUp size={20} />}
           iconBg="bg-brand-50"
           iconColor="text-brand-600"
-          label={isAr ? 'إجمالي المدين' : 'Total Debit'}
-          value={loadingEntries ? '...' : formatCurrency(entries.reduce((s, e) => s + entryTotalDebit(e), 0), fmtLocale)}
-          sub={loadingEntries ? '' : `${formatCount(entries.length, fmtLocale)} ${isAr ? 'قيد' : 'entries'}`}
+          label={journalId ? (isAr ? 'مدين القيد' : 'Entry debit') : (isAr ? 'مدين جميع القيود' : 'Debit across all entries')}
+          value={loadingEntries ? '...' : formatCurrency(journalSummary?.totalDebit ?? entries.reduce((s, e) => s + entryTotalDebit(e), 0), fmtLocale)}
+          sub={loadingEntries ? '' : `${formatCount(journalSummary?.total ?? entries.length, fmtLocale)} ${isAr ? 'قيد' : 'entries'}`}
         />
         <StatCard
           icon={<TrendingDown size={20} />}
           iconBg="bg-purple-50"
           iconColor="text-purple-600"
-          label={isAr ? 'إجمالي الدائن' : 'Total Credit'}
-          value={loadingEntries ? '...' : formatCurrency(entries.reduce((s, e) => s + entryTotalCredit(e), 0), fmtLocale)}
+          label={journalId ? (isAr ? 'دائن القيد' : 'Entry credit') : (isAr ? 'دائن جميع القيود' : 'Credit across all entries')}
+          value={loadingEntries ? '...' : formatCurrency(journalSummary?.totalCredit ?? entries.reduce((s, e) => s + entryTotalCredit(e), 0), fmtLocale)}
         />
         <StatCard
           icon={<Layers size={20} />}
           iconBg="bg-emerald-50"
           iconColor="text-emerald-600"
           label={isAr ? 'قيود متوازنة' : 'Balanced Entries'}
-          value={loadingEntries ? '...' : `${formatCount(entries.filter((e) => e.status === 'balanced').length, fmtLocale)} / ${formatCount(entries.length, fmtLocale)}`}
+          value={loadingEntries ? '...' : `${formatCount(journalSummary?.balanced ?? entries.filter((e) => e.status === 'balanced').length, fmtLocale)} / ${formatCount(journalSummary?.total ?? entries.length, fmtLocale)}`}
         />
         <StatCard
           icon={<BarChart3 size={20} />}
           iconBg="bg-amber-50"
           iconColor="text-amber-600"
           label={isAr ? 'مسودات' : 'Draft Entries'}
-          value={loadingEntries ? '...' : formatCount(entries.filter((e) => e.status === 'draft').length, fmtLocale)}
+          value={loadingEntries ? '...' : formatCount(journalSummary?.drafts ?? entries.filter((e) => e.status === 'draft').length, fmtLocale)}
           sub={isAr ? 'بانتظار الترحيل' : 'Pending posting'}
         />
       </div>
@@ -1641,7 +1685,7 @@ function AccountingContent() {
                 'inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors',
                 'border-b-2 -mb-px',
                 activeTab === tab.id
-                  ? 'border-brand-600 text-brand-700 bg-brand-50/40'
+                  ? 'border-brand-600 text-brand-700 bg-surface-elevated'
                   : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50',
               )}
             >
@@ -1698,8 +1742,15 @@ function AccountingContent() {
                 {!journalId && <p className="text-xs">{isAr ? 'ستظهر القيود تلقائياً عند إنشاء الفواتير والمدفوعات' : 'Entries appear automatically when invoices and payments are created'}</p>}
               </div>
             ) : (
-              <JournalEntriesTab key={journalId} isAr={isAr} fmtLocale={fmtLocale} entries={entries} showDetails={!!journalId}
-                onReverse={mayReverseJournal ? entry => { setReverseReason(''); setReverseError(''); setReverseEntry(entry); } : undefined} />
+              <>
+                <JournalEntriesTab key={journalId} isAr={isAr} fmtLocale={fmtLocale} entries={entries} showDetails={!!journalId}
+                  onReverse={mayReverseJournal ? entry => { setReverseReason(''); setReverseError(''); setReverseEntry(entry); } : undefined} />
+                {!journalId && journalPages > 1 && <nav aria-label={isAr ? 'صفحات القيود' : 'Journal pages'} className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                  <Button variant="outline" disabled={journalPage <= 1} onClick={() => setJournalPage(p => p - 1)}>{isAr ? 'السابق' : 'Previous'}</Button>
+                  <span className="text-sm">{journalPage} / {journalPages} · {isAr ? 'العدادات لجميع القيود' : 'Totals include all entries'}</span>
+                  <Button variant="outline" disabled={journalPage >= journalPages} onClick={() => setJournalPage(p => p + 1)}>{isAr ? 'التالي' : 'Next'}</Button>
+                </nav>}
+              </>
             )}
           </>
         )}
