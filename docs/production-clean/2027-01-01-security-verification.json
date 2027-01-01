@@ -157,7 +157,13 @@
       "publicProjectIdBoundOnlyToIndependentVercelTarget": true,
       "publicWebSdkConfigBoundOnlyToIndependentVercelTarget": true,
       "publicAuthProjectBindingVerified": true,
-      "serverCredentialConfigured": false
+      "serverCredentialConfigured": true,
+      "serverCredentialType": "sensitive",
+      "serverCredentialTargets": [
+        "production"
+      ],
+      "independentCredentialIamAcceptance": "PASS_OWNER_REPORT",
+      "applicationRuntimeUseOfSavedSecret": "PENDING_ISOLATED_CANDIDATE"
     },
     "initializationBlocker": "Vercel CLI refused first Preview deployment for a project with no deployments; no Production deployment was authorized or created",
     "importsFromAB": false
@@ -561,5 +567,6 @@
     "sensitiveResourceVariableMetadataUnchanged": true,
     "privateResourceSecretValuesRead": false,
     "existingVariableComparisonScope": "IDs, names, types, targets, configuration IDs, branches and creation/update timestamps; sensitive credential values were not read"
-  }
+  },
+  "latestCredentialAdminFollowup": "2027-01-01-credential-admin-verification.json"
 }
