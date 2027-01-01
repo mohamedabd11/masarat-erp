@@ -1,6 +1,6 @@
 import { effectiveSubscriptionStatus, AGENCY_BLOCKED_MESSAGE, FEATURE_REVOKED_MESSAGE } from './subscription-state';
 import { ensureAdminApp } from './firebase-admin';
-import { setTenantContext } from './tenant-context';
+import { beginRequestScope } from './tenant-context';
 import { agencyModuleAllowsFeature, featureForPath, userHasFeature, parseEnabledModules, parsePermissions, type FeatureKey } from './user-permissions';
 
 export interface AccountContext {
@@ -67,6 +67,7 @@ function getSuperAdminEmail(): string | undefined {
 }
 
 export async function verifyAuth(request: Request, options?: { currentIdentity?: boolean; accountStatusOnly?: boolean; accountContext?: boolean }): Promise<AuthClaims> {
+  const scope = beginRequestScope();
   ensureAdminApp();
   const authHeader = request.headers.get('Authorization') ?? '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
@@ -148,9 +149,6 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
     enabledModules = parseEnabledModules(ag.enabledModules);
   }
 
-  // Retained for this async chain. Callers must explicitly scope their own work.
-  if (agencyId) setTenantContext(agencyId);
-
   const role = (decoded['role'] as string) ?? (isSuperAdmin ? 'owner' : 'agent');
 
   // ── Section-level authorization gate ──
@@ -187,6 +185,7 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
     }
   }
 
+  if (agencyId) scope.authorizeTenant(agencyId);
   return {
     uid:     decoded.uid,
     agencyId: agencyId ?? '',

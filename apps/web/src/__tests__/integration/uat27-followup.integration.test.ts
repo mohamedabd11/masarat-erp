@@ -20,7 +20,7 @@ import { GET as audit } from '@/app/api/audit-log/route';
 import { POST as adminAction } from '@/app/api/admin/action/route';
 vi.mock('@/lib/db', () => ({ get db() { return getTestDb(); } }));
 vi.mock('@/lib/firebase-admin', () => ({ ensureAdminApp: () => {} }));
-vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => { if (!identities[token]) throw Error('invalid'); return identities[token]; }, getUser: async (uid: string) => { const user = Object.values(identities).find(x => x.uid === uid)!; return { uid, disabled: false, customClaims: { agencyId: user.agencyId, role: user.role } }; } }) }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => { if (!identities[token]) throw Error('invalid'); return identities[token]; }, getUser: async (uid: string) => { const user = Object.values(identities).find(x => x.uid === uid)!; return { uid, email: user.email, disabled: false, customClaims: { agencyId: user.agencyId, role: user.role } }; } }) }));
 const root = 'follow-' + crypto.randomUUID(), a = root + 'a', b = root + 'b';
 const identities: Record<string, { uid: string; agencyId: string; role: string; email?: string }> = {
  owner: { uid: a, agencyId: a, role: 'owner' }, other: { uid: b, agencyId: b, role: 'owner' },

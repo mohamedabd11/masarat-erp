@@ -1,3 +1,5 @@
+import { getAdminDatabaseUrl } from '@/lib/admin-database-url';
+import { requirePlatformAdmin } from '@/lib/platform-admin-auth';
 import { NextResponse } from 'next/server';
 import { neon } from '@neondatabase/serverless';
 import { ensureAdminApp } from '@/lib/firebase-admin';
@@ -7,17 +9,7 @@ import { ensureAdminApp } from '@/lib/firebase-admin';
 // Counts orphaned rows for each loose (FK-less) reference so we can decide which
 // relationships are safe to harden with a real foreign key. It NEVER writes.
 // Authorization: Bearer <super-admin Firebase token>.
-async function verifySuperAdmin(request: Request) {
-  const superAdminEmail = process.env['SUPER_ADMIN_EMAIL'];
-  if (!superAdminEmail) throw new Error('SUPER_ADMIN_EMAIL env var is not configured');
-  const authHeader = request.headers.get('Authorization') ?? '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!token) throw new Error('NO_TOKEN');
-  const { getAuth } = await import('firebase-admin/auth');
-  const decoded = await getAuth().verifyIdToken(token);
-  if (decoded.email !== superAdminEmail) throw new Error('FORBIDDEN');
-  return decoded;
-}
+const verifySuperAdmin = requirePlatformAdmin;
 
 // Fixed allowlist of (child.col → parent.pcol) links that currently have NO FK.
 // All identifiers are hardcoded constants here (never user input), so the direct
@@ -38,8 +30,8 @@ export async function GET(request: Request) {
     ensureAdminApp();
     await verifySuperAdmin(request);
 
-    const url = process.env.DATABASE_URL;
-    if (!url) return NextResponse.json({ error: 'DATABASE_URL missing' }, { status: 503 });
+    const url = getAdminDatabaseUrl();
+    if (!url) return NextResponse.json({ error: 'ADMIN_DATABASE_URL missing' }, { status: 503 });
     const sql = neon(url);
 
     const toRows = (res: unknown): Record<string, unknown>[] =>

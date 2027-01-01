@@ -18,7 +18,7 @@ import { getDashboardReport } from '@/lib/reports-dashboard';
 import { bookingServiceName } from '@/lib/booking-voucher';
 vi.mock('@/lib/db', () => ({ get db() { return getTestDb(); } }));
 vi.mock('@/lib/firebase-admin', () => ({ ensureAdminApp: () => {} }));
-vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => { if (!identities[token]) throw Error('invalid'); return identities[token]; }, getUser: async (uid: string) => { const u = Object.values(identities).find(x => x.uid === uid)!; return { disabled: false, customClaims: { agencyId: u.agencyId, role: u.role } }; } }) }));
+vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({ verifyIdToken: async (token: string) => { if (!identities[token]) throw Error('invalid'); return identities[token]; }, getUser: async (uid: string) => { const u = Object.values(identities).find(x => x.uid === uid)!; return { email: u.email, disabled: false, customClaims: { agencyId: u.agencyId, role: u.role } }; } }) }));
 vi.mock('@/lib/zatca-einvoice', async original => ({ ...await original<typeof import('@/lib/zatca-einvoice')>(), submitInvoiceToZatca: vi.fn().mockResolvedValue({ status: 'skipped' }) }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: async () => ({ success: true }), getClientIp: () => '127.0.0.1', rateLimitHeaders: () => ({}) }));
 const a = 'uat29-' + crypto.randomUUID(), b = a + 'other';

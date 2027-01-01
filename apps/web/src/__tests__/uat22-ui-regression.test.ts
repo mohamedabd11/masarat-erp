@@ -153,7 +153,7 @@ it.each(['success','failure','mismatch'] as const)('payment-page aging never sub
   await act(async()=>root.render(createElement(PaymentsClient,{locale:'en'})));
   if(mode==='success') {
     await vi.waitFor(()=>expect(container.textContent).toContain('Outstanding invoices only'));
-    const heading=[...container.querySelectorAll('h2')].find(h=>h.textContent?.includes('Aging Report'))!;
+    const heading=[...container.querySelectorAll('h2')].find(h=>h.textContent?.includes('Receivables aging — open invoices'))!;
     const aging=heading.parentElement!.parentElement!;
     expect(aging.textContent).toContain('1,206.84');
     expect(aging.textContent).not.toContain('999,999.99');

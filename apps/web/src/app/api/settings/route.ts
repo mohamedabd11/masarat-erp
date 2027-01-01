@@ -36,16 +36,30 @@ export async function GET(request: Request) {
       user: { role, permissions: permissions === null ? null : JSON.stringify(permissions) },
     });
 
+    // Project the requested public fields in SQL. Loading the full agency row
+    // here unnecessarily transfers encrypted SMTP/ZATCA credentials on every
+    // document, VAT, quote and support read, only to discard them afterwards.
+    const projections = {
+      support: { nameAr: agencies.nameAr, nameEn: agencies.nameEn, contactEmail: agencies.contactEmail, contactPhone: agencies.contactPhone, contactHours: agencies.contactHours },
+      vat: { isVatRegistered: agencies.isVatRegistered, vatNumber: agencies.vatNumber, vatRate: agencies.vatRate },
+      quote: { isVatRegistered: agencies.isVatRegistered, vatRate: agencies.vatRate, defaultQuoteTerms: agencies.defaultQuoteTerms },
+      document: { nameAr: agencies.nameAr, nameEn: agencies.nameEn, isVatRegistered: agencies.isVatRegistered, vatNumber: agencies.vatNumber, vatRate: agencies.vatRate,
+        crNumber: agencies.crNumber, city: agencies.city, addressAr: agencies.addressAr, logoUrl: agencies.logoUrl, phone: agencies.phone, email: agencies.email,
+        contactEmail: agencies.contactEmail, contactPhone: agencies.contactPhone, contactHours: agencies.contactHours },
+    };
+    if (view && Object.hasOwn(projections, view)) {
+      const [agency] = await readForAgency(agencyId, tx => tx.select(projections[view as keyof typeof projections])
+        .from(agencies).where(eq(agencies.id, agencyId)));
+      return agency ? NextResponse.json({ agency }) : NextResponse.json({ error: 'وكالة غير موجودة' }, { status: 404 });
+    }
+
     const [agency] = await readForAgency(agencyId, tx =>
       tx.select().from(agencies).where(eq(agencies.id, agencyId)),
     );
     if (!agency) return NextResponse.json({ error: 'وكالة غير موجودة' }, { status: 404 });
 
-    const { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules,
-      isVatRegistered, vatNumber, vatRate, defaultQuoteTerms, crNumber, city, addressAr,
-      logoUrl, phone, email, contactEmail, contactPhone, contactHours } = agency;
+    const { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules } = agency;
 
-    if (view === 'support') return NextResponse.json({ agency: { nameAr, nameEn, contactEmail, contactPhone, contactHours } });
     if (view === 'context') {
       const overrides = await readForAgency(agencyId, tx => getAgencyFeatureOverrides(agencyId, tx));
       return NextResponse.json({
@@ -53,12 +67,6 @@ export async function GET(request: Request) {
         agency: { nameAr, nameEn, subscriptionStatus, plan, trialEndDate, subscriptionEndDate, maxUsers, enabledModules },
         user: { role, permissions: permissions === null ? null : JSON.stringify(permissions) },
       });
-    }
-    if (view === 'vat') return NextResponse.json({ agency: { isVatRegistered, vatNumber, vatRate } });
-    if (view === 'quote') return NextResponse.json({ agency: { isVatRegistered, vatRate, defaultQuoteTerms } });
-    if (view === 'document') {
-      return NextResponse.json({ agency: { nameAr, nameEn, isVatRegistered, vatNumber, vatRate,
-        crNumber, city, addressAr, logoUrl, phone, email, contactEmail, contactPhone, contactHours } });
     }
 
     const mayManageUsers = ROLES_ADMIN_ONLY.some(allowed => role === allowed);

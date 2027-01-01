@@ -3,12 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   mockVerifyIdToken,
   mockSelect,
-  mockSetTenantContext,
   selectOutcomes,
 } = vi.hoisted(() => ({
   mockVerifyIdToken: vi.fn(),
   mockSelect: vi.fn(),
-  mockSetTenantContext: vi.fn(),
   selectOutcomes: [] as Array<unknown[] | Error>,
 }));
 
@@ -16,7 +14,6 @@ vi.mock('@/lib/firebase-admin', () => ({ ensureAdminApp: vi.fn() }));
 vi.mock('firebase-admin/auth', () => ({
   getAuth: () => ({ verifyIdToken: mockVerifyIdToken }),
 }));
-vi.mock('@/lib/tenant-context', () => ({ setTenantContext: mockSetTenantContext }));
 vi.mock('drizzle-orm', () => ({
   eq: vi.fn((...args: unknown[]) => ({ op: 'eq', args })),
   and: vi.fn((...args: unknown[]) => ({ op: 'and', args })),
@@ -31,6 +28,7 @@ vi.mock('@/lib/db-context', () => ({
 }));
 
 import { verifyAuth } from '@/lib/api-auth';
+import { getTenantAgencyId } from '@/lib/tenant-context';
 
 function makeSelectChain(outcome: unknown[] | Error) {
   const chain = {
@@ -91,7 +89,7 @@ describe('verifyAuth — fail-closed account and permission checks', () => {
       agencyId: 'agency-1',
       permissions: ['bookings'],
     });
-    expect(mockSetTenantContext).toHaveBeenCalledWith('agency-1');
+    expect(getTenantAgencyId()).toBe('agency-1');
   });
 
   it('blocks a valid Firebase token when the database user row is missing', async () => {

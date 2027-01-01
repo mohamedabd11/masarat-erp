@@ -201,7 +201,7 @@ it.each(['ar','en'])('saves a PDF only after fresh authorization and from the se
 });
 for(const lang of ['ar','en'])for(const change of ['range','depth','identity','denial'])it(`blocks pending ${lang} PDF after ${change}`,async()=>{
  fixture.locale=lang;window.history.replaceState(null,'','/?report=trial');await mount();let done!:(v:unknown)=>void;pdf.fonts.mockReturnValue(new Promise(r=>{done=r}));await click(lang==='ar'?'حفظ PDF':'Save PDF');expect(pdf.fonts).toHaveBeenCalledTimes(1);
- if(change==='range')await date(1,'2027-01-01');
+ if(change==='range'){const field=host.querySelectorAll<HTMLInputElement>('input[type=date]')[1]!;const next=new Date(field.value+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);await date(1,next.toISOString().slice(0,10));}
  if(change==='depth')await act(async()=>{const select=host.querySelector<HTMLSelectElement>('#report-panel select')!;select.value='all';select.dispatchEvent(new Event('change',{bubbles:true}));});
  if(change==='identity'){fixture.user={uid:'other',agencyId:'other',claims:{role:'owner'}};fixture.auth.currentUser={uid:'other',getIdToken:async()=> 'synthetic-other'};await mount();}
  if(change==='denial')accessStatus=403;

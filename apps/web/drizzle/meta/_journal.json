@@ -120,6 +120,13 @@
       "when": 1798739879758,
       "tag": "0016_financial_statement_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798786778138,
+      "tag": "0017_strict_tenant_context",
+      "breakpoints": true
     }
   ]
 }

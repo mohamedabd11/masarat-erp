@@ -1,3 +1,4 @@
+import { requirePlatformAdmin } from '@/lib/platform-admin-auth';
 import { BusinessError } from '@/lib/api-auth';
 import { resumedSubscriptionStatus } from '@/lib/subscription-state';
 import { NextResponse } from 'next/server';
@@ -16,19 +17,7 @@ type AdminAction =
   | 'extend_trial'
   | 'set_max_users';
 
-async function verifySuperAdmin(request: Request) {
-  const superAdminEmail = process.env['SUPER_ADMIN_EMAIL'];
-  if (!superAdminEmail) throw new Error('SUPER_ADMIN_EMAIL env var is not configured');
-
-  const authHeader = request.headers.get('Authorization') ?? '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  if (!token) throw new Error('NO_TOKEN');
-
-  const { getAuth } = await import('firebase-admin/auth');
-  const decoded = await getAuth().verifyIdToken(token);
-  if (decoded.email !== superAdminEmail) throw new Error('FORBIDDEN');
-  return decoded;
-}
+const verifySuperAdmin = requirePlatformAdmin;
 
 export async function POST(request: Request) {
   try {
