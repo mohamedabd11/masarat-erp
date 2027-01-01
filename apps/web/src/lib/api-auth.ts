@@ -1,6 +1,7 @@
 import { effectiveSubscriptionStatus, AGENCY_BLOCKED_MESSAGE, FEATURE_REVOKED_MESSAGE } from './subscription-state';
 import { ensureAdminApp } from './firebase-admin';
 import { beginRequestScope } from './tenant-context';
+import { matchesPlatformAdminIdentity, verifyPlatformAdminIdentity } from './platform-admin-auth';
 import { agencyModuleAllowsFeature, featureForPath, userHasFeature, parseEnabledModules, parsePermissions, type FeatureKey } from './user-permissions';
 
 export interface AccountContext {
@@ -59,13 +60,6 @@ export function handleApiError(err: unknown, event: string): Response {
   });
 }
 
-// Read super-admin email from env only — no hardcoded fallback.
-// Set SUPER_ADMIN_EMAIL in your environment; leave it unset on purpose if
-// you don't want a super-admin bypass (e.g., per-tenant deployments).
-function getSuperAdminEmail(): string | undefined {
-  return process.env['SUPER_ADMIN_EMAIL'] ?? undefined;
-}
-
 export async function verifyAuth(request: Request, options?: { currentIdentity?: boolean; accountStatusOnly?: boolean; accountContext?: boolean }): Promise<AuthClaims> {
   const scope = beginRequestScope();
   ensureAdminApp();
@@ -82,8 +76,11 @@ export async function verifyAuth(request: Request, options?: { currentIdentity?:
   }
   const agencyId = decoded['agencyId'] as string | undefined;
 
-  const superAdminEmail = getSuperAdminEmail();
-  const isSuperAdmin = !!superAdminEmail && decoded.email === superAdminEmail;
+  const isSuperAdmin = matchesPlatformAdminIdentity(decoded);
+  if (isSuperAdmin && process.env.SUPER_ADMIN_UID) {
+    try { await verifyPlatformAdminIdentity(token); }
+    catch { throw new ApiAuthError('حساب إدارة المنصة غير مصرح به', 403); }
+  }
   if (!agencyId && !isSuperAdmin) throw new ApiAuthError('يجب تسجيل الدخول أولاً', 401);
 
   // Block suspended / expired / deactivated agencies and users from all API

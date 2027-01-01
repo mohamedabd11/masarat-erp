@@ -6,6 +6,7 @@
  */
 
 import { ensureAdminApp } from './firebase-admin.js';
+import { requiresBoundPlatformAdminIdentity } from './platform-admin-auth';
 
 export interface AuthContext {
   uid: string;
@@ -133,9 +134,11 @@ export function assertPermission(auth: AuthContext, permission: string): void {
 }
 
 /**
- * Super Admin verification — server-side only
+ * Legacy nonproduction email hint. It cannot authorize a bound administrator;
+ * use requirePlatformAdmin for privileged operations.
  */
 export function isSuperAdmin(email: string): boolean {
+  if (requiresBoundPlatformAdminIdentity()) return false;
   const superAdminEmail = process.env['SUPER_ADMIN_EMAIL'];
   if (!superAdminEmail) return false;
   return email.toLowerCase() === superAdminEmail.toLowerCase();

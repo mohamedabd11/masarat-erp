@@ -24,15 +24,16 @@ vi.mock('@/lib/firebase-admin', () => ({ ensureAdminApp() {} }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: async () => ({success:true}), getClientIp: () => '127.0.0.1' }));
 const identity = vi.hoisted(() => ({
   disabled: false, currentAgency: undefined as string | undefined,
-  claims: {} as Record<string, { uid: string; email: string; agencyId?: string; role: string }>,
+  revoked: new Set<string>(),
+  claims: {} as Record<string, { uid: string; email: string; email_verified?: boolean; agencyId?: string; role: string }>,
 }));
 vi.mock('firebase-admin/auth', () => ({ getAuth: () => ({
-  async verifyIdToken(token: string) { await new Promise(r => setTimeout(r, 1)); if (!identity.claims[token]) throw Error('invalid'); return identity.claims[token]; },
+  async verifyIdToken(token: string, checkRevoked?: boolean) { await new Promise(r => setTimeout(r, 1)); if (!identity.claims[token] || (checkRevoked && identity.revoked.has(token))) throw Error('invalid or revoked'); return identity.claims[token]; },
   async getUserByEmail() { throw {code:'auth/user-not-found'}; },
   async createUser({email}: {email:string}) { return {uid:'new-registration',email}; },
   async setCustomUserClaims(uid:string,claims:{agencyId:string;role:string}) {identity.claims.registered={uid,email:'new@example.invalid',...claims};},
   async deleteUser() {},
-  async getUser(uid: string) { const claim = Object.values(identity.claims).find(c => c.uid === uid)!; return { uid, email: claim.email, disabled: identity.disabled, customClaims: { ...claim, ...(identity.currentAgency ? { agencyId: identity.currentAgency } : {}) } }; },
+  async getUser(uid: string) { const claim = Object.values(identity.claims).find(c => c.uid === uid)!; return { uid, email: claim.email, emailVerified: claim.email_verified === true, disabled: identity.disabled, customClaims: { ...claim, ...(identity.currentAgency ? { agencyId: identity.currentAgency } : {}) } }; },
 }) }));
 
 const suffix = crypto.randomUUID().replaceAll('-', '');
@@ -70,7 +71,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('strict runtime: real database, 
       await seed.insert(ticketCoupons).values({id:'coupon-'+id,ticketId:'ticket-'+id,segmentIndex:0});
       identity.claims[id] = { uid: 'user-' + id, email: id + '@example.invalid', agencyId: id, role: 'owner' };
     }
-    identity.claims.root = { uid: 'root', email: process.env.SUPER_ADMIN_EMAIL, role: 'owner' };
+    identity.claims.root = { uid: 'root', email: process.env.SUPER_ADMIN_EMAIL, email_verified: true, role: 'owner' };
     identity.claims.empty = { uid: 'nobody', email: 'nobody@example.invalid', role: 'owner' };
     identity.claims.wrong = { ...identity.claims[a]!, agencyId: b };
     identity.claims.viewer = { ...identity.claims[a]!, role: 'viewer' };
@@ -175,6 +176,35 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('strict runtime: real database, 
     expect((await restricted.query('SELECT count(*)::int n FROM customers')).rows[0].n).toBe(0);
     const balances=await admin.query('SELECT agency_id, sum(debit_halalas)::int debit,sum(credit_halalas)::int credit FROM journal_lines GROUP BY agency_id ORDER BY agency_id');
     expect(balances.rows).toEqual([{agency_id:a,debit:100,credit:100},{agency_id:b,debit:100,credit:100}]);
+  });
+
+  it('binds the verified platform UID for real subscription changes, denies tenant/revoked actors and preserves the other agency', async () => {
+    const { POST: action } = await import('@/app/api/admin/action/route');
+    const snapshot = async (id: string) => (await admin.query('SELECT is_active,plan,subscription_status,subscription_starts_at,subscription_end_date,trial_end_date,max_users,updated_at FROM agencies WHERE id=$1',[id])).rows[0];
+    const originalA=await snapshot(a), originalB=await snapshot(b);
+    const call = (token: string, agencyId: string, kind: string, value?: number) => action(new Request('http://local/api/admin/action', { method:'POST', headers:{Authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({agencyId,action:kind,value}) }));
+    vi.stubEnv('SUPER_ADMIN_UID','root'); vi.stubEnv('NEXT_PUBLIC_FIREBASE_PROJECT_ID','masarat-erp-production');
+    try {
+      await verifyAuth(req('root'));expect(getTenantAgencyId()).toBeUndefined();
+      await expect(db.select().from(agencies)).rejects.toMatchObject({cause:{message:'Missing agency context'}});
+      for (const token of [a,b]) expect((await call(token,b,'suspend')).status).toBe(403);
+      identity.revoked.add('root');expect((await call('root',b,'suspend')).status).toBe(403);await expect(verifyAuth(req('root'))).rejects.toMatchObject({status:403});identity.revoked.clear();
+      expect(await snapshot(a)).toEqual(originalA);expect(await snapshot(b)).toEqual(originalB);
+      expect((await call('root',a,'activate_month')).status).toBe(200);
+      expect((await call('root',a,'set_max_users',7)).status).toBe(200);
+      const active=await snapshot(a);expect(active).toMatchObject({is_active:true,plan:'active',subscription_status:'active',max_users:7});
+      expect((await call('root',a,'suspend')).status).toBe(200);
+      await expect(verifyAuth(req(a))).rejects.toMatchObject({status:403});
+      identity.claims.imposter={...identity.claims[a]!,email:identity.claims.root!.email,email_verified:true};
+      await expect(verifyAuth(req('imposter'))).rejects.toMatchObject({status:403});
+      await expect(verifyAuth(req(b))).resolves.toMatchObject({agencyId:b});
+      expect((await call('root',a,'reactivate')).status).toBe(200);
+      const resumed=await snapshot(a);expect(resumed).toMatchObject({is_active:true,plan:active.plan,subscription_status:active.subscription_status,max_users:7,subscription_starts_at:active.subscription_starts_at,subscription_end_date:active.subscription_end_date,trial_end_date:active.trial_end_date});
+      await expect(verifyAuth(req(a))).resolves.toMatchObject({agencyId:a});expect(await snapshot(b)).toEqual(originalB);
+    } finally {
+      identity.revoked.clear();delete identity.claims.imposter;vi.unstubAllEnvs();
+      await admin.query('UPDATE agencies SET is_active=$2,plan=$3,subscription_status=$4,subscription_starts_at=$5,subscription_end_date=$6,trial_end_date=$7,max_users=$8,updated_at=$9 WHERE id=$1',[a,originalA.is_active,originalA.plan,originalA.subscription_status,originalA.subscription_starts_at,originalA.subscription_end_date,originalA.trial_end_date,originalA.max_users,originalA.updated_at]);
+    }
   });
 
   it('keeps narrow settings projections free of SMTP/ZATCA secrets at SQL and response boundaries', async () => {
